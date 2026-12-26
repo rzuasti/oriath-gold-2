@@ -22,7 +22,9 @@ Design and rules: [architecture](docs/architecture.md), [decisions](docs/decisio
 
 ## License and credits
 
-[AGPL-3.0-only](LICENSE).
+Copyright (C) 2026 Ricardo Zuasti
+
+Licensed under [AGPL-3.0-only](LICENSE).
 
 Built on the work of:
 

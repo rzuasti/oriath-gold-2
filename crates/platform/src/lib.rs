@@ -2,8 +2,6 @@
 //!
 //! The trait is a first sketch; milestone 0 settles its final shape.
 
-use std::fmt;
-
 #[cfg(target_os = "linux")]
 pub mod hyprland;
 
@@ -16,26 +14,17 @@ pub struct Rect {
     pub height: u32,
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
 pub enum PlatformError {
     /// The backend cannot do this on the current system.
+    #[error("not supported here: {0}")]
     Unsupported(&'static str),
     /// The copied item text did not arrive in time.
+    #[error("no item text reached the clipboard")]
     ClipboardTimeout,
+    #[error("{0}")]
     Backend(String),
 }
-
-impl fmt::Display for PlatformError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Unsupported(what) => write!(f, "not supported here: {what}"),
-            Self::ClipboardTimeout => write!(f, "no item text reached the clipboard"),
-            Self::Backend(message) => write!(f, "{message}"),
-        }
-    }
-}
-
-impl std::error::Error for PlatformError {}
 
 /// What the app needs from the OS to run one price check.
 pub trait Platform {

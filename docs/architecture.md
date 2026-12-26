@@ -79,7 +79,12 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - The parser, filters and estimator are tested from fixtures ported with the code they cover.
 - Trade-client tests replay recorded responses. **No test and no CI job contacts the trade site or poe.ninja.**
 - `oriath-gold parse` (item text in, JSON out) is the headless entry point for fixtures and for bug reports.
-- Platform code is tested by hand against the checklist in the plan; keep it thin so there is little to test.
+- Views are tested through the state they are given and the actions they return.
+- Every other new or changed component gets tests in the same change.
+- Exempt: the M0 prototype and the platform backends. They are tested by hand against the checklist in the plan; keep
+  them thin so there is little to test.
+- `scripts/check.sh` is what CI runs: format check, clippy on all targets and features with warnings as errors, tests.
+  CI installs the rustc version of the Nix dev shell.
 
 ## Provenance
 

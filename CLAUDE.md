@@ -28,13 +28,15 @@ are done.
 
 ## Commands
 
-```bash
-nix develop              # toolchain (clippy and rustfmt are only in the dev shell)
-scripts/check.sh         # format check, clippy with warnings as errors, tests; what CI runs
-cargo run -p oriath-gold -- --help
-```
+Run inside `nix develop` (clippy and rustfmt are only in the dev shell).
 
-Run `scripts/check.sh` before calling work done.
+| Command | Purpose |
+| --- | --- |
+| `cargo fmt --all` | Format |
+| `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Lint |
+| `cargo test --workspace` | Test |
+| `scripts/check.sh` | Format check, lint and tests; what CI runs |
+| `cargo run -p oriath-gold -- --help` | Run the app |
 
 ## Rules
 
@@ -67,8 +69,39 @@ Run `scripts/check.sh` before calling work done.
 - `data/` is written by the sync script. Never edit it by hand.
 - English only until after the MVP.
 
-### Code
+## Code style
 
+- Format with `rustfmt`.
+- Avoid import aliases (`use ... as ...`) unless necessary. `as _` for a trait used only for its methods is fine.
+- Prefer plain arguments over a struct made only to satisfy `clippy::too_many_arguments`; allow the lint on that
+  function instead.
+- Keep code as simple, human-readable and modular as possible.
+- Start every file with a short `//!` line saying what it holds (after the port header, if any).
+- Errors: typed enums derived with `thiserror`. Logging: `tracing`.
 - No `unsafe` outside `og-platform`; there, allow it per module with a reason.
-- Add a dependency only when the code that needs it lands.
+- Add a dependency only when the code that needs it lands. Declare it in the workspace `Cargo.toml`, with a comment
+  when the version or features are not obvious.
+
+## Testing & linting
+
+- Write or update tests for every new or modified component:
+  - `og-core`, `og-prices`: unit and integration tests, from fixtures ported with the code.
+  - `og-ui`: view and state tests.
+  - `oriath-gold`: the headless commands.
+- Exempt: the M0 prototype and the `og-platform` backends. They are tested by hand against the checklist in the plan;
+  keep them thin.
 - A misparsed or mispriced item becomes a test fixture before it is fixed.
+- After any change, run all tests and do not continue until they pass.
+- Run the linter after adding a significant chunk of code.
+- Run `scripts/check.sh` before calling work done.
+
+## Workflow
+
+- Keep formatter changes: never revert a file just because the formatter reformatted it (even files you didn't
+  otherwise touch), and add such changes to the current commit. Revert only if the reformatting actually introduces a
+  bug.
+- Milestone tasks live in `docs/plan.md`; tick them as they are done.
+- Track follow-ups outside the plan (upstream PRs to check, things to revisit later) as GitHub issues with a due date
+  in the body, never as memories: work spans multiple workstations.
+- After updating `flake.lock`, keep `RUST_VERSION` in `.github/workflows/ci.yml` in step with the dev shell's rustc.
+- Never add or commit `.env` files or any file containing secrets (the trade-site session cookie included).

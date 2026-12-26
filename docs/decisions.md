@@ -29,3 +29,14 @@ Each is cheap to change before the milestone named.
 | 14 | Price service shape | Runs once and exits; systemd timer hourly; static files behind the homelab's ingress. | Fits the homelab (NixOS, no Docker); nothing to keep running. | M3 |
 | 15 | Configuration | One TOML file under `$XDG_CONFIG_HOME/oriath-gold/`. | No settings UI in the MVP. | M4 |
 | 16 | Toolchain | Stable Rust from the Nix dev shell; edition 2024; no pinned toolchain file. | Matches the other projects on this machine. | — |
+
+## Conventions taken from the owner's other Rust projects (2026-12-25)
+
+Rows 17–19 were decided with the owner; row 20 was chosen without asking.
+
+| # | Decision | Choice | Consequence |
+| --- | --- | --- | --- |
+| 17 | Test scope | Tests for every new or changed component, except the M0 prototype and the `og-platform` backends. | Those two are tested by hand against the plan's checklist. |
+| 18 | Follow-ups | Milestone tasks in [plan](plan.md); anything outside it as a GitHub issue with a due date. Never agent memories. | Work can move between workstations. GitHub issues have no due-date field, so the date goes in the body. |
+| 19 | Errors and logs | Typed error enums derived with `thiserror`; `tracing` for logs. | `thiserror` is a workspace dependency from the skeleton on. |
+| 20 | CI toolchain | CI installs the rustc version the Nix dev shell has (`RUST_VERSION` in `ci.yml`). Refines 16. | Bump it with `flake.lock`. A new stable clippy cannot fail CI on its own. |
