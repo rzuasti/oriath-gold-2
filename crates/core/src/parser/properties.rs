@@ -412,7 +412,7 @@ fn leading_decimal(text: &str) -> Option<f64> {
 }
 
 /// The number a text starts with, after an optional `+`, as `parseInt` reads it: "+20% (augmented)" is 20.
-fn leading_number(text: &str) -> Option<u32> {
+pub(crate) fn leading_number(text: &str) -> Option<u32> {
     let text = text.trim_start().trim_start_matches('+');
     let end = text
         .find(|c: char| !c.is_ascii_digit())

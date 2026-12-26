@@ -177,7 +177,8 @@ from a newer upstream commit starts by reading this list.
   its data layer. Stat groups are kept as the site's strings.
 
 **Parser** (`og-core::parser`, from EE2 `renderer/src/parser/`), so far: sections, name plate, magic names, lookup,
-single-line properties, modifiers, stat matching, stat sums, defences, weapon stats, quality:
+single-line properties, modifiers, stat matching, stat sums, defences, weapon stats, quality, waystones, trials,
+logbooks:
 
 - Text over 32 KiB or 400 lines is refused (`ParseError::TooLarge`); EE2 has no limit.
 - Errors are a typed `ParseError`; EE2 maps every failure, bugs included, to one "parse error". No language detector:
@@ -197,7 +198,11 @@ single-line properties, modifiers, stat matching, stat sums, defences, weapon st
   runs on every section; the last quality line wins there.
 - Catalyst kinds come from a constant table that a test checks against the data; EE2 finds catalysts by substring
   search on the raw JSON.
-- A property value that does not parse leaves the field empty; EE2 stores `NaN`.
+- A property value that does not parse leaves the field empty; EE2 stores `NaN`. Negative waystone values read as empty
+  (unsigned).
+- Area level is read for Expedition Logbooks only; EE2 also checks the PoE 1 Chronicle of Atzoatl, Mirrored Tablet
+  and Forbidden Tome.
+- A logbook's faction line only marks an area section; EE2 adds it as a modifier and then removes it.
 - Not ported: eldritch implicits, `(scourge)` lines, the item editor's `(added rune)` modifiers, the Spanish second
   type group of the info line, and the resolver's unused roll argument.
 - Not ported: PoE 1 steps (influences, synthesised, talisman tier, heist, Atzoatl, Mirrored Tablet, coffin, sentinel,

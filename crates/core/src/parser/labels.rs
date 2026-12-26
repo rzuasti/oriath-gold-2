@@ -49,6 +49,22 @@ pub const BASE_SPIRIT: &str = "Spirit: ";
 pub const CHARM_SLOTS: &str = "Charm Slots: ";
 pub const TIMELESS_RADIUS: &str = "Radius: ";
 pub const HYPHEN: char = '-';
+
+// Waystones, trials, logbooks.
+pub const WAYSTONE_MONSTER_LEVEL: &str = "Monster Level: ";
+pub const WAYSTONE_REVIVES: &str = "Revives Available: ";
+pub const WAYSTONE_PACK_SIZE: &str = "Pack Size: ";
+pub const WAYSTONE_MAGIC_MONSTERS: &str = "Magic Monsters: ";
+pub const WAYSTONE_RARE_MONSTERS: &str = "Rare Monsters: ";
+pub const WAYSTONE_DROP_CHANCE: &str = "Waystone Drop Chance: ";
+pub const WAYSTONE_RARITY: &str = "Item Rarity: ";
+pub const WAYSTONE_MONSTER_RARITY: &str = "Monster Rarity: ";
+pub const WAYSTONE_EFFECTIVENESS: &str = "Monster Effectiveness: ";
+pub const AREA_LEVEL: &str = "Area Level: ";
+pub const TRIAL_COUNT: &str = "Number of Trials: ";
+pub const ULTIMATUM_VICTORIOUS: &str = "Victorious";
+pub const ULTIMATUM_COWARDLY: &str = "Cowardly";
+pub const ULTIMATUM_DEADLY: &str = "Deadly";
 /// `Currently has 3 Charges`.
 pub const FLASK_CHARGES: (&str, &str) = ("Currently has ", " Charges");
 

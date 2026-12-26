@@ -12,6 +12,8 @@ mod properties;
 mod sections;
 mod stats;
 mod sums;
+mod trials;
+mod waystones;
 
 use crate::data::{BaseType, GameData, TradeData};
 use crate::item::Item;
@@ -129,8 +131,14 @@ const STEPS: &[Step] = &[
     Step::Section(properties::stack_size),
     Step::Section(properties::corrupted),
     Step::Section(properties::foil),
+    Step::Section(waystones::waystone),
+    Step::Section(trials::trials),
+    Step::Section(trials::area_level),
     Step::Section(properties::mirrored),
     Step::Section(properties::sanctified),
+    Step::Section(trials::logbook_area),
+    Step::Section(trials::logbook_area),
+    Step::Section(trials::logbook_area),
     // Enchants, runes, implicits, a granted skill, explicits.
     Step::Section(modifiers::modifiers),
     Step::Section(modifiers::modifiers),
@@ -417,7 +425,7 @@ mod tests {
     ];
 
     /// Every fixture parses, with the values read so far: category, rarity, item level, record, flags, quality,
-    /// defences, weapon stats; and every modifier line matches a stat.
+    /// defences, weapon stats, waystone properties; and every modifier line matches a stat.
     #[test]
     fn fixtures_parse() {
         let (data, trade) = (data(), trade());
@@ -454,6 +462,36 @@ mod tests {
                 item.unidentified_tier == fixture.unidentified_tier,
             );
             check("note", item.note.as_deref() == fixture.note);
+            let waystone = item.waystone.unwrap_or_default();
+            for (field, actual, expected) in [
+                ("waystone tier", Some(waystone.tier), fixture.waystone_tier),
+                ("revives", waystone.revives, fixture.revives),
+                ("pack size", waystone.pack_size, fixture.pack_size),
+                ("item rarity", waystone.item_rarity, fixture.item_rarity),
+                ("drop chance", waystone.drop_chance, fixture.drop_chance),
+                (
+                    "magic monsters",
+                    waystone.magic_monsters,
+                    fixture.magic_monsters,
+                ),
+                (
+                    "rare monsters",
+                    waystone.rare_monsters,
+                    fixture.rare_monsters,
+                ),
+                (
+                    "monster rarity",
+                    waystone.monster_rarity,
+                    fixture.monster_rarity,
+                ),
+                (
+                    "effectiveness",
+                    waystone.effectiveness,
+                    fixture.effectiveness,
+                ),
+            ] {
+                check(field, expected.is_none() || actual == expected);
+            }
             check(
                 "quality",
                 fixture.quality.is_none() || item.quality == fixture.quality,

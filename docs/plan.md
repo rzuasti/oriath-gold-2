@@ -115,7 +115,7 @@ Exit:
   - [x] Sections, header, rarity, item class, names, flags, requirements
   - [x] Modifiers and stat matching, including advanced mod descriptions
   - [x] Base stats and quality (q20 calculations moved to M2 with their consumers)
-  - [ ] Gems, stack sizes, waystones, trials, Expedition Logbooks
+  - [x] Gems, stack sizes, waystones, trials, Expedition Logbooks
   - [ ] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
 - [ ] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
 - [x] `oriath-gold parse`: item text in, JSON out

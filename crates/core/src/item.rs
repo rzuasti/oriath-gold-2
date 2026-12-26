@@ -36,6 +36,16 @@ pub struct Item<'d> {
     pub gem_level: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stack_size: Option<StackSize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waystone: Option<WaystoneProps>,
+    /// Area level of trial items and logbooks.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area_level: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trials: Option<Trials>,
+    /// The modifiers of each area of an Expedition Logbook.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub logbook_areas: Vec<Vec<Modifier<'d>>>,
     pub unidentified: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub unidentified_tier: Option<u32>,
@@ -74,6 +84,10 @@ impl<'d> Item<'d> {
             weapon: None,
             gem_level: None,
             stack_size: None,
+            waystone: None,
+            area_level: None,
+            trials: None,
+            logbook_areas: Vec::new(),
             unidentified: false,
             unidentified_tier: None,
             corrupted: None,
@@ -193,6 +207,44 @@ pub enum QualityType {
     Physical,
     #[serde(rename = "fire_catalyst")]
     Fire,
+}
+
+/// A waystone's tier and the properties its modifiers sum to (percentages, except revives).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct WaystoneProps {
+    pub tier: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revives: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pack_size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub magic_monsters: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rare_monsters: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub drop_chance: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_rarity: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monster_rarity: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effectiveness: Option<u32>,
+}
+
+/// Djinn Barya and Inscribed Ultimatum.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct Trials {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub number_of_trials: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ultimatum_hint: Option<UltimatumHint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum UltimatumHint {
+    Victorious,
+    Cowardly,
+    Deadly,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
