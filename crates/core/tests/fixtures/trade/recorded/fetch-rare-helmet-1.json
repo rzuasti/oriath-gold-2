@@ -1,0 +1,1950 @@
+{
+  "request": {
+    "body": null,
+    "method": "GET",
+    "url": "https://www.pathofexile.com/api/trade2/fetch/d526e159d2687b14f46bbef9c5882961f453ef3bf1ddf59a2c93a0ee34a6addd,db4df967714401eabda2e1d8d508edf15a84061637afd7ac3d06339c788675c3,f72c9e4f399c413e535dbf3b1c983693d79ac3188d912f362df7f61318f31af4,4c6476101fd472d815831ed7b55b70dc7bb56f06dc38665ec8c6891c9e41965a,da10b8d2089955ef6952f416544fcf026cba0a62f25aa9712bf49714160ac69d,b39bfc6fcfa44cbe44794fc506a5c53e80cd912456089147745a0cdb1ee5ab2c,1841c55693e503c11a0ef469b2f17779743567ae1222864461d50aac6c0daf75,ce73ecd927a3681faf4ec59bce5a6b6a144615d51c25239320a8970406c7ccf1,24c7daec0e0a8cdf8fe6881e38220a9724a6bfb534b6136a9035d188d2e7c9bc,6b7ea6cb2f811cb35ee5b268f8bf89be4ce8a7089e2352ac42a1978b311b5d1a?query=H4sIAAAAAAAAA6tWKi5JLCktVrKqVsovKMnMz1OyUipOTS4tSkzKSVWq1VEqqSxIBYp5J-YmFifmKYRkJhYlKumAtQF1RVfDFCTmpQCF0zJzSlKLQBKxtbG1AOIVlU9eAAAA"
+  },
+  "response": {
+    "body": {
+      "result": [
+        {
+          "id": "d526e159d2687b14f46bbef9c5882961f453ef3bf1ddf59a2c93a0ee34a6addd",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "+103 to maximum Mana",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_1050105434",
+                "mods": [
+                  {
+                    "level": 54,
+                    "magnitudes": [
+                      {
+                        "max": "104",
+                        "min": "90"
+                      }
+                    ],
+                    "name": "Gentian",
+                    "tier": "P3"
+                  }
+                ]
+              },
+              {
+                "description": "+37% to [Resistances|Cold Resistance]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4220027924",
+                "mods": [
+                  {
+                    "level": 71,
+                    "magnitudes": [
+                      {
+                        "max": "40",
+                        "min": "36"
+                      }
+                    ],
+                    "name": "of the Ice",
+                    "tier": "S2"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 124,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_1050105434",
+                    [
+                      1
+                    ]
+                  ],
+                  [
+                    "explicit.stat_4220027924",
+                    [
+                      0
+                    ]
+                  ]
+                ],
+                "rune": [
+                  [
+                    "rune.stat_1050105434",
+                    null
+                  ],
+                  [
+                    "rune.stat_2280525771",
+                    null
+                  ],
+                  [
+                    "rune.stat_2926029365",
+                    null
+                  ]
+                ]
+              }
+            },
+            "frameType": 1,
+            "frameTypeId": "Magic",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "d526e159d2687b14f46bbef9c5882961f453ef3bf1ddf59a2c93a0ee34a6addd",
+            "identified": true,
+            "ilvl": 81,
+            "league": "Conquerors of Wraeclast",
+            "name": "",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "103",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Magic",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "runeMods": [
+              {
+                "description": "+40 to maximum Mana",
+                "domain": "rune",
+                "hash": "stat.rune.stat_1050105434"
+              },
+              {
+                "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+                "domain": "rune",
+                "hash": "stat.rune.stat_2280525771"
+              },
+              {
+                "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+                "domain": "rune",
+                "hash": "stat.rune.stat_2926029365"
+              }
+            ],
+            "socketedItems": [
+              {
+                "baseType": "Greater Mind Rune",
+                "bondedMods": [
+                  "[ShamanOnlyMods|Bonded]:",
+                  "[MartialWeapon|Martial Weapon]: 5% increased maximum Mana",
+                  "Wand or Staff: 5% increased maximum Mana",
+                  "Armour:",
+                  "+20 to maximum Life",
+                  "+20 to maximum Mana"
+                ],
+                "descrText": "Place into an empty [Augment] Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other [Augment] items.",
+                "explicitMods": [
+                  {
+                    "description": "[MartialWeapon|Martial Weapon]: [ManaLeech|Leeches] 7% of [Physical|Physical] Damage as Mana"
+                  },
+                  {
+                    "description": "Wand or Staff: +75 to maximum Mana"
+                  },
+                  {
+                    "description": "Armour: +40 to maximum Mana"
+                  }
+                ],
+                "frameType": 5,
+                "frameTypeId": "Currency",
+                "h": 1,
+                "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvTWFuYVJ1bmVUaWVyMiIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/f8eaf6fa89/ManaRuneTier2.png",
+                "id": "21d5ba7b906458e45d04f56a41ab219b07918438fb95789b448a49e1fb7254e9",
+                "identified": true,
+                "ilvl": 0,
+                "league": "Conquerors of Wraeclast",
+                "maxStackSize": 10,
+                "name": "",
+                "properties": [
+                  {
+                    "displayMode": 0,
+                    "name": "Stack Size",
+                    "type": 32,
+                    "values": [
+                      [
+                        "1/10",
+                        0
+                      ]
+                    ]
+                  },
+                  {
+                    "displayMode": 0,
+                    "name": "[Rune|Rune]",
+                    "values": []
+                  }
+                ],
+                "realm": "poe2",
+                "requirements": [
+                  {
+                    "displayMode": 0,
+                    "name": "Level",
+                    "type": 62,
+                    "values": [
+                      [
+                        "30",
+                        0
+                      ]
+                    ]
+                  }
+                ],
+                "socket": 0,
+                "socketedIcon": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png",
+                "stackSize": 1,
+                "typeLine": "Greater Mind Rune",
+                "verified": true,
+                "w": 1
+              }
+            ],
+            "sockets": [
+              {
+                "group": 0,
+                "type": "rune"
+              }
+            ],
+            "typeLine": "Gentian Kamasan Tiara of the Ice",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "language": "zh_TW",
+              "name": "Seller01#0001",
+              "online": null,
+              "realm": "poe2"
+            },
+            "fee": 6511,
+            "indexed": "2026-12-25T17:57:34Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "db4df967714401eabda2e1d8d508edf15a84061637afd7ac3d06339c788675c3",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "+168 to maximum Life",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3299347043",
+                "mods": [
+                  {
+                    "level": 65,
+                    "magnitudes": [
+                      {
+                        "max": "179",
+                        "min": "160"
+                      }
+                    ],
+                    "name": "Fecund",
+                    "tier": "P1"
+                  }
+                ]
+              },
+              {
+                "description": "+5 to [Intelligence|Intelligence]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_328541901",
+                "mods": [
+                  {
+                    "magnitudes": [
+                      {
+                        "max": "8",
+                        "min": "5"
+                      }
+                    ],
+                    "name": "of the Pupil",
+                    "tier": "S9"
+                  }
+                ]
+              },
+              {
+                "description": "+8% to [Resistances|Fire Resistance]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3372524247",
+                "mods": [
+                  {
+                    "magnitudes": [
+                      {
+                        "max": "10",
+                        "min": "6"
+                      }
+                    ],
+                    "name": "of the Whelpling",
+                    "tier": "S8"
+                  }
+                ]
+              },
+              {
+                "description": "3.5 Life Regeneration per second",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3325883026",
+                "mods": [
+                  {
+                    "level": 11,
+                    "magnitudes": [
+                      {
+                        "max": "4",
+                        "min": "3.1"
+                      }
+                    ],
+                    "name": "of the Flatworm",
+                    "tier": "S6"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 124,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_3299347043",
+                    [
+                      1
+                    ]
+                  ],
+                  [
+                    "explicit.stat_328541901",
+                    [
+                      3
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3372524247",
+                    [
+                      2
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3325883026",
+                    [
+                      0
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 2,
+            "frameTypeId": "Rare",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "db4df967714401eabda2e1d8d508edf15a84061637afd7ac3d06339c788675c3",
+            "identified": true,
+            "ilvl": 75,
+            "league": "Conquerors of Wraeclast",
+            "name": "Empyrean Horn",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "103",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Rare",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "typeLine": "Kamasan Tiara",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller02#0002",
+              "online": null,
+              "realm": "poe2"
+            },
+            "fee": 13068,
+            "indexed": "2026-12-21T03:03:49Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "f72c9e4f399c413e535dbf3b1c983693d79ac3188d912f362df7f61318f31af4",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "+26 to maximum [EnergyShield|Energy Shield]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4052037485",
+                "mods": [
+                  {
+                    "level": 16,
+                    "magnitudes": [
+                      {
+                        "max": "30",
+                        "min": "25"
+                      }
+                    ],
+                    "name": "Glittering",
+                    "tier": "P6"
+                  }
+                ]
+              },
+              {
+                "description": "+93 to [Accuracy|Accuracy] Rating",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_803737631",
+                "mods": [
+                  {
+                    "level": 26,
+                    "magnitudes": [
+                      {
+                        "max": "123",
+                        "min": "85"
+                      }
+                    ],
+                    "name": "Deliberate",
+                    "tier": "P6"
+                  }
+                ]
+              },
+              {
+                "description": "9% increased [ItemRarity|Rarity of Items] found",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3917489142",
+                "mods": [
+                  {
+                    "level": 10,
+                    "magnitudes": [
+                      {
+                        "max": "11",
+                        "min": "8"
+                      }
+                    ],
+                    "name": "Magpie's",
+                    "tier": "P3"
+                  }
+                ]
+              },
+              {
+                "description": "+31% to [Resistances|Fire Resistance]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3372524247",
+                "mods": [
+                  {
+                    "level": 60,
+                    "magnitudes": [
+                      {
+                        "max": "35",
+                        "min": "31"
+                      }
+                    ],
+                    "name": "of the Volcano",
+                    "tier": "S3"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 155,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_4052037485",
+                    [
+                      0
+                    ]
+                  ],
+                  [
+                    "explicit.stat_803737631",
+                    [
+                      2
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3917489142",
+                    [
+                      3
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3372524247",
+                    [
+                      1
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 2,
+            "frameTypeId": "Rare",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "f72c9e4f399c413e535dbf3b1c983693d79ac3188d912f362df7f61318f31af4",
+            "identified": true,
+            "ilvl": 76,
+            "league": "Conquerors of Wraeclast",
+            "name": "Hate Horn",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "129",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Rare",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "typeLine": "Kamasan Tiara",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "name": "Seller03#0003",
+              "online": null
+            },
+            "fee": 13517,
+            "indexed": "2026-12-21T06:19:30Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "4c6476101fd472d815831ed7b55b70dc7bb56f06dc38665ec8c6891c9e41965a",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "39% increased [EnergyShield|Energy Shield]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4015621042",
+                "mods": [
+                  {
+                    "level": 78,
+                    "magnitudes": [
+                      {
+                        "max": "42",
+                        "min": "39"
+                      }
+                    ],
+                    "name": "Angel's",
+                    "tier": "P1"
+                  }
+                ]
+              },
+              {
+                "description": "+39 to maximum Mana",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_1050105434",
+                "mods": [
+                  {
+                    "level": 78,
+                    "magnitudes": [
+                      {
+                        "max": "39",
+                        "min": "33"
+                      }
+                    ],
+                    "name": "Angel's",
+                    "tier": "P1"
+                  }
+                ]
+              },
+              {
+                "description": "+31 to [Intelligence|Intelligence]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_328541901",
+                "mods": [
+                  {
+                    "level": 74,
+                    "magnitudes": [
+                      {
+                        "max": "33",
+                        "min": "31"
+                      }
+                    ],
+                    "name": "of the Virtuoso",
+                    "tier": "S2"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 172,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_4015621042",
+                    [
+                      1
+                    ]
+                  ],
+                  [
+                    "explicit.stat_1050105434",
+                    [
+                      1
+                    ]
+                  ],
+                  [
+                    "explicit.stat_328541901",
+                    [
+                      0
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 1,
+            "frameTypeId": "Magic",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "4c6476101fd472d815831ed7b55b70dc7bb56f06dc38665ec8c6891c9e41965a",
+            "identified": true,
+            "ilvl": 79,
+            "league": "Conquerors of Wraeclast",
+            "name": "",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "143",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Magic",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "socketedItems": [],
+            "sockets": [
+              {
+                "group": 0,
+                "type": "rune"
+              }
+            ],
+            "typeLine": "Angel's Kamasan Tiara of the Virtuoso",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "name": "Seller04#0004",
+              "online": null
+            },
+            "fee": 7783,
+            "indexed": "2026-12-18T16:10:04Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "da10b8d2089955ef6952f416544fcf026cba0a62f25aa9712bf49714160ac69d",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "+148 to maximum Life",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3299347043",
+                "mods": [
+                  {
+                    "level": 60,
+                    "magnitudes": [
+                      {
+                        "max": "159",
+                        "min": "140"
+                      }
+                    ],
+                    "name": "Athlete's",
+                    "tier": "P2"
+                  }
+                ]
+              },
+              {
+                "description": "+26 to [Intelligence|Intelligence]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_328541901",
+                "mods": [
+                  {
+                    "level": 55,
+                    "magnitudes": [
+                      {
+                        "max": "27",
+                        "min": "25"
+                      }
+                    ],
+                    "name": "of the Sage",
+                    "tier": "S4"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 124,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_3299347043",
+                    [
+                      0
+                    ]
+                  ],
+                  [
+                    "explicit.stat_328541901",
+                    [
+                      1
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 1,
+            "frameTypeId": "Magic",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "da10b8d2089955ef6952f416544fcf026cba0a62f25aa9712bf49714160ac69d",
+            "identified": true,
+            "ilvl": 77,
+            "league": "Conquerors of Wraeclast",
+            "name": "",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "103",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Magic",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "typeLine": "Athlete's Kamasan Tiara of the Sage",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "language": "pt_BR",
+              "name": "Seller05#0005",
+              "online": null,
+              "realm": "poe2"
+            },
+            "fee": 5637,
+            "indexed": "2026-12-22T21:10:30Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "b39bfc6fcfa44cbe44794fc506a5c53e80cd912456089147745a0cdb1ee5ab2c",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "15% increased [EnergyShield|Energy Shield]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4015621042",
+                "mods": [
+                  {
+                    "level": 16,
+                    "magnitudes": [
+                      {
+                        "max": "20",
+                        "min": "14"
+                      }
+                    ],
+                    "name": "Prior's",
+                    "tier": "P5"
+                  }
+                ]
+              },
+              {
+                "description": "+19 to maximum Life",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3299347043",
+                "mods": [
+                  {
+                    "level": 16,
+                    "magnitudes": [
+                      {
+                        "max": "19",
+                        "min": "11"
+                      }
+                    ],
+                    "name": "Prior's",
+                    "tier": "P5"
+                  }
+                ]
+              },
+              {
+                "description": "+31% to [Resistances|Cold Resistance]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4220027924",
+                "mods": [
+                  {
+                    "level": 60,
+                    "magnitudes": [
+                      {
+                        "max": "35",
+                        "min": "31"
+                      }
+                    ],
+                    "name": "of the Polar Bear",
+                    "tier": "S3"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 142,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_4015621042",
+                    [
+                      0
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3299347043",
+                    [
+                      0
+                    ]
+                  ],
+                  [
+                    "explicit.stat_4220027924",
+                    [
+                      1
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 1,
+            "frameTypeId": "Magic",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "b39bfc6fcfa44cbe44794fc506a5c53e80cd912456089147745a0cdb1ee5ab2c",
+            "identified": true,
+            "ilvl": 75,
+            "league": "Conquerors of Wraeclast",
+            "name": "",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "118",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Magic",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "typeLine": "Prior's Kamasan Tiara of the Polar Bear",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "name": "Seller06#0006",
+              "online": null
+            },
+            "fee": 5076,
+            "indexed": "2026-12-15T14:28:01Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "1841c55693e503c11a0ef469b2f17779743567ae1222864461d50aac6c0daf75",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "+68 to maximum Life",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3299347043",
+                "mods": [
+                  {
+                    "level": 33,
+                    "magnitudes": [
+                      {
+                        "max": "79",
+                        "min": "60"
+                      }
+                    ],
+                    "name": "Stout",
+                    "tier": "P6"
+                  }
+                ]
+              },
+              {
+                "description": "24% increased [Critical|Critical Hit] Chance",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_587431675",
+                "mods": [
+                  {
+                    "level": 30,
+                    "magnitudes": [
+                      {
+                        "max": "24",
+                        "min": "20"
+                      }
+                    ],
+                    "name": "of Disaster",
+                    "tier": "S3"
+                  }
+                ]
+              },
+              {
+                "description": "+23 to [Intelligence|Intelligence]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_328541901",
+                "mods": [
+                  {
+                    "level": 44,
+                    "magnitudes": [
+                      {
+                        "max": "24",
+                        "min": "21"
+                      }
+                    ],
+                    "name": "of the Philosopher",
+                    "tier": "S5"
+                  }
+                ]
+              },
+              {
+                "description": "+13% to [Resistances|Chaos Resistance]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_2923486259",
+                "mods": [
+                  {
+                    "level": 44,
+                    "magnitudes": [
+                      {
+                        "max": "15",
+                        "min": "12"
+                      }
+                    ],
+                    "name": "of Eviction",
+                    "tier": "S4"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 124,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_3299347043",
+                    [
+                      3
+                    ]
+                  ],
+                  [
+                    "explicit.stat_587431675",
+                    [
+                      2
+                    ]
+                  ],
+                  [
+                    "explicit.stat_328541901",
+                    [
+                      0
+                    ]
+                  ],
+                  [
+                    "explicit.stat_2923486259",
+                    [
+                      1
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 2,
+            "frameTypeId": "Rare",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "1841c55693e503c11a0ef469b2f17779743567ae1222864461d50aac6c0daf75",
+            "identified": true,
+            "ilvl": 81,
+            "league": "Conquerors of Wraeclast",
+            "name": "Havoc Visage",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "103",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Rare",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "typeLine": "Kamasan Tiara",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "name": "Seller07#0007",
+              "online": null
+            },
+            "fee": 15075,
+            "indexed": "2026-12-23T15:14:42Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "ce73ecd927a3681faf4ec59bce5a6b6a144615d51c25239320a8970406c7ccf1",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "+31 to maximum [EnergyShield|Energy Shield]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4052037485",
+                "mods": [
+                  {
+                    "level": 25,
+                    "magnitudes": [
+                      {
+                        "max": "35",
+                        "min": "31"
+                      }
+                    ],
+                    "name": "Glowing",
+                    "tier": "P5"
+                  }
+                ]
+              },
+              {
+                "description": "+86 to [Accuracy|Accuracy] Rating",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_803737631",
+                "mods": [
+                  {
+                    "level": 26,
+                    "magnitudes": [
+                      {
+                        "max": "123",
+                        "min": "85"
+                      }
+                    ],
+                    "name": "Deliberate",
+                    "tier": "P6"
+                  }
+                ]
+              },
+              {
+                "description": "+72 to maximum Life",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3299347043",
+                "mods": [
+                  {
+                    "level": 33,
+                    "magnitudes": [
+                      {
+                        "max": "79",
+                        "min": "60"
+                      }
+                    ],
+                    "name": "Stout",
+                    "tier": "P6"
+                  }
+                ]
+              },
+              {
+                "description": "7.1 Life Regeneration per second",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3325883026",
+                "mods": [
+                  {
+                    "level": 26,
+                    "magnitudes": [
+                      {
+                        "max": "9",
+                        "min": "6.1"
+                      }
+                    ],
+                    "name": "of the Hydra",
+                    "tier": "S4"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 190,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_4052037485",
+                    [
+                      0
+                    ]
+                  ],
+                  [
+                    "explicit.stat_803737631",
+                    [
+                      3
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3299347043",
+                    [
+                      2
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3325883026",
+                    [
+                      1
+                    ]
+                  ]
+                ],
+                "rune": [
+                  [
+                    "rune.stat_3523867985",
+                    null
+                  ],
+                  [
+                    "rune.stat_2280525771",
+                    null
+                  ],
+                  [
+                    "rune.stat_2926029365",
+                    null
+                  ]
+                ]
+              }
+            },
+            "frameType": 2,
+            "frameTypeId": "Rare",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "ce73ecd927a3681faf4ec59bce5a6b6a144615d51c25239320a8970406c7ccf1",
+            "identified": true,
+            "ilvl": 81,
+            "league": "Conquerors of Wraeclast",
+            "name": "Dread Shelter",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "158",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Rare",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "runeMods": [
+              {
+                "description": "18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]",
+                "domain": "rune",
+                "hash": "stat.rune.stat_3523867985"
+              },
+              {
+                "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Life",
+                "domain": "rune",
+                "hash": "stat.rune.stat_2280525771"
+              },
+              {
+                "description": "[ShamanOnlyMods|Bonded]: +20 to maximum Mana",
+                "domain": "rune",
+                "hash": "stat.rune.stat_2926029365"
+              }
+            ],
+            "socketedItems": [
+              {
+                "baseType": "Greater Iron Rune",
+                "bondedMods": [
+                  "[ShamanOnlyMods|Bonded]:",
+                  "[MartialWeapon|Martial Weapon]: 20% increased effect of [ArmourBreak|Fully Broken Armour]",
+                  "Wand or Staff: 15% increased [Immobilised|Immobilisation] Buildup",
+                  "Armour:",
+                  "+20 to maximum Life",
+                  "+20 to maximum Mana"
+                ],
+                "descrText": "Place into an empty [Augment] Socket in a Weapon or Armour to apply its effect to that item. Once socketed it cannot be retrieved but can be replaced by other [Augment] items.",
+                "explicitMods": [
+                  {
+                    "description": "[MartialWeapon|Martial Weapon]: 18% increased [Physical] Damage"
+                  },
+                  {
+                    "description": "Wand or Staff: 50% increased [Spell] Damage"
+                  },
+                  {
+                    "description": "Armour: 18% increased [Armour|Armour], [Evasion|Evasion] and [EnergyShield|Energy Shield]"
+                  }
+                ],
+                "frameType": 5,
+                "frameTypeId": "Currency",
+                "h": 1,
+                "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvUnVuZXMvRW5oYW5jZVJ1bmVUaWVyMiIsInciOjEsImgiOjEsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/6b729ab5a0/EnhanceRuneTier2.png",
+                "id": "a4a068d4cc20fcafc8003c4edaef1c7a9d1599fb6002a9ba6700ddb7a430efea",
+                "identified": true,
+                "ilvl": 0,
+                "league": "Conquerors of Wraeclast",
+                "maxStackSize": 10,
+                "name": "",
+                "properties": [
+                  {
+                    "displayMode": 0,
+                    "name": "Stack Size",
+                    "type": 32,
+                    "values": [
+                      [
+                        "1/10",
+                        0
+                      ]
+                    ]
+                  },
+                  {
+                    "displayMode": 0,
+                    "name": "[Rune|Rune]",
+                    "values": []
+                  }
+                ],
+                "realm": "poe2",
+                "requirements": [
+                  {
+                    "displayMode": 0,
+                    "name": "Level",
+                    "type": 62,
+                    "values": [
+                      [
+                        "30",
+                        0
+                      ]
+                    ]
+                  }
+                ],
+                "socket": 0,
+                "socketedIcon": "https://web.poecdn.com/gen/image/WzIxLDE0LHsiayI6IjJEQXJ0L1VJSW1hZ2VzL0luR2FtZS9SdW5lU29ja2V0RmlsbGVkIiwicmVhbG0iOiJwb2UyIn1d/d02d26cbf0/RuneSocketFilled.png",
+                "stackSize": 1,
+                "typeLine": "Greater Iron Rune",
+                "verified": true,
+                "w": 1
+              }
+            ],
+            "sockets": [
+              {
+                "group": 0,
+                "type": "rune"
+              }
+            ],
+            "typeLine": "Kamasan Tiara",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller08#0008",
+              "online": null,
+              "realm": "poe2"
+            },
+            "fee": 12795,
+            "indexed": "2026-12-23T07:19:24Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "24c7daec0e0a8cdf8fe6881e38220a9724a6bfb534b6136a9035d188d2e7c9bc",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "+138 to maximum Life",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3299347043",
+                "mods": [
+                  {
+                    "level": 54,
+                    "magnitudes": [
+                      {
+                        "max": "139",
+                        "min": "120"
+                      }
+                    ],
+                    "name": "Virile",
+                    "tier": "P3"
+                  }
+                ]
+              },
+              {
+                "description": "+32% to [Resistances|Cold Resistance]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4220027924",
+                "mods": [
+                  {
+                    "level": 60,
+                    "magnitudes": [
+                      {
+                        "max": "35",
+                        "min": "31"
+                      }
+                    ],
+                    "name": "of the Polar Bear",
+                    "tier": "S3"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 124,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_3299347043",
+                    [
+                      1
+                    ]
+                  ],
+                  [
+                    "explicit.stat_4220027924",
+                    [
+                      0
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 1,
+            "frameTypeId": "Magic",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "24c7daec0e0a8cdf8fe6881e38220a9724a6bfb534b6136a9035d188d2e7c9bc",
+            "identified": true,
+            "ilvl": 76,
+            "league": "Conquerors of Wraeclast",
+            "name": "",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "103",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Magic",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "typeLine": "Virile Kamasan Tiara of the Polar Bear",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "name": "Seller09#0009",
+              "online": null
+            },
+            "fee": 5433,
+            "indexed": "2026-12-16T09:56:06Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        },
+        {
+          "id": "6b7ea6cb2f811cb35ee5b268f8bf89be4ce8a7089e2352ac42a1978b311b5d1a",
+          "item": {
+            "baseType": "Kamasan Tiara",
+            "explicitMods": [
+              {
+                "description": "79% increased [EnergyShield|Energy Shield]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_4015621042",
+                "mods": [
+                  {
+                    "level": 78,
+                    "magnitudes": [
+                      {
+                        "max": "42",
+                        "min": "39"
+                      }
+                    ],
+                    "name": "Angel's",
+                    "tier": "P1"
+                  },
+                  {
+                    "level": 60,
+                    "magnitudes": [
+                      {
+                        "max": "38",
+                        "min": "33"
+                      }
+                    ],
+                    "name": "Exarch's",
+                    "tier": "P2"
+                  }
+                ]
+              },
+              {
+                "description": "+63 to maximum Life",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3299347043",
+                "mods": [
+                  {
+                    "level": 6,
+                    "magnitudes": [
+                      {
+                        "max": "29",
+                        "min": "20"
+                      }
+                    ],
+                    "name": "Healthy",
+                    "tier": "P9"
+                  },
+                  {
+                    "level": 60,
+                    "magnitudes": [
+                      {
+                        "max": "41",
+                        "min": "33"
+                      }
+                    ],
+                    "name": "Exarch's",
+                    "tier": "P2"
+                  }
+                ]
+              },
+              {
+                "description": "+33 to maximum Mana",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_1050105434",
+                "mods": [
+                  {
+                    "level": 78,
+                    "magnitudes": [
+                      {
+                        "max": "39",
+                        "min": "33"
+                      }
+                    ],
+                    "name": "Angel's",
+                    "tier": "P1"
+                  }
+                ]
+              },
+              {
+                "description": "19% increased [ESRechargeRate|Energy Shield Recharge Rate]",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_2339757871",
+                "mods": [
+                  {
+                    "level": 48,
+                    "magnitudes": [
+                      {
+                        "max": "19",
+                        "min": "16"
+                      }
+                    ],
+                    "name": "of Buffering",
+                    "tier": "S1"
+                  }
+                ]
+              },
+              {
+                "description": "14.3 Life Regeneration per second",
+                "domain": "explicit",
+                "hash": "stat.explicit.stat_3325883026",
+                "mods": [
+                  {
+                    "level": 47,
+                    "magnitudes": [
+                      {
+                        "max": "18",
+                        "min": "13.1"
+                      }
+                    ],
+                    "name": "of Convalescence",
+                    "tier": "S2"
+                  }
+                ]
+              }
+            ],
+            "extended": {
+              "es": 221,
+              "es_aug": true,
+              "hashes": {
+                "explicit": [
+                  [
+                    "explicit.stat_4015621042",
+                    [
+                      2,
+                      3
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3299347043",
+                    [
+                      1,
+                      3
+                    ]
+                  ],
+                  [
+                    "explicit.stat_1050105434",
+                    [
+                      2
+                    ]
+                  ],
+                  [
+                    "explicit.stat_2339757871",
+                    [
+                      4
+                    ]
+                  ],
+                  [
+                    "explicit.stat_3325883026",
+                    [
+                      0
+                    ]
+                  ]
+                ]
+              }
+            },
+            "frameType": 2,
+            "frameTypeId": "Rare",
+            "h": 2,
+            "icon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQXJtb3Vycy9IZWxtZXRzL0Jhc2V0eXBlcy9IZWxtZXRJbnQwNSIsInciOjIsImgiOjIsInNjYWxlIjoxLCJyZWFsbSI6InBvZTIifV0/e18c6eb9b7/HelmetInt05.png",
+            "id": "6b7ea6cb2f811cb35ee5b268f8bf89be4ce8a7089e2352ac42a1978b311b5d1a",
+            "identified": true,
+            "ilvl": 78,
+            "league": "Conquerors of Wraeclast",
+            "name": "Grim Visage",
+            "note": "~b/o 1 exalted",
+            "properties": [
+              {
+                "displayMode": 0,
+                "name": "Helmet",
+                "type": 109,
+                "values": []
+              },
+              {
+                "displayMode": 0,
+                "name": "[EnergyShield|Energy Shield]",
+                "type": 18,
+                "values": [
+                  [
+                    "184",
+                    1
+                  ]
+                ]
+              }
+            ],
+            "rarity": "Rare",
+            "realm": "poe2",
+            "requirements": [
+              {
+                "displayMode": 0,
+                "name": "Level",
+                "type": 62,
+                "values": [
+                  [
+                    "75",
+                    0
+                  ]
+                ]
+              },
+              {
+                "displayMode": 1,
+                "name": "[Intelligence|Int]",
+                "type": 65,
+                "values": [
+                  [
+                    "107",
+                    0
+                  ]
+                ]
+              }
+            ],
+            "typeLine": "Kamasan Tiara",
+            "verified": true,
+            "w": 2
+          },
+          "listing": {
+            "account": {
+              "name": "Seller10#0010",
+              "online": null
+            },
+            "fee": 23888,
+            "indexed": "2026-12-22T10:53:45Z",
+            "method": "psapi",
+            "price": {
+              "amount": 1,
+              "currency": "exalted",
+              "type": "~b/o"
+            }
+          }
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-rate-limit-ip": "12:4:10,16:12:300,50:300:300,1000:21600:1800",
+      "x-rate-limit-ip-state": "1:4:0,1:12:0,1:300:0,1:21600:0",
+      "x-rate-limit-policy": "trade-fetch-request-limit",
+      "x-rate-limit-rules": "Ip"
+    },
+    "status": 200
+  }
+}

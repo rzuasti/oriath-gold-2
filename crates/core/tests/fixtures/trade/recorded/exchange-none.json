@@ -1,0 +1,41 @@
+{
+  "request": {
+    "body": {
+      "engine": "new",
+      "query": {
+        "have": [
+          "divine",
+          "exalted",
+          "chaos"
+        ],
+        "status": {
+          "option": "online"
+        },
+        "want": [
+          "artificers"
+        ]
+      },
+      "sort": {
+        "have": "asc"
+      }
+    },
+    "method": "POST",
+    "url": "https://www.pathofexile.com/api/trade2/exchange/Standard"
+  },
+  "response": {
+    "body": {
+      "complexity": null,
+      "id": "H4sIAAAAAAAAAxXKQQrAIAwF0bv8tSfwKqWLoCkGJBZNbUG8e3U3PGagGdnT4AfKbVIUHkWzKGM6JOoMfyBK3-LAH2XjuCokKg2nw0tq-6FqckngunT-0j1HmVgAAAA",
+      "result": [],
+      "total": 0
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-rate-limit-ip": "5:15:60,10:90:300,30:300:1800",
+      "x-rate-limit-ip-state": "1:15:0,1:90:0,1:300:0",
+      "x-rate-limit-policy": "trade-exchange-request-limit",
+      "x-rate-limit-rules": "Ip"
+    },
+    "status": 200
+  }
+}

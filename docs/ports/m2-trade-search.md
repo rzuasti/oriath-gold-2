@@ -286,6 +286,8 @@ struct Response { status: u16, headers: Vec<(String, String)>, body: Vec<u8> }
 - Search kind: no enabled stat filter and the item has a trade tag → exchange; else search (TP3).
 - Search: build → search (refused if it would wait) → fetch the first two pages of 10 at once → more pages one at a
   time while fewer than 10 grouped rows or fewer than 7 rows listed at most twice, up to 100 ids (QQ11).
+  Recorded 2026-12-26: the site sent 50 ids for a search with 10,000 matches, so the cap is whatever the search
+  returns.
 - Grouping as EE2: same account and same price, or same account among the last two rows; stackables add stack
   sizes, others count listings. Always grouped locally; `collapse` is sent when the config key is on (QQ8).
 - Exchange: `have` = divine/exalted/chaos minus the item itself; offers with exactly one entry and a non-zero amount;

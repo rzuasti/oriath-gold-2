@@ -1,0 +1,2577 @@
+{
+  "request": {
+    "body": {
+      "engine": "new",
+      "query": {
+        "have": [
+          "divine",
+          "exalted",
+          "chaos"
+        ],
+        "status": {
+          "option": "online"
+        },
+        "want": [
+          "artificers"
+        ]
+      },
+      "sort": {
+        "have": "asc"
+      }
+    },
+    "method": "POST",
+    "url": "https://www.pathofexile.com/api/trade2/exchange/Conquerors%20of%20Wraeclast"
+  },
+  "response": {
+    "body": {
+      "complexity": null,
+      "id": "H4sIAAAAAAAAAxXKQQrAIAwF0bv8tSfwKqWLoCkGJBZNbUG8e3U3PGagGdnT4AfKbVIUHkWzKGM6JOoMfyBK3-LAH2XjuCokKg2nw0tq-6FqckngunT-0j1HmVgAAAA",
+      "result": {
+        "01f3f2c7fde7b0e75ff7f9fce34c584bafe22fa952da97bfbaa78e": {
+          "id": "f30496ca5c01f3f2c7fde7b0e75ff7f9fce34c584bafe22fa952da97bfbaa78e",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller01#0001",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T14:57:57+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "f30496ca5c01f3f2c7fde7b0e75ff7f9fce34c584bafe22fa952da97bfbaa78e",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "0465149d6454ea89f88a328fec2601c384a2cb30475f1df06f861a": {
+          "id": "d0b29427250465149d6454ea89f88a328fec2601c384a2cb30475f1df06f861a",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller02#0002",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T16:32:29+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "d0b29427250465149d6454ea89f88a328fec2601c384a2cb30475f1df06f861a",
+                  "stock": 9
+                }
+              }
+            ]
+          }
+        },
+        "066bada1d0c7643e81d3930ba1c99769cdf764c960a14585862dbd": {
+          "id": "080f5e43a1066bada1d0c7643e81d3930ba1c99769cdf764c960a14585862dbd",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller03#0003",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T16:11:46+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "080f5e43a1066bada1d0c7643e81d3930ba1c99769cdf764c960a14585862dbd",
+                  "stock": 43
+                }
+              }
+            ]
+          }
+        },
+        "086eb56670999f9dc65021ca1f0201cec8822b61d7ec56c621e73b": {
+          "id": "e938b5b24d086eb56670999f9dc65021ca1f0201cec8822b61d7ec56c621e73b",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller04#0004",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:25:00+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "e938b5b24d086eb56670999f9dc65021ca1f0201cec8822b61d7ec56c621e73b",
+                  "stock": 9
+                }
+              }
+            ]
+          }
+        },
+        "09638bb8370d2041dbb1b8a4aa9fb4e9f1e37ee0b3bdb95f6feb16": {
+          "id": "c56a82bad309638bb8370d2041dbb1b8a4aa9fb4e9f1e37ee0b3bdb95f6feb16",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller05#0005",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:00:03+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 10,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "c56a82bad309638bb8370d2041dbb1b8a4aa9fb4e9f1e37ee0b3bdb95f6feb16",
+                  "stock": 55
+                }
+              }
+            ]
+          }
+        },
+        "0a06d8d59876222e2dcb7f4f2d67c883a4450879c1848bf499be48": {
+          "id": "7b4437faa90a06d8d59876222e2dcb7f4f2d67c883a4450879c1848bf499be48",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller06#0006",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:06:59+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5555,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "7b4437faa90a06d8d59876222e2dcb7f4f2d67c883a4450879c1848bf499be48",
+                  "stock": 191
+                }
+              }
+            ]
+          }
+        },
+        "0c79cc7d20975d42e37a4cfabf63f41b6c5e8bab5828f8fd63ddb4": {
+          "id": "8dff28c1590c79cc7d20975d42e37a4cfabf63f41b6c5e8bab5828f8fd63ddb4",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller07#0007",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:03:24+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 99,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "8dff28c1590c79cc7d20975d42e37a4cfabf63f41b6c5e8bab5828f8fd63ddb4",
+                  "stock": 219
+                }
+              }
+            ]
+          }
+        },
+        "0d893d5afd13bf6fd9f5ca6b8d3831b6047fbc7a16d7412de34402": {
+          "id": "e7c8db68e30d893d5afd13bf6fd9f5ca6b8d3831b6047fbc7a16d7412de34402",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "es_ES",
+              "name": "Seller08#0008",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:06:07+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 20,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "e7c8db68e30d893d5afd13bf6fd9f5ca6b8d3831b6047fbc7a16d7412de34402",
+                  "stock": 4
+                }
+              }
+            ]
+          }
+        },
+        "0e0e991f9a2b58729df045054bbc0dbcb14b17173ed8f7cd546422": {
+          "id": "293a8877ce0e0e991f9a2b58729df045054bbc0dbcb14b17173ed8f7cd546422",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller09#0009",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:56:05+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 10,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 100,
+                  "currency": "artificers",
+                  "id": "293a8877ce0e0e991f9a2b58729df045054bbc0dbcb14b17173ed8f7cd546422",
+                  "stock": 170
+                }
+              }
+            ]
+          }
+        },
+        "1069ab616d9775cc46cb07532e558b7c48e883922a7700604b0eaf": {
+          "id": "65a79afaaa1069ab616d9775cc46cb07532e558b7c48e883922a7700604b0eaf",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "es_ES",
+              "name": "Seller10#0010",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T01:33:30+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 50,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "65a79afaaa1069ab616d9775cc46cb07532e558b7c48e883922a7700604b0eaf",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "112afc248b26f56c2b4885d2f672a59e68dbcb34959eb2ef4fbd26": {
+          "id": "7c324419b8112afc248b26f56c2b4885d2f672a59e68dbcb34959eb2ef4fbd26",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller11#0011",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:54:07+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5000,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "7c324419b8112afc248b26f56c2b4885d2f672a59e68dbcb34959eb2ef4fbd26",
+                  "stock": 2
+                }
+              }
+            ]
+          }
+        },
+        "1253ef6c3fb4f6142a2ef6886f89e14a92a6c1083be9252960a70e": {
+          "id": "c676770d531253ef6c3fb4f6142a2ef6886f89e14a92a6c1083be9252960a70e",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller12#0012",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:07:16+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 100,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "c676770d531253ef6c3fb4f6142a2ef6886f89e14a92a6c1083be9252960a70e",
+                  "stock": 15
+                }
+              }
+            ]
+          }
+        },
+        "13a423c2f5f4218eaf7fbc502da22f7574493d074961f4db819305": {
+          "id": "c1a60ce8bd13a423c2f5f4218eaf7fbc502da22f7574493d074961f4db819305",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "zh_TW",
+              "name": "Seller13#0013",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:43:15+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "c1a60ce8bd13a423c2f5f4218eaf7fbc502da22f7574493d074961f4db819305",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "13cb6393a139a38913ad7a4a949a48792a002aea2b0701cb278df1": {
+          "id": "65ea33814e13cb6393a139a38913ad7a4a949a48792a002aea2b0701cb278df1",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller14#0014",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T17:17:42+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 10,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 20,
+                  "currency": "artificers",
+                  "id": "65ea33814e13cb6393a139a38913ad7a4a949a48792a002aea2b0701cb278df1",
+                  "stock": 77
+                }
+              }
+            ]
+          }
+        },
+        "16b3df83fac7a187514137c4a6b1456990fb99ddbd35e03c730420": {
+          "id": "934e167bb116b3df83fac7a187514137c4a6b1456990fb99ddbd35e03c730420",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller15#0015",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:59:59+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 100,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "934e167bb116b3df83fac7a187514137c4a6b1456990fb99ddbd35e03c730420",
+                  "stock": 33
+                }
+              }
+            ]
+          }
+        },
+        "188f1d8407eb7362fbd6cdaf705f70946bb9cb50e27b39c8d87d8d": {
+          "id": "52373bd845188f1d8407eb7362fbd6cdaf705f70946bb9cb50e27b39c8d87d8d",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller16#0016",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:36:57+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 3,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "52373bd845188f1d8407eb7362fbd6cdaf705f70946bb9cb50e27b39c8d87d8d",
+                  "stock": 8
+                }
+              }
+            ]
+          }
+        },
+        "2265cfc2437ed56c54f79d7813a0b18c9dfed82e70c4f8cfcf81d5": {
+          "id": "04333de2022265cfc2437ed56c54f79d7813a0b18c9dfed82e70c4f8cfcf81d5",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller17#0017",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:48:17+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "04333de2022265cfc2437ed56c54f79d7813a0b18c9dfed82e70c4f8cfcf81d5",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "23204bc4ea1308250768fcc3857632e8c77580489b3536f425a4fe": {
+          "id": "6d220b05da23204bc4ea1308250768fcc3857632e8c77580489b3536f425a4fe",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller18#0018",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T19:22:38+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1000,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "6d220b05da23204bc4ea1308250768fcc3857632e8c77580489b3536f425a4fe",
+                  "stock": 51
+                }
+              }
+            ]
+          }
+        },
+        "27f3b8c576de49568e582350ceb3daf40da53bb4413ab209fe82ab": {
+          "id": "a1981f659027f3b8c576de49568e582350ceb3daf40da53bb4413ab209fe82ab",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller19#0019",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T18:17:33+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "a1981f659027f3b8c576de49568e582350ceb3daf40da53bb4413ab209fe82ab",
+                  "stock": 19
+                }
+              }
+            ]
+          }
+        },
+        "29fbf40d23524207e9a5907c3734a0023715aeba65c4cef6d48769": {
+          "id": "56c7aa05f729fbf40d23524207e9a5907c3734a0023715aeba65c4cef6d48769",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller20#0020",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:50:52+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 2,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "56c7aa05f729fbf40d23524207e9a5907c3734a0023715aeba65c4cef6d48769",
+                  "stock": 19
+                }
+              }
+            ]
+          }
+        },
+        "33e90a03ed6ac50984cd080e5842b8ac7a3513ec61d9c2845b402c": {
+          "id": "96c6adae5333e90a03ed6ac50984cd080e5842b8ac7a3513ec61d9c2845b402c",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller21#0021",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-21T12:37:07+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "96c6adae5333e90a03ed6ac50984cd080e5842b8ac7a3513ec61d9c2845b402c",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "363c420d87b334c67ce6380dbb9f50af3c827cc2b9fd324d156fa0": {
+          "id": "1c16d7153b363c420d87b334c67ce6380dbb9f50af3c827cc2b9fd324d156fa0",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller22#0022",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T12:12:18+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 999,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "1c16d7153b363c420d87b334c67ce6380dbb9f50af3c827cc2b9fd324d156fa0",
+                  "stock": 19
+                }
+              }
+            ]
+          }
+        },
+        "37be9f43b1812bf3fd5c8655bcfc6cebe04d623cb5cf565cda6725": {
+          "id": "960156f49737be9f43b1812bf3fd5c8655bcfc6cebe04d623cb5cf565cda6725",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller23#0023",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:50:24+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "960156f49737be9f43b1812bf3fd5c8655bcfc6cebe04d623cb5cf565cda6725",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "39d38f39ec12ba365b2713cc8acba266811f8b07ec6e0cbd5247d3": {
+          "id": "8e1903718b39d38f39ec12ba365b2713cc8acba266811f8b07ec6e0cbd5247d3",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller24#0024",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:05:22+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 25,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "8e1903718b39d38f39ec12ba365b2713cc8acba266811f8b07ec6e0cbd5247d3",
+                  "stock": 19
+                }
+              }
+            ]
+          }
+        },
+        "3ff413c2f6c9f528412eee80f8cd052c674f052994a1ac46d21af2": {
+          "id": "796dca06ca3ff413c2f6c9f528412eee80f8cd052c674f052994a1ac46d21af2",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller25#0025",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:43:22+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "796dca06ca3ff413c2f6c9f528412eee80f8cd052c674f052994a1ac46d21af2",
+                  "stock": 11
+                }
+              }
+            ]
+          }
+        },
+        "3ff89a1ec70676eac5fea1dcd583fb2def81920b7c006b9d9c39a9": {
+          "id": "731e3dacaa3ff89a1ec70676eac5fea1dcd583fb2def81920b7c006b9d9c39a9",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "pt_BR",
+              "name": "Seller26#0026",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:05:32+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "731e3dacaa3ff89a1ec70676eac5fea1dcd583fb2def81920b7c006b9d9c39a9",
+                  "stock": 122
+                }
+              }
+            ]
+          }
+        },
+        "408aff8409884fe18d9b947c7ec974bfc05f200ec0c07af3f4f5d2": {
+          "id": "819283d377408aff8409884fe18d9b947c7ec974bfc05f200ec0c07af3f4f5d2",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller27#0027",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:50:57+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 15,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "819283d377408aff8409884fe18d9b947c7ec974bfc05f200ec0c07af3f4f5d2",
+                  "stock": 20
+                }
+              }
+            ]
+          }
+        },
+        "41435e6c6306b11bc5ba65ff25f296306363d06770709282754482": {
+          "id": "443edd69aa41435e6c6306b11bc5ba65ff25f296306363d06770709282754482",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller28#0028",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T02:55:39+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "443edd69aa41435e6c6306b11bc5ba65ff25f296306363d06770709282754482",
+                  "stock": 20
+                }
+              }
+            ]
+          }
+        },
+        "447c27c081e03656e5f7845962643045f7048bd788907d44fddbdc": {
+          "id": "501e8221c6447c27c081e03656e5f7845962643045f7048bd788907d44fddbdc",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller29#0029",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:06:19+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 22,
+                  "currency": "artificers",
+                  "id": "501e8221c6447c27c081e03656e5f7845962643045f7048bd788907d44fddbdc",
+                  "stock": 47
+                }
+              }
+            ]
+          }
+        },
+        "46daa2c6dc874d1d621098ac0d6f7d46ab69920ad346d352699cd9": {
+          "id": "2aca3ac12746daa2c6dc874d1d621098ac0d6f7d46ab69920ad346d352699cd9",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller30#0030",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T13:16:24+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "2aca3ac12746daa2c6dc874d1d621098ac0d6f7d46ab69920ad346d352699cd9",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "4843fe69cfec0ede1401004eeb977eb5e18055f0eb357d9e4f0fdb": {
+          "id": "3db928d3604843fe69cfec0ede1401004eeb977eb5e18055f0eb357d9e4f0fdb",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller31#0031",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T04:17:37+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 100,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "3db928d3604843fe69cfec0ede1401004eeb977eb5e18055f0eb357d9e4f0fdb",
+                  "stock": 3
+                }
+              }
+            ]
+          }
+        },
+        "4d61c06bbae12693f7994c49d5d04a1e2a931777b69f2109e6787e": {
+          "id": "578d9adec04d61c06bbae12693f7994c49d5d04a1e2a931777b69f2109e6787e",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "zh_TW",
+              "name": "Seller32#0032",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:38:05+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "578d9adec04d61c06bbae12693f7994c49d5d04a1e2a931777b69f2109e6787e",
+                  "stock": 2
+                }
+              }
+            ]
+          }
+        },
+        "51af74084d7024734986ee3b74af88deb0057483ecd70a20e26f7d": {
+          "id": "6c395844e251af74084d7024734986ee3b74af88deb0057483ecd70a20e26f7d",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller33#0033",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:04:23+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 10,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "6c395844e251af74084d7024734986ee3b74af88deb0057483ecd70a20e26f7d",
+                  "stock": 229
+                }
+              }
+            ]
+          }
+        },
+        "540c92c4a6a88dff48478681170d7a3b0ed4d7e24c2b727837444c": {
+          "id": "1aa25c0999540c92c4a6a88dff48478681170d7a3b0ed4d7e24c2b727837444c",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller34#0034",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T19:46:55+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "1aa25c0999540c92c4a6a88dff48478681170d7a3b0ed4d7e24c2b727837444c",
+                  "stock": 8
+                }
+              }
+            ]
+          }
+        },
+        "57d8f1c4bb16eaccdfe0390de2fb17c99baf6d69692c38beb08bb0": {
+          "id": "b1b34f8a8957d8f1c4bb16eaccdfe0390de2fb17c99baf6d69692c38beb08bb0",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ja_JP",
+              "name": "Seller35#0035",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:48:40+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 999,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "b1b34f8a8957d8f1c4bb16eaccdfe0390de2fb17c99baf6d69692c38beb08bb0",
+                  "stock": 48
+                }
+              }
+            ]
+          }
+        },
+        "5acc2cb98d1d96a8e6509617dce6fbdfaf768f224aafe9f2571ccc": {
+          "id": "d3ea7c2a465acc2cb98d1d96a8e6509617dce6fbdfaf768f224aafe9f2571ccc",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller36#0036",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:50:08+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "d3ea7c2a465acc2cb98d1d96a8e6509617dce6fbdfaf768f224aafe9f2571ccc",
+                  "stock": 3
+                }
+              }
+            ]
+          }
+        },
+        "616df2195f70049cf1f92914ff69e30f7e63a2f41e9d9790285f7a": {
+          "id": "69f7e18cfe616df2195f70049cf1f92914ff69e30f7e63a2f41e9d9790285f7a",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller37#0037",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:05:50+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "69f7e18cfe616df2195f70049cf1f92914ff69e30f7e63a2f41e9d9790285f7a",
+                  "stock": 143
+                }
+              }
+            ]
+          }
+        },
+        "6260d6c83c110a14437923a7b1820cd4066ce4aae45e10f4063a93": {
+          "id": "727a8134c96260d6c83c110a14437923a7b1820cd4066ce4aae45e10f4063a93",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller38#0038",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:50:06+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 999,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "727a8134c96260d6c83c110a14437923a7b1820cd4066ce4aae45e10f4063a93",
+                  "stock": 61
+                }
+              }
+            ]
+          }
+        },
+        "63dd1f1f85090a00ceaa34ae607b18ed50a51264175c58cba5ebee": {
+          "id": "d2bb775c1f63dd1f1f85090a00ceaa34ae607b18ed50a51264175c58cba5ebee",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller39#0039",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:03:02+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 9999,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "d2bb775c1f63dd1f1f85090a00ceaa34ae607b18ed50a51264175c58cba5ebee",
+                  "stock": 34
+                }
+              }
+            ]
+          }
+        },
+        "6a51b7fe8f18bb29f50ca415af8aa14da999453e2779c06bb65cf6": {
+          "id": "5fe1e095026a51b7fe8f18bb29f50ca415af8aa14da999453e2779c06bb65cf6",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller40#0040",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:07:34+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 100,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "5fe1e095026a51b7fe8f18bb29f50ca415af8aa14da999453e2779c06bb65cf6",
+                  "stock": 49
+                }
+              }
+            ]
+          }
+        },
+        "6a917bce105103542d8523ec912fc9dcdc123088378a6625b1fd58": {
+          "id": "dbc38ff91f6a917bce105103542d8523ec912fc9dcdc123088378a6625b1fd58",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "fr_FR",
+              "name": "Seller41#0041",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:05:50+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "dbc38ff91f6a917bce105103542d8523ec912fc9dcdc123088378a6625b1fd58",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "6c1b1e284e7dc2bec99e6f7cdcfcb3dfc0b96c10a02dd0d4d35c19": {
+          "id": "68110263b06c1b1e284e7dc2bec99e6f7cdcfcb3dfc0b96c10a02dd0d4d35c19",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller42#0042",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T12:18:15+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "68110263b06c1b1e284e7dc2bec99e6f7cdcfcb3dfc0b96c10a02dd0d4d35c19",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "7c4ef93bea00f51785f05c8124a1211faaa9224d61153821ef3185": {
+          "id": "3c3c3a435d7c4ef93bea00f51785f05c8124a1211faaa9224d61153821ef3185",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller43#0043",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T14:14:20+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "3c3c3a435d7c4ef93bea00f51785f05c8124a1211faaa9224d61153821ef3185",
+                  "stock": 3
+                }
+              }
+            ]
+          }
+        },
+        "801e88139e4ce9522e1dc7efac4aaf38cbeaf9ab306f49d24e8fa2": {
+          "id": "cefe5cfb42801e88139e4ce9522e1dc7efac4aaf38cbeaf9ab306f49d24e8fa2",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller44#0044",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:06:23+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "cefe5cfb42801e88139e4ce9522e1dc7efac4aaf38cbeaf9ab306f49d24e8fa2",
+                  "stock": 49
+                }
+              }
+            ]
+          }
+        },
+        "809318ea74428a1a9d570fbdd1ccf90858d8dca7de0768f55a7c24": {
+          "id": "7dcba1a747809318ea74428a1a9d570fbdd1ccf90858d8dca7de0768f55a7c24",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller45#0045",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:53:28+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "7dcba1a747809318ea74428a1a9d570fbdd1ccf90858d8dca7de0768f55a7c24",
+                  "stock": 26
+                }
+              }
+            ]
+          }
+        },
+        "812dea60a977c5b56d38033c311677c7d34061195abfd5c9c7aa6a": {
+          "id": "bba43a463b812dea60a977c5b56d38033c311677c7d34061195abfd5c9c7aa6a",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller46#0046",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:05:51+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 10,
+                  "currency": "artificers",
+                  "id": "bba43a463b812dea60a977c5b56d38033c311677c7d34061195abfd5c9c7aa6a",
+                  "stock": 94
+                }
+              }
+            ]
+          }
+        },
+        "82ad810f0971bdc825179b0c09b115163c278c7f281e0f980c9fa7": {
+          "id": "325c5174b882ad810f0971bdc825179b0c09b115163c278c7f281e0f980c9fa7",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller47#0047",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:05:16+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 15,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 5,
+                  "currency": "artificers",
+                  "id": "325c5174b882ad810f0971bdc825179b0c09b115163c278c7f281e0f980c9fa7",
+                  "stock": 42
+                }
+              }
+            ]
+          }
+        },
+        "86ef55b1545d8b5c335ac1df8dfcc6c6577b0e11c5ba34cbba14bf": {
+          "id": "fa5009ccb586ef55b1545d8b5c335ac1df8dfcc6c6577b0e11c5ba34cbba14bf",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller48#0048",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:52:02+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 100,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "fa5009ccb586ef55b1545d8b5c335ac1df8dfcc6c6577b0e11c5ba34cbba14bf",
+                  "stock": 3
+                }
+              }
+            ]
+          }
+        },
+        "893dcff6a87df88dc5418efb5578c556de83a27abaafb5ad08ba74": {
+          "id": "8c93193608893dcff6a87df88dc5418efb5578c556de83a27abaafb5ad08ba74",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller49#0049",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:58:09+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "8c93193608893dcff6a87df88dc5418efb5578c556de83a27abaafb5ad08ba74",
+                  "stock": 123
+                }
+              }
+            ]
+          }
+        },
+        "8ddabb85618d09387e04d26b56a862d372399adbe36b2050592efe": {
+          "id": "71fb6f2c9e8ddabb85618d09387e04d26b56a862d372399adbe36b2050592efe",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "es_ES",
+              "name": "Seller50#0050",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T09:15:47+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "71fb6f2c9e8ddabb85618d09387e04d26b56a862d372399adbe36b2050592efe",
+                  "stock": 3
+                }
+              }
+            ]
+          }
+        },
+        "8f3856dfbffd3fdd237ca8a87268e420e977cedf5683cd74255591": {
+          "id": "d9f26b6a618f3856dfbffd3fdd237ca8a87268e420e977cedf5683cd74255591",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller51#0051",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T05:32:10+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 2,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "d9f26b6a618f3856dfbffd3fdd237ca8a87268e420e977cedf5683cd74255591",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "9444774eb7f1b603903335919d66dbad8c1a3e188512ea4f4f2ea9": {
+          "id": "261b51476f9444774eb7f1b603903335919d66dbad8c1a3e188512ea4f4f2ea9",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller52#0052",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:12:06+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "261b51476f9444774eb7f1b603903335919d66dbad8c1a3e188512ea4f4f2ea9",
+                  "stock": 6
+                }
+              }
+            ]
+          }
+        },
+        "94d13f35840dbe062a200b01b6118a419b54b68bdc8beec7e10ac1": {
+          "id": "937978ce5994d13f35840dbe062a200b01b6118a419b54b68bdc8beec7e10ac1",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "zh_TW",
+              "name": "Seller53#0053",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:53:03+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "937978ce5994d13f35840dbe062a200b01b6118a419b54b68bdc8beec7e10ac1",
+                  "stock": 12
+                }
+              },
+              {
+                "exchange": {
+                  "amount": 100,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "d6e825731b8991ff995675a58c814ec9f26ac7e1954a4c068e60151618a6fb36",
+                  "stock": 12
+                }
+              }
+            ]
+          }
+        },
+        "9953d157d75fdd4391db73c91d760970dbbc3dff24cbfce2bc9e16": {
+          "id": "8df67eb4239953d157d75fdd4391db73c91d760970dbbc3dff24cbfce2bc9e16",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller54#0054",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T13:01:11+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "8df67eb4239953d157d75fdd4391db73c91d760970dbbc3dff24cbfce2bc9e16",
+                  "stock": 16
+                }
+              },
+              {
+                "exchange": {
+                  "amount": 9,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "9c6d858b3d98795dfaab5a8c3c2f2ff715b865765be55ec9cd4b99540f0a20fb",
+                  "stock": 16
+                }
+              }
+            ]
+          }
+        },
+        "9f85522f0c82147527c4051c6a3863239ab17258edb7b102bef11e": {
+          "id": "d7d28894289f85522f0c82147527c4051c6a3863239ab17258edb7b102bef11e",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller55#0055",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-25T15:50:38+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "d7d28894289f85522f0c82147527c4051c6a3863239ab17258edb7b102bef11e",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "a1ee40da1d667c4b481894dbd5ed8a2f25e3abb634d8152c9a7a08": {
+          "id": "2800c9fdf8a1ee40da1d667c4b481894dbd5ed8a2f25e3abb634d8152c9a7a08",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller56#0056",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:57:40+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "2800c9fdf8a1ee40da1d667c4b481894dbd5ed8a2f25e3abb634d8152c9a7a08",
+                  "stock": 19
+                }
+              }
+            ]
+          }
+        },
+        "a4053f11f439b0bdb2eae8f4d2946c1c1b8e8fc92e281677b9e107": {
+          "id": "95fe8f46baa4053f11f439b0bdb2eae8f4d2946c1c1b8e8fc92e281677b9e107",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller57#0057",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-25T18:33:38+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "95fe8f46baa4053f11f439b0bdb2eae8f4d2946c1c1b8e8fc92e281677b9e107",
+                  "stock": 4
+                }
+              }
+            ]
+          }
+        },
+        "a83b31554c66f97929603598fa76ce98e386ecd1cf54cfbdc12051": {
+          "id": "b7ccb89f95a83b31554c66f97929603598fa76ce98e386ecd1cf54cfbdc12051",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "fr_FR",
+              "name": "Seller58#0058",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:59:54+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 3,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "b7ccb89f95a83b31554c66f97929603598fa76ce98e386ecd1cf54cfbdc12051",
+                  "stock": 74
+                }
+              }
+            ]
+          }
+        },
+        "a8f96903197cf8d42dc917bb85913ba2ffb85445da9c945878fe70": {
+          "id": "9f619fbb25a8f96903197cf8d42dc917bb85913ba2ffb85445da9c945878fe70",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "zh_TW",
+              "name": "Seller59#0059",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:57:42+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "9f619fbb25a8f96903197cf8d42dc917bb85913ba2ffb85445da9c945878fe70",
+                  "stock": 21
+                }
+              }
+            ]
+          }
+        },
+        "a94113d2bfc2c3f3997ce7264ffe940a5959791f82974851bbffbe": {
+          "id": "a40c0bc137a94113d2bfc2c3f3997ce7264ffe940a5959791f82974851bbffbe",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller60#0060",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T17:56:19+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 10,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "a40c0bc137a94113d2bfc2c3f3997ce7264ffe940a5959791f82974851bbffbe",
+                  "stock": 5
+                }
+              }
+            ]
+          }
+        },
+        "aad852583b10e68cd06840c78681be02a0f0615846c7642703c6c9": {
+          "id": "96ecb254daaad852583b10e68cd06840c78681be02a0f0615846c7642703c6c9",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller61#0061",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:06:55+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 999,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "96ecb254daaad852583b10e68cd06840c78681be02a0f0615846c7642703c6c9",
+                  "stock": 76
+                }
+              }
+            ]
+          }
+        },
+        "aebac6c683ff9179afed807aa696ac31a01d0472774fba4eba1a2c": {
+          "id": "481e99e958aebac6c683ff9179afed807aa696ac31a01d0472774fba4eba1a2c",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller62#0062",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-24T07:12:23+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 10,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "481e99e958aebac6c683ff9179afed807aa696ac31a01d0472774fba4eba1a2c",
+                  "stock": 15
+                }
+              }
+            ]
+          }
+        },
+        "b0a985f3adb17738c6e3addbad4218a2b12aa74eebbe146276263a": {
+          "id": "4965a0009bb0a985f3adb17738c6e3addbad4218a2b12aa74eebbe146276263a",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller63#0063",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T16:21:38+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 23,
+                  "currency": "artificers",
+                  "id": "4965a0009bb0a985f3adb17738c6e3addbad4218a2b12aa74eebbe146276263a",
+                  "stock": 1322
+                }
+              },
+              {
+                "exchange": {
+                  "amount": 199,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 20,
+                  "currency": "artificers",
+                  "id": "5380bf77249fb6a88aa358030370ab39cf39da6c6c9873b2c45516d2c73a63c0",
+                  "stock": 1322
+                }
+              }
+            ]
+          }
+        },
+        "b6f448cce2947f7d2ca4748b40aba54ef62cfccd04584d99315d1b": {
+          "id": "0132697c40b6f448cce2947f7d2ca4748b40aba54ef62cfccd04584d99315d1b",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller64#0064",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:05:35+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 20,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "0132697c40b6f448cce2947f7d2ca4748b40aba54ef62cfccd04584d99315d1b",
+                  "stock": 20
+                }
+              }
+            ]
+          }
+        },
+        "b78002adcea5d9be6672f86c7f1c90ee20afcb0a63e0640e0bf0ee": {
+          "id": "f7cfb6630cb78002adcea5d9be6672f86c7f1c90ee20afcb0a63e0640e0bf0ee",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller65#0065",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:03:18+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 4,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "f7cfb6630cb78002adcea5d9be6672f86c7f1c90ee20afcb0a63e0640e0bf0ee",
+                  "stock": 4
+                }
+              }
+            ]
+          }
+        },
+        "bd0227ce28054f95caeac5c9eacf42e5393d3afd73fc97fc326fbf": {
+          "id": "bc7c4de010bd0227ce28054f95caeac5c9eacf42e5393d3afd73fc97fc326fbf",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller66#0066",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:42:27+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 19,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "bc7c4de010bd0227ce28054f95caeac5c9eacf42e5393d3afd73fc97fc326fbf",
+                  "stock": 20
+                }
+              }
+            ]
+          }
+        },
+        "bd80c67579acb5d78cf6e93b8678648abd9605986664e0c63f09be": {
+          "id": "4f700645d1bd80c67579acb5d78cf6e93b8678648abd9605986664e0c63f09be",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller67#0067",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:46:45+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 165,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "4f700645d1bd80c67579acb5d78cf6e93b8678648abd9605986664e0c63f09be",
+                  "stock": 21
+                }
+              }
+            ]
+          }
+        },
+        "c46ab05c813bc703e1192987d225e9d602b1462bf504c5778ce84b": {
+          "id": "163fa3d695c46ab05c813bc703e1192987d225e9d602b1462bf504c5778ce84b",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller68#0068",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:43:31+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 22,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "163fa3d695c46ab05c813bc703e1192987d225e9d602b1462bf504c5778ce84b",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "c6380282bb967dd9646f79b547285fb6ac36b577e10da35ff98108": {
+          "id": "b7d9f0e55ac6380282bb967dd9646f79b547285fb6ac36b577e10da35ff98108",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller69#0069",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T17:43:44+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 2,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "b7d9f0e55ac6380282bb967dd9646f79b547285fb6ac36b577e10da35ff98108",
+                  "stock": 2
+                }
+              }
+            ]
+          }
+        },
+        "c9e2683dfeddb6809807ed3ac54300696d3e85ab0e2550c394e585": {
+          "id": "2053540711c9e2683dfeddb6809807ed3ac54300696d3e85ab0e2550c394e585",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller70#0070",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:03:38+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "2053540711c9e2683dfeddb6809807ed3ac54300696d3e85ab0e2550c394e585",
+                  "stock": 43
+                }
+              }
+            ]
+          }
+        },
+        "cdba2eed0dc31a816097bfcd65ee7889b2530ff74ff7f58b10896b": {
+          "id": "69c8b6a94fcdba2eed0dc31a816097bfcd65ee7889b2530ff74ff7f58b10896b",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller71#0071",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T16:27:38+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "69c8b6a94fcdba2eed0dc31a816097bfcd65ee7889b2530ff74ff7f58b10896b",
+                  "stock": 133
+                }
+              }
+            ]
+          }
+        },
+        "d69ad441720e9ba92635f2de09ed0c0feaffced346be734c692d73": {
+          "id": "34ac5b4fa2d69ad441720e9ba92635f2de09ed0c0feaffced346be734c692d73",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller72#0072",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-24T18:11:12+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "34ac5b4fa2d69ad441720e9ba92635f2de09ed0c0feaffced346be734c692d73",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "d8e91f5bfdf3bf4d2340e2d9015882bec65d9bd5dc3a1eac2cd11b": {
+          "id": "543eb396b9d8e91f5bfdf3bf4d2340e2d9015882bec65d9bd5dc3a1eac2cd11b",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller73#0073",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:06:04+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 99,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "543eb396b9d8e91f5bfdf3bf4d2340e2d9015882bec65d9bd5dc3a1eac2cd11b",
+                  "stock": 179
+                }
+              }
+            ]
+          }
+        },
+        "da0e885eea478fd67fecd93bd70c8017c81532c65f0fb4f3726d51": {
+          "id": "ed6c27a8adda0e885eea478fd67fecd93bd70c8017c81532c65f0fb4f3726d51",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller74#0074",
+              "online": {
+                "league": "Conquerors of Wraeclast",
+                "status": "afk"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T19:13:32+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5555,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "ed6c27a8adda0e885eea478fd67fecd93bd70c8017c81532c65f0fb4f3726d51",
+                  "stock": 252
+                }
+              }
+            ]
+          }
+        },
+        "dccd5bc3e295550734d7d2bcbd284de8c922fe043bde8ddfc0bfde": {
+          "id": "f0a65e7ef4dccd5bc3e295550734d7d2bcbd284de8c922fe043bde8ddfc0bfde",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller75#0075",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:57:22+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 99,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "f0a65e7ef4dccd5bc3e295550734d7d2bcbd284de8c922fe043bde8ddfc0bfde",
+                  "stock": 22
+                }
+              }
+            ]
+          }
+        },
+        "dceec5ad6cf09d1604861f7312f9f895dd5c7bcb2c09c94f3e811b": {
+          "id": "9095ad0441dceec5ad6cf09d1604861f7312f9f895dd5c7bcb2c09c94f3e811b",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller76#0076",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-24T00:51:00+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 6,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "9095ad0441dceec5ad6cf09d1604861f7312f9f895dd5c7bcb2c09c94f3e811b",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "dd7173e3799859543c91bb198446bea532b1b2533d83c5566da385": {
+          "id": "51663ceb43dd7173e3799859543c91bb198446bea532b1b2533d83c5566da385",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller77#0077",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:06:18+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "51663ceb43dd7173e3799859543c91bb198446bea532b1b2533d83c5566da385",
+                  "stock": 27
+                }
+              }
+            ]
+          }
+        },
+        "df4e276c86255130eaba252a6d26a28ec9d747060608b28b51cdfd": {
+          "id": "e23c7c3b9fdf4e276c86255130eaba252a6d26a28ec9d747060608b28b51cdfd",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller78#0078",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:06:54+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "e23c7c3b9fdf4e276c86255130eaba252a6d26a28ec9d747060608b28b51cdfd",
+                  "stock": 29
+                }
+              }
+            ]
+          }
+        },
+        "e407c4c67f772b93dc223f53ade8358cc80b33710760c754e08602": {
+          "id": "170fabf60ce407c4c67f772b93dc223f53ade8358cc80b33710760c754e08602",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller79#0079",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:04:54+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 999999,
+                  "currency": "exalted"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "170fabf60ce407c4c67f772b93dc223f53ade8358cc80b33710760c754e08602",
+                  "stock": 76
+                }
+              }
+            ]
+          }
+        },
+        "e682a582f0e1ef3ddd0b8a0599effcdcc162a85e327534e211be7c": {
+          "id": "2558fe3dc8e682a582f0e1ef3ddd0b8a0599effcdcc162a85e327534e211be7c",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ru_RU",
+              "name": "Seller80#0080",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-24T19:59:35+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "2558fe3dc8e682a582f0e1ef3ddd0b8a0599effcdcc162a85e327534e211be7c",
+                  "stock": 2
+                }
+              }
+            ]
+          }
+        },
+        "e68443522cd2803f41478aa7936a1668e6c1b35545cff10244a236": {
+          "id": "2e6575cf27e68443522cd2803f41478aa7936a1668e6c1b35545cff10244a236",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller81#0081",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T11:38:40+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "2e6575cf27e68443522cd2803f41478aa7936a1668e6c1b35545cff10244a236",
+                  "stock": 40
+                }
+              },
+              {
+                "exchange": {
+                  "amount": 5,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "992d8657cb85cc3b9dd7c0c62d496b55699f1558d5a4e762143fba45c6b3f718",
+                  "stock": 40
+                }
+              }
+            ]
+          }
+        },
+        "e6ec769042402e881d3070a9b17c0b083221c556579d6326db97ce": {
+          "id": "f8461a2f5ee6ec769042402e881d3070a9b17c0b083221c556579d6326db97ce",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ko_KR",
+              "name": "Seller82#0082",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-24T16:17:30+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 7,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "f8461a2f5ee6ec769042402e881d3070a9b17c0b083221c556579d6326db97ce",
+                  "stock": 139
+                }
+              }
+            ]
+          }
+        },
+        "ed6d359fb68272464f1f0866aa9a2f6912c3054f08d8748afd71a6": {
+          "id": "bbfb88590eed6d359fb68272464f1f0866aa9a2f6912c3054f08d8748afd71a6",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "en_US",
+              "name": "Seller83#0083",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T21:01:12+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "bbfb88590eed6d359fb68272464f1f0866aa9a2f6912c3054f08d8748afd71a6",
+                  "stock": 5
+                }
+              }
+            ]
+          }
+        },
+        "f5dc85797e1f6bf3425fd1c6ec8bfaa4e008f1573b6a5a17d31ae9": {
+          "id": "cc4a0eab70f5dc85797e1f6bf3425fd1c6ec8bfaa4e008f1573b6a5a17d31ae9",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "ko_KR",
+              "name": "Seller84#0084",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T11:28:02+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 4,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "cc4a0eab70f5dc85797e1f6bf3425fd1c6ec8bfaa4e008f1573b6a5a17d31ae9",
+                  "stock": 1
+                }
+              }
+            ]
+          }
+        },
+        "fd942bc439b4784cb5923695ba31fc2d23cae8d7d90741a28a7ddd": {
+          "id": "652dc7637afd942bc439b4784cb5923695ba31fc2d23cae8d7d90741a28a7ddd",
+          "item": null,
+          "listing": {
+            "account": {
+              "language": "zh_TW",
+              "name": "Seller85#0085",
+              "online": {
+                "league": "Conquerors of Wraeclast"
+              },
+              "realm": "poe2"
+            },
+            "indexed": "2026-12-26T20:56:24+00:00",
+            "offers": [
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "divine"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "652dc7637afd942bc439b4784cb5923695ba31fc2d23cae8d7d90741a28a7ddd",
+                  "stock": 40
+                }
+              },
+              {
+                "exchange": {
+                  "amount": 1,
+                  "currency": "chaos"
+                },
+                "item": {
+                  "amount": 1,
+                  "currency": "artificers",
+                  "id": "bf51505a4a2ff8c942d70bf17c74305dfef5c5bad6f1f2d63c36f675a2515382",
+                  "stock": 40
+                }
+              }
+            ]
+          }
+        }
+      },
+      "total": 85
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-rate-limit-ip": "5:15:60,10:90:300,30:300:1800",
+      "x-rate-limit-ip-state": "1:15:0,2:90:0,2:300:0",
+      "x-rate-limit-policy": "trade-exchange-request-limit",
+      "x-rate-limit-rules": "Ip"
+    },
+    "status": 200
+  }
+}

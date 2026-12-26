@@ -1,0 +1,37 @@
+{
+  "request": {
+    "body": null,
+    "method": "GET",
+    "url": "https://www.pathofexile.com/api/trade2/data/leagues"
+  },
+  "response": {
+    "body": {
+      "result": [
+        {
+          "id": "Conquerors of Wraeclast",
+          "realm": "poe2",
+          "text": "Conquerors of Wraeclast"
+        },
+        {
+          "id": "HC Conquerors of Wraeclast",
+          "realm": "poe2",
+          "text": "HC Conquerors of Wraeclast"
+        },
+        {
+          "id": "Standard",
+          "realm": "poe2",
+          "text": "Standard"
+        },
+        {
+          "id": "Hardcore",
+          "realm": "poe2",
+          "text": "Hardcore"
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

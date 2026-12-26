@@ -275,9 +275,12 @@ fn json(value: &impl Serialize) -> Vec<u8> {
     serde_json::to_vec(value).expect("request types serialize")
 }
 
-/// Ids from the site go into URLs: only plain letters and digits are taken.
+/// Ids from the site go into URLs: only letters, digits, `-` and `_` (URL-safe base64) are taken.
 fn valid_id(id: &str) -> bool {
-    (1..=128).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric())
+    (1..=512).contains(&id.len())
+        && id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
 #[cfg(test)]
@@ -329,6 +332,20 @@ mod tests {
         }
     }
 
+    /// Queues a response recorded with `oriath-gold check --record`.
+    fn recorded(replay: Replay, fixture: &str) -> Replay {
+        let recorded: serde_json::Value = serde_json::from_str(fixture).unwrap();
+        let response = &recorded["response"];
+        let headers: Vec<(&str, &str)> = response["headers"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(n, v)| (n.as_str(), v.as_str().unwrap()))
+            .collect();
+        let status = response["status"].as_u64().unwrap() as u16;
+        replay.answer(status, &headers, &response["body"].to_string())
+    }
+
     fn client(replay: Replay) -> Client<Replay> {
         Client::new(replay, Limiter::new())
     }
@@ -353,14 +370,15 @@ mod tests {
         let replay = Replay::default().answer(
             200,
             &[],
-            r#"{"id":"Ab12","result":["a1","b/2","c3"],"total":3}"#,
+            r#"{"id":"H4s-Ab_12","result":["a1","b/2","c,3","d4"],"total":4}"#,
         );
         let client = client(replay);
         let response = client
             .search("Fate of the Vaal (PL1)", &search_request())
             .await
             .unwrap();
-        assert_eq!(response.result, ["a1", "c3"]);
+        assert_eq!(response.id, "H4s-Ab_12");
+        assert_eq!(response.result, ["a1", "d4"]);
         let requests = client.transport.requests.lock().unwrap();
         assert_eq!(
             requests[0].url.as_str(),
@@ -489,6 +507,75 @@ mod tests {
             matches!(error, TradeError::NotJson { status: 200 }),
             "{error}"
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn recorded_search_fetch_and_exchange_replay() {
+        let fixture = |name| {
+            std::fs::read_to_string(format!("tests/fixtures/trade/recorded/{name}.json")).unwrap()
+        };
+        let mut replay = Replay::default();
+        for name in [
+            "leagues",
+            "search-rare-helmet",
+            "fetch-rare-helmet-1",
+            "fetch-rare-helmet-2",
+            "exchange-artificers-orb",
+        ] {
+            replay = recorded(replay, &fixture(name));
+        }
+        let client = client(replay);
+        let league = "Conquerors of Wraeclast";
+        assert!(
+            client
+                .leagues()
+                .await
+                .unwrap()
+                .iter()
+                .any(|l| l.id == league)
+        );
+        let search = client.search(league, &search_request()).await.unwrap();
+        // The site sent 50 ids (EE2 assumes up to 100).
+        assert_eq!(search.result.len(), 50);
+        let mut listings = Vec::new();
+        for page in search.result.chunks(FETCH_PAGE).take(2) {
+            listings.extend(
+                client
+                    .fetch(&search.id, page, Some(SEARCH_WAIT_LIMIT))
+                    .await
+                    .unwrap(),
+            );
+        }
+        assert_eq!(listings.len(), 20);
+        assert!(listings.iter().all(|l| l.account.starts_with("Seller")));
+        let request = ExchangeRequest::new(vec!["divine".into()], vec!["artificers".into()], None);
+        let exchange = client.exchange(league, &request).await.unwrap();
+        assert_eq!((exchange.total, exchange.offers.len()), (85, 80));
+        // The limiter learned the site's policies from the recorded headers.
+        let state = client.limiter().state();
+        let mut policies: Vec<_> = state.policies.iter().map(|p| p.name.as_str()).collect();
+        policies.sort();
+        assert_eq!(
+            policies,
+            [
+                "trade-exchange-request-limit",
+                "trade-fetch-request-limit",
+                "trade-search-request-limit"
+            ]
+        );
+    }
+
+    // Recorded: an exchange with no offers answers `"result": []`.
+    #[tokio::test(start_paused = true)]
+    async fn an_exchange_without_offers_is_empty() {
+        let replay = Replay::default().answer(
+            200,
+            &[],
+            r#"{"complexity":null,"id":"H4sI-x_y","result":[],"total":0}"#,
+        );
+        let request = ExchangeRequest::new(vec!["divine".into()], vec!["artificers".into()], None);
+        let outcome = client(replay).exchange("Standard", &request).await.unwrap();
+        assert_eq!((outcome.total, outcome.offers.len()), (0, 0));
     }
 
     #[tokio::test(start_paused = true)]

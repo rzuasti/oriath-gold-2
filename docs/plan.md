@@ -140,19 +140,21 @@ end to end before starting the next.
 - [x] Review before and design for the filters, query building and Kalandra's filter extras
       ([porting process](#porting-process)); findings and design presented to the owner
       ([design](ports/m2-trade-search.md), [decision 32](decisions.md))
-- [ ] Rate limiter driven by response headers, with state kept across restarts; with no known rules, one request at a
+- [x] Rate limiter driven by response headers, with state kept across restarts; with no known rules, one request at a
       time until headers arrive
-- [ ] Trade client: search, fetch, bulk exchange, static data (leagues)
-- [ ] Trade-site data fallback: items and stats missing from the synced data, with the parser's stat fallback
-- [ ] Record-and-replay fixtures for the client; no live calls in tests
+- [x] Trade client: search, fetch, bulk exchange, static data (leagues)
+- [x] Trade-site data fallback: items and stats missing from the synced data, with the parser's stat fallback
+      (downloaded and cached by the app for 24 h)
+- [x] Record-and-replay fixtures for the client; no live calls in tests (`check --record`)
 - [ ] Filters from EE2's `price-check/filters/`: item filters, stat filters, pseudo stats, item properties, waystone
       properties, anointments, presets, Mageblood; with `statSourcesTotal` and `translateStatWithRoll` from
       `parser/modifiers.ts` and `parser/calc-q20.ts` (their only consumers)
 - [ ] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`, with Kalandra's query tests
       and recorded cases
 - [ ] From Kalandra: value filters (smart defaults), mismatched damage, base resistance total, waystone bonuses
-- [ ] Config keys: smart defaults on/off, stat roll range, collapse by account
-- [ ] Confirm fetch and exchange work without sign-in
+- [x] Config keys: smart defaults on/off, stat roll range, collapse by account (config file; read by the filters
+      as they land)
+- [x] Confirm fetch and exchange work without sign-in (2026-12-26)
 - [ ] `oriath-gold check --json`: item text in, listings out (headless, against the live site, run by hand)
 - [ ] Review after, per item kind: findings fixed, differences from upstream recorded
 

@@ -223,8 +223,24 @@ impl ExchangeRequest {
 pub(crate) struct ExchangeResponse {
     pub id: String,
     pub total: u32,
-    #[serde(default)]
+    /// An object by listing id; the site sends `[]` when there is none.
+    #[serde(default, deserialize_with = "map_or_empty_list")]
     pub result: HashMap<String, RawExchangeListing>,
+}
+
+fn map_or_empty_list<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<HashMap<String, RawExchangeListing>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum MapOrList {
+        Map(HashMap<String, RawExchangeListing>),
+        List([(); 0]),
+    }
+    Ok(match MapOrList::deserialize(deserializer)? {
+        MapOrList::Map(map) => map,
+        MapOrList::List(_) => HashMap::new(),
+    })
 }
 
 #[derive(Debug, Deserialize)]
