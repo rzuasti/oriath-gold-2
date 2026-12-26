@@ -57,10 +57,52 @@ pub struct Stat {
     #[serde(rename = "ref")]
     pub stat_ref: String,
     pub matchers: Vec<StatMatcher>,
-    /// Rolls have decimals. The data has `true`, or a number of decimals.
-    #[serde(default, deserialize_with = "truthy")]
-    pub dp: bool,
+    #[serde(default, deserialize_with = "decimals")]
+    pub dp: Decimals,
+    /// Which way a roll is better; decides the side of a search range.
+    #[serde(default)]
+    pub better: Better,
     pub trade: StatTrade,
+}
+
+/// Decimal places of a stat's rolls.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Decimals {
+    /// Whole numbers.
+    #[default]
+    None,
+    /// As many as the roll shows (`true` in the data).
+    Auto,
+    /// Fixed places (a number in the data).
+    Places(u8),
+}
+
+impl Decimals {
+    pub fn any(self) -> bool {
+        self != Self::None
+    }
+}
+
+/// Which way a roll of a stat is better.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Better {
+    /// Higher is better (1 in the data).
+    #[default]
+    Positive,
+    /// Lower is better (-1).
+    Negative,
+    /// Neither (0).
+    Neutral,
+}
+
+impl<'de> Deserialize<'de> for Better {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(match i64::deserialize(deserializer)? {
+            n if n < 0 => Self::Negative,
+            0 => Self::Neutral,
+            _ => Self::Positive,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -73,6 +115,8 @@ pub struct StatMatcher {
     pub negate: bool,
     /// A fixed value the line stands for (no number in the text).
     pub value: Option<f64>,
+    /// Anointment oils, as emotion indexes (`"8,0,4"`).
+    pub oils: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -80,6 +124,12 @@ pub struct StatTrade {
     /// Trade-site stat ids by modifier type. `null` in the data for a few stats.
     #[serde(default, deserialize_with = "null_as_empty")]
     pub ids: TradeIds,
+    /// The trade site searches it as `id|option`, by the matcher's value.
+    #[serde(default)]
+    pub option: bool,
+    /// The trade site counts the roll with the opposite sign.
+    #[serde(default)]
+    pub inverted: bool,
 }
 
 impl Stat {
@@ -92,9 +142,15 @@ impl Stat {
                 advanced: None,
                 negate: false,
                 value: None,
+                oils: None,
             }],
-            dp: false,
-            trade: StatTrade { ids },
+            dp: Decimals::None,
+            better: Better::Positive,
+            trade: StatTrade {
+                ids,
+                option: false,
+                inverted: false,
+            },
         }
     }
 }
@@ -109,11 +165,15 @@ impl Serialize for Stat {
     }
 }
 
-fn truthy<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
+/// `true`, a number of places, or absent.
+fn decimals<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Decimals, D::Error> {
     Ok(match serde_json::Value::deserialize(deserializer)? {
-        serde_json::Value::Bool(value) => value,
-        serde_json::Value::Number(_) => true,
-        _ => false,
+        serde_json::Value::Bool(true) => Decimals::Auto,
+        serde_json::Value::Number(n) => n
+            .as_u64()
+            .and_then(|n| u8::try_from(n).ok())
+            .map_or(Decimals::Auto, Decimals::Places),
+        _ => Decimals::None,
     })
 }
 

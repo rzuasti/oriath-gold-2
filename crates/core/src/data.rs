@@ -9,7 +9,9 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 pub use items::{BaseType, Craftable, MapInfo, Namespace, RuneEffect, UniqueBase};
-pub use stats::{Resolver, Stat, StatEntry, StatGroup, StatMatcher, StatTrade, TradeIds};
+pub use stats::{
+    Better, Decimals, Resolver, Stat, StatEntry, StatGroup, StatMatcher, StatTrade, TradeIds,
+};
 pub use trade::TradeData;
 
 use crate::item::ItemCategory;
@@ -403,6 +405,35 @@ mod tests {
             .find_map(|effect| effect.trade_id.as_ref()?.first().cloned())
             .unwrap();
         assert!(data.runes_by_trade_id(&trade_id).count() > 0);
+    }
+
+    #[test]
+    fn fields_for_the_filters_load() {
+        let data = embedded();
+        let stat = |stat_ref| {
+            data.stat_entry_by_ref(stat_ref)
+                .and_then(|entry| entry.stats().iter().find(|s| s.stat_ref == stat_ref))
+                .unwrap()
+        };
+        assert_eq!(stat("#% to Critical Hit Chance").dp, Decimals::Places(2));
+        assert_eq!(stat("# to maximum Life").better, Better::Positive);
+        let tagged = data.items_by_ref(Namespace::Item, "Divine Orb")[0]
+            .trade_tag
+            .as_deref();
+        assert_eq!(tagged, Some("divine"));
+        let all = || data.stats.iter().flat_map(StatEntry::stats);
+        assert_eq!(all().filter(|s| s.trade.option).count(), 7);
+        assert_eq!(all().filter(|s| s.trade.inverted).count(), 6);
+        assert!(all().any(|s| s.better == Better::Negative));
+        assert!(all().flat_map(|s| &s.matchers).any(|m| m.oils.is_some()));
+        assert_eq!(
+            data.items
+                .iter()
+                .filter_map(|i| i.unique.as_ref())
+                .filter(|u| !u.fixed_stats.is_empty())
+                .count(),
+            16
+        );
     }
 
     #[test]

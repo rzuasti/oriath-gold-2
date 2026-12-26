@@ -30,6 +30,9 @@ pub struct BaseType {
     pub unique: Option<UniqueBase>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub map: Option<MapInfo>,
+    /// The trade site's exchange id (`"divine"`); stackables have one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trade_tag: Option<String>,
     /// What a rune or soul core adds when socketed.
     #[serde(default, skip_serializing)]
     pub augment: Vec<RuneEffect>,
@@ -44,6 +47,9 @@ pub struct Craftable {
 pub struct UniqueBase {
     /// Ref name of the base type.
     pub base: String,
+    /// Stats every copy of the unique has with the same roll.
+    #[serde(default, rename(deserialize = "fixedStats"), skip_serializing)]
+    pub fixed_stats: Vec<String>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -91,6 +97,7 @@ impl BaseType {
         craftable: None,
         unique: None,
         map: None,
+        trade_tag: None,
         augment: Vec::new(),
     };
 }

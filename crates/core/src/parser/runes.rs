@@ -336,7 +336,7 @@ mod tests {
                 min: value,
                 max: value,
                 option: None,
-                dp: stat.dp,
+                dp: stat.dp.any(),
                 unscalable: false,
                 legacy: false,
             }),

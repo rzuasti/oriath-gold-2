@@ -523,7 +523,7 @@ fn roll(stat: &Stat, matcher: usize, mut values: Vec<Value>, unscalable: bool) -
         min: average(|v| v.bounds.map_or(v.roll, |(min, _)| min)),
         max: average(|v| v.bounds.map_or(v.roll, |(_, max)| max)),
         option: matcher.value,
-        dp: stat.dp || values.iter().any(|v| v.decimal),
+        dp: stat.dp.any() || values.iter().any(|v| v.decimal),
         unscalable,
         legacy,
     })
