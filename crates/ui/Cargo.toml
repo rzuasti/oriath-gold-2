@@ -1,0 +1,11 @@
+[package]
+name = "og-ui"
+description = "egui views for the overlay. Draws state; does no I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

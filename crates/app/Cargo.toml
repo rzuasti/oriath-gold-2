@@ -1,0 +1,18 @@
+[package]
+name = "oriath-gold"
+description = "Price-check overlay for Path of Exile 2."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+og-core.workspace = true
+og-platform.workspace = true
+og-ui.workspace = true
+
+clap.workspace = true
+
+[lints]
+workspace = true

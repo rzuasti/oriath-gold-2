@@ -1,0 +1,4 @@
+//! egui views for the overlay.
+//!
+//! Views draw the state they are given and return the user's actions. They do no I/O and know nothing about the
+//! window they are drawn in, so the same views run on the layer-shell host and, later, the Windows host.
