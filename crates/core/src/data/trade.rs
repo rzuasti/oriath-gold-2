@@ -113,7 +113,7 @@ impl TradeData {
                 .then(|| BaseType {
                     unique: Some(UniqueBase {
                         base: base_type.to_owned(),
-                        fixed_stats: Vec::new(),
+                        fixed_stats: None,
                     }),
                     ..record(name, Namespace::Unique)
                 })

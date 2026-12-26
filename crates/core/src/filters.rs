@@ -1,1 +1,67 @@
+// Ported from Exiled Exchange 2 renderer/src/web/price-check/filters/create-presets.ts @ a025aebe (MIT).
 //! Builds trade-search filters and their default selection from a parsed item.
+
+pub mod anointments;
+pub mod common;
+pub mod item;
+pub mod model;
+pub mod properties;
+pub mod pseudo;
+pub mod q20;
+pub mod roll;
+pub mod stats;
+#[cfg(test)]
+mod test_support;
+
+pub use model::*;
+
+use crate::data::GameData;
+use crate::item::{Item, ItemCategory, Rarity};
+use common::{has_crafting_value, likely_finished};
+
+/// The presets of an item: the exact one for kinds without a default view; else the default one, and the
+/// base-item one for crafting bases.
+pub fn presets(item: &Item, data: &GameData, options: &FilterOptions) -> Presets {
+    let exact = |kind| Preset {
+        kind,
+        item: item::item_filters(item, true),
+        stats: stats::exact_stat_filters(item, data, options.stat_range),
+    };
+    if exact_only(item) {
+        return Presets {
+            active: PresetKind::Exact,
+            presets: vec![exact(PresetKind::Exact)],
+        };
+    }
+    let default = Preset {
+        kind: PresetKind::Default,
+        item: item::item_filters(item, false),
+        stats: stats::default_stat_filters(item, data, options.stat_range),
+    };
+    let mut presets = vec![default];
+    if !likely_finished(item) && has_crafting_value(item) {
+        presets.push(exact(PresetKind::BaseItem));
+    }
+    Presets {
+        active: PresetKind::Default,
+        presets,
+    }
+}
+
+/// Kinds searched by their exact stats only.
+fn exact_only(item: &Item) -> bool {
+    use ItemCategory::*;
+    let unique = item.rarity == Some(Rarity::Unique);
+    item.unidentified
+        || item.rarity == Some(Rarity::Normal)
+        || (item.base.craftable.is_none() && !unique)
+        || (matches!(
+            item.category,
+            Some(Flask | Relic | Map | Tablet | Wombgift | AssassinCoin)
+        ) && !unique)
+        || (item.category == Some(Currency)
+            && item
+                .trials
+                .as_ref()
+                .is_some_and(|t| t.number_of_trials.is_some()))
+}

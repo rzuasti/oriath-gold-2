@@ -12,7 +12,7 @@ mod properties;
 mod runes;
 mod sections;
 mod stats;
-mod sums;
+pub(crate) mod sums;
 mod trials;
 mod waystones;
 

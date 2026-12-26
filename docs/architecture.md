@@ -222,3 +222,30 @@ from a newer upstream commit starts by reading this list.
   blight, metamorph, beasts, divination cards, voidstones), the corpse level, performance marks.
 - EE2's fixtures carry wrong expected values EE2 never checks; the Rust tests list them
   (`UPSTREAM_FIXTURE_ERRORS` in `parser.rs`).
+
+Filters (M2):
+
+- Filters carry typed targets: trade stat ids, or an internal id (`InternalId`) for item properties, empty slots and
+  magic rarity; EE2 puts fake ids like `item.armour` among the trade ids and finds them by position or string.
+- Hide reasons are an enum the panel words; EE2 stores i18n keys (two without their `filters.` prefix) and a
+  `"dont_hide_me"` sentinel.
+- Each item flag (corrupted, twice corrupted, mirrored, sanctified, fractured) is a tri-state in query terms; EE2
+  encodes them as presence plus `disabled` and decodes them in the query.
+- Trade options (league, listing type, collapse) are not in the presets; the query takes them.
+- `dp` is an enum in the data (`Decimals`): crit's two places drive rounding and the range; EE2 smuggles `2` through
+  a boolean.
+- Property filters are built directly over the shared range rule; EE2 makes a fake stat, modifier and source.
+- A stat source without a roll is left out of pseudo totals and adds nothing to a property; EE2 asserts it exists.
+- Non-finite property rolls (a −100% increase) drop the filter; EE2 sends `NaN` as `null`.
+- Elemental and physical DPS count as a low share when the weapon has no DPS; EE2 divides by zero and, since
+  comparisons with `NaN` are false, turns them on.
+- Empty modifier counts stop at 0.
+- Reload time counts `#% increased Reload speed` (Kalandra's fix).
+- The tablet uses total counts Vaal Beacons too (Kalandra adds it).
+- Defences start on without EE2's always-true `isSingleAttrArmour`; spirit is labelled `Spirit: #`, not `#%`.
+- Uniques with `fixedStats: []` mark every explicit a variant, as in EE2 (an empty list is truthy there).
+- Not ported: the uncut gem filters and the logbook preset (unreachable upstream), the item editor, goodness,
+  `defaultAllSelected`, the stack filter option, the previous item's currency, PoE 1 kinds and tags, ring
+  anointments, talisman tiers, base percentile, `metaNotFilter`, the `percent-merge` and `flag-merge` hints.
+- EE2's `filterPseudoSources` tests (a private helper, through mocks) are not ported; its three tautological
+  missing-fractured tests are ported with real assertions.

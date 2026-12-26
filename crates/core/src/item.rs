@@ -71,7 +71,7 @@ pub struct Item<'d> {
     pub unknown_modifiers: Vec<UnknownModifier>,
 }
 
-impl Item<'_> {
+impl<'d> Item<'d> {
     /// Currency can still change it: a craftable base, not corrupted, mirrored or sanctified.
     pub fn is_modifiable(&self) -> bool {
         self.base.craftable.is_some()
@@ -79,6 +79,113 @@ impl Item<'_> {
             && !self.mirrored
             && !self.sanctified
     }
+
+    /// The modifier a stat source points at.
+    pub fn source_modifier(&self, source: &StatSource) -> Option<&Modifier<'d>> {
+        self.modifiers.get(source.modifier)
+    }
+
+    /// The stat line a stat source points at.
+    pub fn source_stat(&self, source: &StatSource) -> Option<&ParsedStat<'d>> {
+        self.source_modifier(source)?.stats.get(source.stat)
+    }
+
+    /// Rune sockets the item has without corruption: by unique, else by category.
+    pub fn max_rune_sockets(&self) -> u32 {
+        match self.base.ref_name.as_str() {
+            "Atziri's Splendour" => return 6,
+            "Runeseeker's Call" => return 5,
+            "Greymake" | "Morior Invictus" | "The Bringer of Rain" => return 4,
+            "Serle's Grit" => return 3,
+            "Darkness Enthroned" | "Mahuxotl's Machination" => return 2,
+            "Grasping Ring" | "Corona Amulet" | "Stalking Belt" => return 1,
+            _ => {}
+        }
+        use ItemCategory::*;
+        match self.category {
+            Some(
+                BodyArmour | TwoHandAxe | TwoHandMace | TwoHandSword | Crossbow | Bow | Warstaff
+                | Staff | Talisman | Trap,
+            ) => 2,
+            Some(
+                Helmet | Gloves | Boots | OneHandAxe | OneHandMace | OneHandSword | Dagger | Focus
+                | Spear | Flail | Wand | Buckler | Sceptre | TowerShield | Targe | CrestShield,
+            ) => 1,
+            _ => 0,
+        }
+    }
+
+    /// The matcher text for a stat with this total roll, and whether it reads as the negative of the stat.
+    pub fn translate_stat(&self, stat: &Stat, roll: Option<&StatRoll>) -> (String, bool) {
+        let matchers = &stat.matchers;
+        let constant = || matchers.iter().find(|m| m.value.is_none());
+        let found = match roll {
+            None => constant().or(matchers.first()),
+            Some(roll) => {
+                // 0 counts as no option (upstream's truthiness test).
+                let wanted = roll.option.filter(|o| *o != 0.0).unwrap_or(roll.value);
+                matchers
+                    .iter()
+                    .find(|m| m.value == Some(wanted))
+                    .or_else(|| {
+                        let same_sign = sign(roll.min) == sign(roll.max);
+                        matchers.iter().find(|m| {
+                            m.value.is_none()
+                                && if same_sign {
+                                    m.negate == (roll.value < 0.0)
+                                } else {
+                                    !m.negate
+                                }
+                        })
+                    })
+                    .or_else(constant)
+            }
+        };
+        match found {
+            Some(matcher) => (matcher.string.clone(), matcher.negate),
+            None => {
+                tracing::debug!(stat = stat.stat_ref, "no matcher for the roll");
+                (stat.stat_ref.clone(), false)
+            }
+        }
+    }
+}
+
+/// -1, 0 or 1 (`f64::signum` gives 1 for 0).
+fn sign(x: f64) -> i8 {
+    if x > 0.0 {
+        1
+    } else if x < 0.0 {
+        -1
+    } else {
+        0
+    }
+}
+
+/// The total of a stat's sources: one source as it is, several summed (a source without a roll counts 1).
+pub fn stat_sources_total(sources: &[StatSource]) -> Option<StatRoll> {
+    if let [only] = sources {
+        return only.contributes;
+    }
+    let mut sum = StatRoll {
+        value: 0.0,
+        min: 0.0,
+        max: 0.0,
+        option: None,
+    };
+    for source in sources {
+        let roll = source.contributes.unwrap_or(StatRoll {
+            value: 1.0,
+            min: 1.0,
+            max: 1.0,
+            option: None,
+        });
+        sum.value += roll.value;
+        sum.min += roll.min;
+        sum.max += roll.max;
+        sum.option = roll.option;
+    }
+    Some(sum)
 }
 
 impl<'d> Item<'d> {
@@ -528,6 +635,55 @@ impl ItemCategory {
                 | Warstaff
                 | Talisman
         )
+    }
+
+    /// The trade site's category id, for searching by category instead of base type.
+    pub fn trade_id(self) -> Option<&'static str> {
+        use ItemCategory::*;
+        Some(match self {
+            Map => "map",
+            Amulet => "accessory.amulet",
+            Belt => "accessory.belt",
+            Ring => "accessory.ring",
+            BodyArmour => "armour.chest",
+            Boots => "armour.boots",
+            Gloves => "armour.gloves",
+            Helmet => "armour.helmet",
+            Quiver => "armour.quiver",
+            TowerShield => "armour.towershield",
+            Targe => "armour.targe",
+            CrestShield => "armour.crestshield",
+            Focus => "armour.focus",
+            Buckler => "armour.buckler",
+            Bow => "weapon.bow",
+            Dagger => "weapon.dagger",
+            OneHandAxe => "weapon.oneaxe",
+            OneHandMace => "weapon.onemace",
+            OneHandSword => "weapon.onesword",
+            Sceptre => "weapon.sceptre",
+            Staff => "weapon.staff",
+            Trap => "weapon.trap",
+            TwoHandAxe => "weapon.twoaxe",
+            TwoHandMace => "weapon.twomace",
+            TwoHandSword => "weapon.twosword",
+            Wand => "weapon.wand",
+            Warstaff => "weapon.warstaff",
+            Crossbow => "weapon.crossbow",
+            Spear => "weapon.spear",
+            Flail => "weapon.flail",
+            Talisman => "weapon.talisman",
+            Flask => "flask",
+            Charm => "flask.charm",
+            Jewel => "jewel",
+            ActiveSkillGem => "gem.activegem",
+            SupportSkillGem => "gem.supportgem",
+            MetaSkillGem => "gem.metagem",
+            Tablet => "map.tablet",
+            MapFragment => "map.fragment",
+            AssassinCoin | Breachstone | Wombgift | Currency | ExpeditionLogbook | Incubator
+            | MiscMapItem | Omen | PinnacleKey | QuestItem | Relic | SoulCore | UncutGem
+            | VaultKey | Gem | Unknown => return None,
+        })
     }
 
     pub fn is_armour(self) -> bool {

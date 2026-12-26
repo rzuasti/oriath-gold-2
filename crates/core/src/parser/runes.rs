@@ -5,7 +5,7 @@
 
 use super::{Outcome, ParseError, ParseState, labels};
 use crate::data::{BaseType, GameData, RuneRef};
-use crate::item::{Item, ItemCategory, ModifierType, RuneSockets, SocketedRune, StatSum};
+use crate::item::{ItemCategory, ModifierType, RuneSockets, SocketedRune, StatSum};
 
 /// Runes the value search adds up at most.
 const MAX_RUNES: usize = 7;
@@ -15,7 +15,7 @@ const MAX_RUNE_STATS: usize = 12;
 
 pub fn sockets(section: &[&str], state: &mut ParseState) -> Outcome {
     let item = &mut state.item;
-    let normal = max_sockets(item);
+    let normal = item.max_rune_sockets();
     if normal == 0 {
         return Outcome::NotApplicable;
     }
@@ -46,31 +46,6 @@ pub fn sockets(section: &[&str], state: &mut ParseState) -> Outcome {
         });
     }
     Outcome::Skipped
-}
-
-/// Sockets the item has without corruption: by unique, else by category.
-fn max_sockets(item: &Item) -> u32 {
-    match item.base.ref_name.as_str() {
-        "Atziri's Splendour" => return 6,
-        "Runeseeker's Call" => return 5,
-        "Greymake" | "Morior Invictus" | "The Bringer of Rain" => return 4,
-        "Serle's Grit" => return 3,
-        "Darkness Enthroned" | "Mahuxotl's Machination" => return 2,
-        "Grasping Ring" | "Corona Amulet" | "Stalking Belt" => return 1,
-        _ => {}
-    }
-    use ItemCategory::*;
-    match item.category {
-        Some(
-            BodyArmour | TwoHandAxe | TwoHandMace | TwoHandSword | Crossbow | Bow | Warstaff
-            | Staff | Talisman | Trap,
-        ) => 2,
-        Some(
-            Helmet | Gloves | Boots | OneHandAxe | OneHandMace | OneHandSword | Dagger | Focus
-            | Spear | Flail | Wand | Buckler | Sceptre | TowerShield | Targe | CrestShield,
-        ) => 1,
-        _ => 0,
-    }
 }
 
 /// Fills the sockets with the runes the rune modifiers add up to; the rest are empty.

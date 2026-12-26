@@ -47,9 +47,9 @@ pub struct Craftable {
 pub struct UniqueBase {
     /// Ref name of the base type.
     pub base: String,
-    /// Stats every copy of the unique has with the same roll.
+    /// Stats every copy of the unique has; the rest vary between copies. `None` when the data does not say.
     #[serde(default, rename(deserialize = "fixedStats"), skip_serializing)]
-    pub fixed_stats: Vec<String>,
+    pub fixed_stats: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

@@ -14,13 +14,13 @@ pub use stats::{
 };
 pub use trade::TradeData;
 
-use crate::item::ItemCategory;
+use crate::item::{ItemCategory, ModifierType};
 
 pub(crate) const ITEMS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../data/items.ndjson"
 ));
-const STATS: &str = include_str!(concat!(
+pub(crate) const STATS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../data/stats.ndjson"
 ));
@@ -128,6 +128,16 @@ impl GameData {
         self.stat_by_ref
             .get(stat_ref)
             .map(|&index| &self.stats[index])
+    }
+
+    /// The stat with this ref and a pseudo trade id, also inside a group.
+    pub fn pseudo_stat(&self, stat_ref: &str) -> Option<&Stat> {
+        self.stat_entry_by_ref(stat_ref)?
+            .stats()
+            .iter()
+            .find(|stat| {
+                stat.stat_ref == stat_ref && stat.trade.ids.contains_key(&ModifierType::Pseudo)
+            })
     }
 
     /// Lines in the longest matcher string: no stat spans more lines of item text.
@@ -430,9 +440,14 @@ mod tests {
             data.items
                 .iter()
                 .filter_map(|i| i.unique.as_ref())
-                .filter(|u| !u.fixed_stats.is_empty())
-                .count(),
-            16
+                .filter_map(|u| u.fixed_stats.as_ref())
+                .map(|fixed| fixed.is_empty())
+                .fold([0, 0], |[full, empty], e| if e {
+                    [full, empty + 1]
+                } else {
+                    [full + 1, empty]
+                }),
+            [16, 9]
         );
     }
 
