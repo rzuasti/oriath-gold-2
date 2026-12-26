@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** skeleton only. Next: milestone 0.
+**Status:** skeleton only. Next: milestone 0, with the port scope review (PS) alongside.
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -9,14 +9,44 @@ Background: [assessment](assessment.md), [decisions](decisions.md), [architectur
 | # | Milestone | Result | Depends on |
 | --- | --- | --- | --- |
 | M0 | Prototype on Hyprland | Hotkey shows the copied item text over the game | — |
-| M1 | Data and parser | `oriath-gold parse` matches EE2's parser tests | — |
+| PS | Port scope review | Owner-approved list of what is ported, dropped and deferred | — |
+| M1 | Data and parser | `oriath-gold parse` matches EE2's in-scope parser tests | PS |
 | M2 | Trade search | Headless price check for all MVP item kinds | M1 |
 | M3 | Prices and estimate | Price service on the homelab; estimated value | M2 |
 | M4 | MVP overlay | Replaces EE2 for daily play | M0, M3 |
 | M5 | Hardening | A league start without regressions | M4 |
 | M6 | Windows | Same features on Windows | M4 |
 
-M0 and M1 are independent and can run in either order or side by side. Do M0 first: it carries the risk.
+M0 is independent of PS and M1 and can run side by side with them. Do M0 first: it carries the risk. PS is reading
+and review only, so it fits alongside.
+
+## Porting process
+
+No port is a line-by-line translation. M1–M3 work in units (one upstream module or feature at a time), and every
+unit goes through these steps in order:
+
+1. **Read** the upstream code and its tests at the pinned commit.
+2. **Review before.** Judge the upstream code on the five criteria below and list what must not be carried over.
+3. **Scope.** Mark each feature and piece of logic in the unit as port, drop or defer. Anything PS did not already
+   settle is confirmed with the owner before it is ported.
+4. **Design.** Decide the Rust shape (types, module boundaries, errors) from what the code has to do, not from how
+   upstream is laid out. Present the review findings and the design to the owner.
+5. **Port**, with the upstream tests for the behaviour in scope. Tests for dropped behaviour are not ported.
+6. **Review after.** Judge the Rust code on the same five criteria and check parity: ported tests pass and every
+   deliberate difference from upstream is listed in [architecture](architecture.md#provenance). Fix the findings
+   before ticking the unit.
+
+Review criteria:
+
+- **Security:** everything from outside is untrusted (item text from the clipboard, trade-site and poe.ninja
+  responses, price files, the config). Check parsing limits, URL and query building, file writes, and that secrets
+  never reach logs.
+- **Efficiency:** no repeated work per price check (compiled patterns, lookup tables), no needless copies of the data
+  tables, nothing that blocks the UI thread.
+- **Design and separation of concerns:** the crate rules hold; upstream's UI state, Electron plumbing and translation
+  layers do not leak into `og-core`.
+- **Simplicity:** no dead paths, no PoE 1 leftovers, no options nobody sets.
+- **Scope:** only what the agreed scope lists.
 
 ## M0 — Prototype on Hyprland
 
@@ -45,10 +75,31 @@ Exit:
 - The `Platform` trait is revised to what the prototype needed.
 - Findings and the chosen methods are written into `architecture.md`; decisions 10 and 11 are confirmed or replaced.
 
+## PS — Port scope review
+
+Goal: agree what is worth porting before any of it is ported. Reading and review only; no code.
+
+- [ ] Inventory EE2 at the pinned commit by feature: parser, filters, query building, data shape. For each: size,
+      what it depends on, what it is for
+- [ ] The same for Kalandra: estimator, filter extras, waystone search, price service
+- [ ] Flag what exists only for PoE 1, other languages, Electron or Vue plumbing, sign-in, or settings this tool will
+      not have
+- [ ] Propose port, drop or defer for each entry, with the reason
+- [ ] Review the list with the owner
+- [ ] Record the outcome: a row in [decisions](decisions.md), M1–M3 task lists trimmed to match, dropped and deferred
+      items listed under the milestone they would have belonged to
+
+Exit:
+
+- The owner has approved the scope list.
+- The M1–M3 task lists below match it.
+
 ## M1 — Data and parser
 
 - [ ] `scripts/sync-data.sh`: copy EE2's English `items.ndjson` and `stats.ndjson` at a pinned commit into `data/`,
       write `data/PROVENANCE`
+- [ ] Review before and design for the data shape, item model and parser ([porting process](#porting-process));
+      findings and design presented to the owner
 - [ ] Data loading and lookup tables (`og-core::data`)
 - [ ] Item model (`og-core::item`), from EE2's `ParsedItem.ts`
 - [ ] Parser (`og-core::parser`), from EE2's `renderer/src/parser/`
@@ -57,10 +108,12 @@ Exit:
   - [ ] Base stats and quality calculations
 - [ ] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
 - [ ] `oriath-gold parse`: item text in, JSON out
+- [ ] Review after: findings fixed, differences from upstream recorded
 
 Exit:
 
-- Every ported EE2 parser test passes.
+- Every EE2 parser test for behaviour in scope is ported and passes.
+- The review after has no open findings.
 - `oriath-gold parse` handles one real item of each MVP kind copied from the game.
 
 ## M2 — Trade search
@@ -68,6 +121,8 @@ Exit:
 Order: rares and magic items, uniques, currency and stackables, then gems, waystones and tablets. Finish each kind
 end to end before starting the next.
 
+- [ ] Review before and design for the filters, query building and Kalandra's filter extras
+      ([porting process](#porting-process)); findings and design presented to the owner
 - [ ] Rate limiter driven by response headers, with state kept across restarts
 - [ ] Trade client: search, fetch, bulk exchange, static data (leagues)
 - [ ] Record-and-replay fixtures for the client; no live calls in tests
@@ -76,15 +131,19 @@ end to end before starting the next.
 - [ ] From Kalandra: smart default filters for rares, magic crafting bases, waystone search
 - [ ] Confirm fetch and exchange work without sign-in
 - [ ] `oriath-gold check --json`: item text in, listings out (headless, against the live site, run by hand)
+- [ ] Review after, per item kind: findings fixed, differences from upstream recorded
 
 Exit:
 
 - A headless check returns sensible listings for one real item of each MVP kind.
-- Ported filter tests pass.
+- Ported filter tests pass, for the behaviour in scope.
+- The review after has no open findings.
 - A burst of checks never draws a rate-limit penalty from the site.
 
 ## M3 — Prices and estimate
 
+- [ ] Review before and design for the price service and the estimator ([porting process](#porting-process));
+      findings and design presented to the owner
 - [ ] `og-prices`: port Kalandra's price service and its tests (fixtures replay poe.ninja responses)
 - [ ] Flake outputs: `og-prices` package and a NixOS module (timer plus output folder)
 - [ ] Deploy on the homelab behind the ingress
@@ -92,11 +151,13 @@ Exit:
 - [ ] Reference price lookup for currency, uniques and gems
 - [ ] `og-core::estimate`: port Kalandra's `suggested-price.ts` and its tests
 - [ ] Estimate and reliability in `oriath-gold check --json`
+- [ ] Review after: findings fixed, differences from upstream recorded
 
 Exit:
 
 - The homelab serves fresh price files hourly for the current leagues.
 - The estimate matches Kalandra's on the same recorded listings.
+- The review after has no open findings.
 
 ## M4 — MVP overlay
 

@@ -76,7 +76,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 
 ## Testing
 
-- The parser, filters and estimator are tested from fixtures ported with the code they cover.
+- The parser, filters and estimator are tested from fixtures ported with the code they cover, for the behaviour in
+  scope.
 - Trade-client tests replay recorded responses. **No test and no CI job contacts the trade site or poe.ninja.**
 - `oriath-gold parse` (item text in, JSON out) is the headless entry point for fixtures and for bug reports.
 - Views are tested through the state they are given and the actions they return.
@@ -97,3 +98,12 @@ The project is AGPL-3.0-only and contains ported code under two licenses.
 - Synced data keeps its origin in `data/PROVENANCE`.
 - Pinned references: EE2 `a025aebee21c7cda8076186806df482bba791204`, Kalandra
   `32381f70069ef7021dad83526360d75bbadbcad9`. Update the pins here when porting from a newer commit.
+- Ports are redesigned, not translated ([porting process](plan.md#porting-process)). The header still applies: the
+  code remains derived from its source.
+
+### Differences from upstream
+
+Deliberate differences per ported unit: features dropped, bugs not carried over, behaviour changed. A later port
+from a newer upstream commit starts by reading this list.
+
+None yet.

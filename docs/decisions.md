@@ -41,3 +41,10 @@ Rows 17–19 and 21 were decided with the owner; row 20 was chosen without askin
 | 19 | Errors and logs | Typed error enums derived with `thiserror`; `tracing` for logs. | `thiserror` is a workspace dependency from the skeleton on. |
 | 20 | CI toolchain | CI installs the rustc version the Nix dev shell has (`RUST_VERSION` in `ci.yml`). Refines 16. | Bump it with `flake.lock`. A new stable clippy cannot fail CI on its own. |
 | 21 | CI | None for now: `scripts/check.sh` runs locally, which is faster. Replaces 20 and the Actions part of 8. | GitHub Actions comes back when something needs it (plan M5, M6); pin its Rust to the dev shell's then. |
+
+## Decided with the owner (2026-12-26)
+
+| # | Decision | Choice | Consequence |
+| --- | --- | --- | --- |
+| 22 | Input path on Hyprland | Wayland-native only; avoid XWayland where possible. Confirms 10: the hotkey is a Hyprland bind that runs `oriath-gold check`. | Rejected: grabbing the key through XWayland, which is how EE2 does it (Electron forced to X11, key grab on the X server, works while the X11 game is focused). XTest stays the last candidate for the copy keys. On Windows the daemon captures the key itself (M6). |
+| 23 | Porting method | No line-by-line ports. Each unit is reviewed before and after for security, efficiency, design and separation of concerns, and simplicity; its scope is agreed with the owner first. | New phase PS (port scope review) before M1; M1–M3 gain review tasks and exit criteria. Upstream-test parity covers only behaviour in scope. Differences from upstream are logged in [architecture](architecture.md#provenance). |
