@@ -54,12 +54,13 @@ Goal: prove the platform layer. Throwaway code is fine; the findings are the del
 
 - [x] Deploy a working-tree build to the gaming host: `scripts/deploy.sh` ([decision 24](decisions.md))
   - [x] Tried end to end on umbu
-- [ ] Layer-shell surface on the overlay layer drawing an egui panel
-  - [ ] Try the `wayapp` crate first; write our own smithay-client-toolkit glue if it does not fit
-  - [ ] Visible over the game in windowed-fullscreen and in fullscreen
-  - [ ] Keyboard focus only after a click in the panel; the game keeps focus otherwise
+- [x] Layer-shell surface on the overlay layer drawing an egui panel
+  - [x] Try the `wayapp` crate first; write our own smithay-client-toolkit glue if it does not fit (works; gaps in
+        [architecture](architecture.md#m0-findings))
+  - [x] Visible over the game in windowed-fullscreen and in fullscreen
+  - [x] ~~Keyboard focus only after a click in the panel~~: the panel takes focus while shown ([decision 25](decisions.md))
   - [ ] Clicks outside the panel reach the game
-- [ ] Daemon with a Unix socket; `oriath-gold check` and `oriath-gold hide` as clients
+- [x] Daemon with a Unix socket; `oriath-gold check` and `oriath-gold hide` as clients
 - [ ] Hyprland bind in the Lua config that does not swallow the key in other applications
 - [ ] Send Ctrl+Alt+C to the game: send-shortcut dispatcher, then virtual keyboard, then XTest
   - [ ] Works while the hotkey's own modifiers are still held
@@ -67,6 +68,7 @@ Goal: prove the platform layer. Throwaway code is fine; the findings are the del
   - [ ] Check the Proton clipboard bug Kalandra works around
 - [ ] Game window bounds, focus changes and cursor position from Hyprland IPC
 - [ ] Hide on: hotkey again, Escape when focused, game losing focus
+  - [x] Hotkey again, Escape, the panel's Hide button
 - [ ] Measure: memory at idle, time from key press to panel, idle CPU
 - [ ] Choose the GPU deliberately on the hybrid-graphics laptop
 

@@ -39,6 +39,7 @@
         src = craneLib.cleanCargoSource ./.;
         strictDeps = true;
         nativeBuildInputs = [pkgs.pkg-config];
+        buildInputs = runtimeLibsFor pkgs; # smithay-client-toolkit links libxkbcommon
         # Tests run in scripts/check.sh; skipping them here keeps deploys fast.
         doCheck = false;
       };

@@ -51,6 +51,19 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - Windows backend (after the MVP): Win32 hooks, `SendInput`, a layered always-on-top window hosted by winit.
 - The game is matched by window class (`steam_app_2694490` under Proton; `POEWindowClass` on Windows), configurable.
 
+### M0 findings
+
+- **Overlay host:** `wayapp` 0.4.1 (MIT, about 2.8k lines) shows an egui panel on the overlay layer over PoE 2 in
+  windowed-fullscreen and fullscreen. Gaps:
+  - no GPU choice: wgpu's default adapter, no power preference (matters on hybrid-graphics laptops);
+  - a new wgpu instance and device per shown panel: 50–100 ms per show on umbu;
+  - panics instead of errors when Wayland, a global or an adapter is missing;
+  - egui warns about the sRGB framebuffer (colours may be slightly off);
+  - built on egui 0.37, one release behind.
+- **Focus:** the game holds the pointer while focused, so a panel without keyboard focus never sees the pointer. The
+  panel takes exclusive keyboard focus while shown ([decision 25](decisions.md)); with `follow_mouse = 1` an
+  `OnDemand` panel also loses focus to the window under the cursor.
+
 ## Trade site
 
 - Endpoints: `/api/trade2/search`, `/api/trade2/fetch`, `/api/trade2/exchange`, `/api/trade2/data/*`.

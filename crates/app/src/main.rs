@@ -1,9 +1,15 @@
 //! `oriath-gold`: the overlay daemon, plus the commands that talk to it and the headless test commands.
 
+use std::io::IsTerminal as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+
+mod daemon;
+mod socket;
+
+use socket::Request;
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -24,22 +30,31 @@ enum Command {
     Parse { file: Option<PathBuf> },
 }
 
-impl Command {
-    fn name(&self) -> &'static str {
-        match self {
-            Self::Daemon => "daemon",
-            Self::Check => "check",
-            Self::Hide => "hide",
-            Self::Parse { .. } => "parse",
+fn main() -> ExitCode {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
+        )
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .init();
+
+    let result = match Cli::parse().command {
+        Command::Daemon => daemon::run(),
+        Command::Check => {
+            socket::default_path().and_then(|path| socket::send(&path, Request::Check))
+        }
+        Command::Hide => socket::default_path().and_then(|path| socket::send(&path, Request::Hide)),
+        Command::Parse { .. } => {
+            eprintln!("oriath-gold parse: not implemented yet (see docs/plan.md)");
+            return ExitCode::from(2);
+        }
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("oriath-gold: {error}");
+            ExitCode::FAILURE
         }
     }
-}
-
-fn main() -> ExitCode {
-    let cli = Cli::parse();
-    eprintln!(
-        "oriath-gold {}: not implemented yet (see docs/plan.md)",
-        cli.command.name()
-    );
-    ExitCode::from(2)
 }

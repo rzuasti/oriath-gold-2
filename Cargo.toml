@@ -15,7 +15,15 @@ og-platform = { path = "crates/platform" }
 og-ui = { path = "crates/ui" }
 
 clap = { version = "4.6", features = ["derive"] }
+# Must match the egui that wayapp is built against.
+egui = "0.37"
 thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Must match the version wayapp is built against.
+smithay-client-toolkit = "0.21"
+# Layer-shell host for egui over wgpu (M0 prototype).
+wayapp = "0.4.1"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
