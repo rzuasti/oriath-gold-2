@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** skeleton only. Next: milestone 0, with the port scope review (PS) alongside.
+**Status:** M0 in progress (overlay and socket done; copy keys and clipboard next). PS done: [port-scope](port-scope.md).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -59,7 +59,7 @@ Goal: prove the platform layer. Throwaway code is fine; the findings are the del
         [architecture](architecture.md#m0-findings))
   - [x] Visible over the game in windowed-fullscreen and in fullscreen
   - [x] ~~Keyboard focus only after a click in the panel~~: the panel takes focus while shown ([decision 25](decisions.md))
-  - [ ] Clicks outside the panel reach the game
+  - [x] Clicks outside the panel reach the game
 - [x] Daemon with a Unix socket; `oriath-gold check` and `oriath-gold hide` as clients
 - [ ] Hyprland bind in the Lua config that does not swallow the key in other applications
 - [ ] Send Ctrl+Alt+C to the game: send-shortcut dispatcher, then virtual keyboard, then XTest
@@ -83,14 +83,14 @@ Exit:
 
 Goal: agree what is worth porting before any of it is ported. Reading and review only; no code.
 
-- [ ] Inventory EE2 at the pinned commit by feature: parser, filters, query building, data shape. For each: size,
+- [x] Inventory EE2 at the pinned commit by feature: parser, filters, query building, data shape. For each: size,
       what it depends on, what it is for
-- [ ] The same for Kalandra: estimator, filter extras, waystone search, price service
-- [ ] Flag what exists only for PoE 1, other languages, Electron or Vue plumbing, sign-in, or settings this tool will
+- [x] The same for Kalandra: estimator, filter extras, waystone search, price service
+- [x] Flag what exists only for PoE 1, other languages, Electron or Vue plumbing, sign-in, or settings this tool will
       not have
-- [ ] Propose port, drop or defer for each entry, with the reason
-- [ ] Review the list with the owner
-- [ ] Record the outcome: a row in [decisions](decisions.md), M1–M3 task lists trimmed to match, dropped and deferred
+- [x] Propose port, drop or defer for each entry, with the reason
+- [x] Review the list with the owner ([port-scope](port-scope.md), [decision 26](decisions.md))
+- [x] Record the outcome: a row in [decisions](decisions.md), M1–M3 task lists trimmed to match, dropped and deferred
       items listed under the milestone they would have belonged to
 
 Exit:
@@ -107,12 +107,18 @@ Exit:
 - [ ] Data loading and lookup tables (`og-core::data`)
 - [ ] Item model (`og-core::item`), from EE2's `ParsedItem.ts`
 - [ ] Parser (`og-core::parser`), from EE2's `renderer/src/parser/`
-  - [ ] Sections, header, rarity, item class
+  - [ ] Game labels as English constants (not synced data)
+  - [ ] Sections, header, rarity, item class, names, flags, requirements
   - [ ] Modifiers and stat matching, including advanced mod descriptions
   - [ ] Base stats and quality calculations
+  - [ ] Gems, stack sizes, waystones, trials, Expedition Logbooks
+  - [ ] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
 - [ ] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
 - [ ] `oriath-gold parse`: item text in, JSON out
 - [ ] Review after: findings fixed, differences from upstream recorded
+
+Dropped ([port-scope](port-scope.md)): other languages and the language detector, PoE 1 sections, the item editor and
+saved runes, the index builder, base percentile.
 
 Exit:
 
@@ -127,15 +133,23 @@ end to end before starting the next.
 
 - [ ] Review before and design for the filters, query building and Kalandra's filter extras
       ([porting process](#porting-process)); findings and design presented to the owner
-- [ ] Rate limiter driven by response headers, with state kept across restarts
+- [ ] Rate limiter driven by response headers, with state kept across restarts; with no known rules, one request at a
+      time until headers arrive
 - [ ] Trade client: search, fetch, bulk exchange, static data (leagues)
+- [ ] Trade-site data fallback: items and stats missing from the synced data, with the parser's stat fallback
 - [ ] Record-and-replay fixtures for the client; no live calls in tests
-- [ ] Filters from EE2's `price-check/filters/`: item filters, stat filters, pseudo stats, unique rolls, presets
-- [ ] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`
-- [ ] From Kalandra: smart default filters for rares, magic crafting bases, waystone search
+- [ ] Filters from EE2's `price-check/filters/`: item filters, stat filters, pseudo stats, item properties, waystone
+      properties, anointments, presets, Mageblood
+- [ ] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`, with Kalandra's query tests
+      and recorded cases
+- [ ] From Kalandra: value filters (smart defaults), mismatched damage, base resistance total, waystone bonuses
+- [ ] Config keys: smart defaults on/off, stat roll range, collapse by account
 - [ ] Confirm fetch and exchange work without sign-in
 - [ ] `oriath-gold check --json`: item text in, listings out (headless, against the live site, run by hand)
 - [ ] Review after, per item kind: findings fixed, differences from upstream recorded
+
+Deferred ([port-scope](port-scope.md)): listing tooltip (until a view needs it), result cache. Dropped: PoE 1 kinds,
+Kalandra's not-cannon filter and its duplicate waystone code, sign-in.
 
 Exit:
 
@@ -151,11 +165,16 @@ Exit:
 - [ ] `og-prices`: port Kalandra's price service and its tests (fixtures replay poe.ninja responses)
 - [ ] Flake outputs: `og-prices` package and a NixOS module (timer plus output folder)
 - [ ] Deploy on the homelab behind the ingress
-- [ ] `og-core::prices`: download and cache the league file; currency conversion to divines
-- [ ] Reference price lookup for currency, uniques and gems
+- [ ] `og-prices` category map, ported from Kalandra's `namespaceMap.json` as a Rust table
+- [ ] `og-core::prices`: port Kalandra's `Prices.ts` and its tests (download and cache the league file, currency
+      conversion to divines)
+- [ ] Reference price lookup for currency, uniques and gems (EE2's `getDetailsId.ts`, without the unique variant table)
 - [ ] `og-core::estimate`: port Kalandra's `suggested-price.ts` and its tests
 - [ ] Estimate and reliability in `oriath-gold check --json`
 - [ ] Review after: findings fixed, differences from upstream recorded
+
+Deferred ([port-scope](port-scope.md)): price history, estimate text (an M4 view). Dropped: EE2's price file client,
+poeprices, the unique variant table (re-added per misprice), the service's schedule loop and Docker files.
 
 Exit:
 

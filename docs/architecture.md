@@ -119,7 +119,7 @@ The project is AGPL-3.0-only and contains ported code under two licenses.
 - Every ported file starts with a header naming its origin:
   `// Ported from <project> <path> @ <short commit> (<license>).`
 - MIT sources: Awakened PoE Trade and EE2. Their notice is kept in `LICENSES/MIT.txt`.
-- AGPL sources: Kalandra. Take only what [decision 5](decisions.md) lists.
+- AGPL sources: Kalandra. Take only what [port-scope](port-scope.md) lists (decisions 5 and 26).
 - Synced data keeps its origin in `data/PROVENANCE`.
 - Pinned references: EE2 `a025aebee21c7cda8076186806df482bba791204`, Kalandra
   `32381f70069ef7021dad83526360d75bbadbcad9`. Update the pins here when porting from a newer commit.

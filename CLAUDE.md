@@ -11,6 +11,7 @@ are done.
 - [`docs/plan.md`](docs/plan.md): milestones, tasks, exit criteria.
 - [`docs/architecture.md`](docs/architecture.md): crates, data flow, platform layer, testing, provenance.
 - [`docs/decisions.md`](docs/decisions.md): what was decided and why. Add a row when a decision changes.
+- [`docs/port-scope.md`](docs/port-scope.md): what is ported, dropped and deferred from EE2 and Kalandra.
 - [`docs/assessment.md`](docs/assessment.md): feasibility review, verified facts, risks.
 - [`docs/kalandra-assessment.md`](docs/kalandra-assessment.md): the original proposal.
 
@@ -52,11 +53,12 @@ Run inside `nix develop` (clippy and rustfmt are only in the dev shell).
 
 - The project is AGPL-3.0-only.
 - Port the parser, filters, tests and data from **Exiled Exchange 2** (MIT).
-- Port from **Kalandra** (AGPL) only the estimator, smart default filters and waystone search.
+- Port from **Kalandra** (AGPL) only what [`docs/port-scope.md`](docs/port-scope.md) lists (decisions 5 and 26).
 - Start every ported file with `// Ported from <project> <path> @ <short commit> (<license>).`
 - No line-by-line ports. Follow the [porting process](docs/plan.md#porting-process): review before, scope, design,
   port, review after.
-- Port only what the agreed scope lists. Ask the owner before porting anything outside it.
+- Port only what the agreed scope ([`docs/port-scope.md`](docs/port-scope.md)) lists. Ask the owner before porting
+  anything outside it.
 - Port the upstream tests together with the code they cover, for the behaviour in scope.
 - List every deliberate difference from upstream in [`docs/architecture.md`](docs/architecture.md#provenance).
 - Pinned upstream commits are listed in [`docs/architecture.md`](docs/architecture.md#provenance).
