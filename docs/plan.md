@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** M0 in progress (overlay, socket, copy keys and clipboard done; game window and timings next). PS done: [port-scope](port-scope.md).
+**Status:** M0 in progress. Left: a bind that does not swallow the key, measurements, GPU choice, then the exit review. PS done: [port-scope](port-scope.md).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -55,24 +55,26 @@ Goal: prove the platform layer. Throwaway code is fine; the findings are the del
 - [x] Deploy a working-tree build to the gaming host: `scripts/deploy.sh` ([decision 24](decisions.md))
   - [x] Tried end to end on umbu
 - [x] Layer-shell surface on the overlay layer drawing an egui panel
-  - [x] Try the `wayapp` crate first; write our own smithay-client-toolkit glue if it does not fit (works; gaps in
-        [architecture](architecture.md#m0-findings))
+  - [x] Try the `wayapp` crate first; write our own smithay-client-toolkit glue if it does not fit (own glue,
+        [decision 29](decisions.md))
   - [x] Visible over the game in windowed-fullscreen and in fullscreen
   - [x] ~~Keyboard focus only after a click in the panel~~: the panel takes focus while shown ([decision 25](decisions.md))
   - [x] Clicks outside the panel reach the game
 - [x] Daemon with a Unix socket; `oriath-gold check` and `oriath-gold hide` as clients
-- [ ] Hyprland bind in the Lua config that does not swallow the key in other applications
+- [x] ~~Hyprland bind that does not swallow the key in other applications~~: Super+D is ours everywhere
+      ([decision 28](decisions.md))
 - [x] Send the copy keys to the game: Ctrl+C as key events through Hyprland's `send_key_state` ([decision 27](decisions.md))
   - [x] Works while the hotkey's own modifiers are still held
 - [x] Read the item text through the data-control protocol and restore the previous clipboard
   - [x] Read the item text (advanced mod descriptions included)
   - [x] Previous clipboard restored
   - [x] Proton clipboard bug: a marker is written before the copy keys, as Kalandra does
-- [ ] Game window bounds, focus changes and cursor position from Hyprland IPC
-- [ ] Hide on: hotkey again, Escape when focused, game losing focus
-  - [x] Hotkey again, Escape, the panel's Hide button
-- [ ] Measure: memory at idle, time from key press to panel, idle CPU
+- [x] Game window bounds, focus changes and cursor position from Hyprland IPC
+- [x] Hide on: hotkey again, Escape when focused, game losing focus
+- [x] Measure: memory at idle, time from key press to panel, idle CPU ([findings](architecture.md#m0-findings))
 - [ ] Choose the GPU deliberately on the hybrid-graphics laptop
+  - [x] The low-power adapter (Intel on umbu)
+  - [ ] The dGPU sleeps while the daemon idles with the game closed
 
 Exit:
 

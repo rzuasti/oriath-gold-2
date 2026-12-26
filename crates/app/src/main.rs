@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 mod daemon;
+mod placement;
 mod socket;
 
 use socket::Request;
@@ -39,12 +40,10 @@ fn main() -> ExitCode {
         .with_ansi(std::io::stderr().is_terminal())
         .init();
 
-    let result = match Cli::parse().command {
-        Command::Daemon => daemon::run(),
-        Command::Check => {
-            socket::default_path().and_then(|path| socket::send(&path, Request::Check))
-        }
-        Command::Hide => socket::default_path().and_then(|path| socket::send(&path, Request::Hide)),
+    let result: Result<(), Box<dyn std::error::Error>> = match Cli::parse().command {
+        Command::Daemon => daemon::run().map_err(Into::into),
+        Command::Check => send(Request::Check),
+        Command::Hide => send(Request::Hide),
         Command::Parse { .. } => {
             eprintln!("oriath-gold parse: not implemented yet (see docs/plan.md)");
             return ExitCode::from(2);
@@ -57,4 +56,11 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+/// Sends one request to the running daemon.
+fn send(request: Request) -> Result<(), Box<dyn std::error::Error>> {
+    let path = socket::default_path()?;
+    socket::send(&path, request)?;
+    Ok(())
 }

@@ -1,129 +1,211 @@
-//! Layer-shell overlay surface that hosts egui (M0 prototype, on wayapp).
+//! Layer-shell overlay panel that hosts egui, on smithay-client-toolkit and egui-wgpu.
 
+mod input;
+mod render;
+
+use std::sync::mpsc;
 use std::time::Instant;
 
-use smithay_client_toolkit::seat::pointer::PointerEventKind;
+use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
+use smithay_client_toolkit::output::{OutputHandler, OutputState};
+use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
+use smithay_client_toolkit::reexports::client::protocol::{
+    wl_keyboard::WlKeyboard, wl_output::WlOutput, wl_pointer::WlPointer, wl_seat::WlSeat,
+    wl_surface::WlSurface,
+};
+use smithay_client_toolkit::reexports::client::{Connection, EventQueue, QueueHandle};
+use smithay_client_toolkit::reexports::protocols::wp::cursor_shape::v1::client::wp_cursor_shape_device_v1::{
+    Shape, WpCursorShapeDeviceV1,
+};
+use smithay_client_toolkit::registry::{ProvidesRegistryState, RegistryState};
+use smithay_client_toolkit::seat::keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers};
+use smithay_client_toolkit::seat::pointer::cursor_shape::CursorShapeManager;
+use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
+use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
 use smithay_client_toolkit::shell::WaylandSurface as _;
 use smithay_client_toolkit::shell::wlr_layer::{
-    Anchor, KeyboardInteractivity, Layer, LayerSurface,
+    Anchor, KeyboardInteractivity, Layer, LayerShell, LayerShellHandler, LayerSurface,
+    LayerSurfaceConfigure,
 };
-use wayapp::{Application, DispatchToken, EguiSurfaceState, WaylandEvent};
+use smithay_client_toolkit::{delegate_dispatch2, delegate_registry, registry_handlers};
 
-/// Wayland has events to process. Created on the Wayland reader thread; hand it to [`Overlay::dispatch`].
-pub struct OverlayWake(DispatchToken);
+use crate::PlatformError;
+use input::Input;
+use render::Renderer;
+
+/// The compositor sent events. Made on the Wayland reader thread; hand it to [`Overlay::dispatch`].
+pub struct OverlayWake(());
 
 /// One panel on the overlay layer, holding keyboard focus while shown.
 ///
-/// The panel and its GPU device are made on the first show and kept: hiding unmaps the surface, and showing maps it
-/// again, which skips the device setup (50–100 ms).
+/// The panel and its GPU device are made on the first show and kept: hiding unmaps the surface.
 pub struct Overlay {
-    app: Application,
-    panel: Option<EguiSurfaceState<LayerSurface>>,
-    visible: bool,
-    /// When `show` was called, until the panel draws (M0 timing).
-    show_started: Option<Instant>,
-    /// The configure Hyprland sends on unmap; the panel draws on it when shown again.
-    pending_configure: Option<WaylandEvent>,
+    queue: EventQueue<State>,
+    state: State,
+    /// Lets the reader thread wait for the next events once these are read.
+    resume: mpsc::Sender<()>,
 }
 
 impl Overlay {
     /// Connects to the compositor. `wake` runs on the Wayland reader thread whenever events arrive.
-    pub fn new(wake: impl Fn(OverlayWake) + Send + Sync + 'static) -> Self {
-        let mut app = Application::new(move |token| wake(OverlayWake(token)));
-        app.run_dispatcher();
-        Self {
-            app,
+    pub fn new(wake: impl Fn(OverlayWake) + Send + 'static) -> Result<Self, PlatformError> {
+        let wayland = |error: String| PlatformError::Backend(format!("Wayland: {error}"));
+        let conn = Connection::connect_to_env().map_err(|e| wayland(e.to_string()))?;
+        let (globals, mut queue) =
+            registry_queue_init(&conn).map_err(|e| wayland(e.to_string()))?;
+        let qh = queue.handle();
+        let mut state = State {
+            registry: RegistryState::new(&globals),
+            seat: SeatState::new(&globals, &qh),
+            output: OutputState::new(&globals, &qh),
+            compositor: CompositorState::bind(&globals, &qh).map_err(|e| wayland(e.to_string()))?,
+            layer_shell: LayerShell::bind(&globals, &qh)
+                .map_err(|_| PlatformError::Unsupported("the compositor has no layer shell"))?,
+            cursor_shapes: CursorShapeManager::bind(&globals, &qh).ok(),
+            cursor: None,
+            keyboard: None,
+            pointer: None,
+            conn: conn.clone(),
+            qh,
             panel: None,
-            visible: false,
-            show_started: None,
-            pending_configure: None,
-        }
+        };
+        queue
+            .roundtrip(&mut state)
+            .map_err(|e| wayland(e.to_string()))?;
+
+        let (resume, resumed) = mpsc::channel();
+        std::thread::spawn(move || {
+            use rustix::event::{PollFd, PollFlags, poll};
+            loop {
+                let backend = conn.backend();
+                let fd = backend.poll_fd();
+                let mut fds = [PollFd::new(&fd, PollFlags::IN)];
+                if poll(&mut fds, None).is_err() {
+                    return;
+                }
+                wake(OverlayWake(()));
+                if resumed.recv().is_err() {
+                    return;
+                }
+            }
+        });
+        Ok(Self {
+            queue,
+            state,
+            resume,
+        })
     }
 
     pub fn is_visible(&self) -> bool {
-        self.visible
+        self.state.panel.as_ref().is_some_and(|panel| panel.visible)
     }
 
-    /// Shows the panel at `(left, top)` on the focused output, in logical pixels.
-    pub fn show(&mut self, left: i32, top: i32, width: u32, height: u32) {
-        if self.visible {
-            return;
+    /// Shows the panel at `(left, top)` on the focused output, in logical pixels, drawn by `ui`.
+    pub fn show(
+        &mut self,
+        left: i32,
+        top: i32,
+        width: u32,
+        height: u32,
+        ui: &mut impl FnMut(&mut egui::Ui),
+    ) -> Result<(), PlatformError> {
+        if self.is_visible() {
+            return Ok(());
         }
-        self.visible = true;
-        self.show_started = Some(Instant::now());
-        match &self.panel {
-            // Drawing needs a configure: replay the one received while hidden, or wait for the next.
-            Some(_) => {
-                let panel = self.panel.as_mut().expect("checked above");
-                panel.set_margin(top, 0, 0, left);
-                panel.set_size(width, height);
-                panel.commit();
-                if self.pending_configure.is_some() {
-                    // Wakes `dispatch`, which replays it.
-                    panel.request_frame();
-                }
-                self.flush();
+        match &mut self.state.panel {
+            Some(panel) => {
+                panel.layer.set_margin(top, 0, 0, left);
+                panel.layer.set_size(width, height);
+                panel.layer.commit();
+                panel.visible = true;
+                panel.redraw = true;
+                panel.show_started = Some(Instant::now());
             }
-            None => self.create_panel(left, top, width, height),
+            None => self.state.panel = Some(self.state.create_panel(left, top, width, height)?),
         }
+        self.state.draw(ui);
+        self.flush();
+        Ok(())
     }
 
     pub fn hide(&mut self) {
-        if !self.visible {
-            return;
-        }
-        self.visible = false;
-        if let Some(layer) = &self.panel {
-            // A null buffer unmaps a layer surface without destroying it.
-            layer.wl_surface().attach(None, 0, 0);
-            layer.commit();
+        if let Some(panel) = &mut self.state.panel
+            && panel.visible
+        {
+            panel.visible = false;
+            // A null buffer unmaps a layer surface; it must be configured again before the next buffer.
+            panel.configured = false;
+            panel.layer.wl_surface().attach(None, 0, 0);
+            panel.layer.commit();
             self.flush();
         }
     }
 
-    /// Sends queued requests now; the reader thread only flushes when it dispatches.
+    /// Reads and handles the compositor's events, and redraws the panel with `ui` when needed.
+    pub fn dispatch(&mut self, _wake: OverlayWake, ui: &mut impl FnMut(&mut egui::Ui)) {
+        if let Some(guard) = self.queue.prepare_read()
+            && let Err(error) = guard.read()
+        {
+            tracing::warn!(%error, "Wayland read failed");
+        }
+        if let Err(error) = self.queue.dispatch_pending(&mut self.state) {
+            tracing::warn!(%error, "Wayland dispatch failed");
+        }
+        self.state.draw(ui);
+        self.flush();
+        let _ = self.resume.send(());
+    }
+
     fn flush(&self) {
-        if let Err(error) = self.app.conn.flush() {
+        if let Err(error) = self.state.conn.flush() {
             tracing::warn!(%error, "Wayland flush failed");
         }
     }
+}
 
-    /// Processes pending Wayland events and redraws the panel with `ui` when needed.
-    pub fn dispatch(&mut self, wake: OverlayWake, ui: &mut impl FnMut(&mut egui::Ui)) {
-        let mut events = self.app.dispatch_pending(wake.0);
-        log_input(&events);
-        // Drawing while unmapped would attach a buffer before the next configure, a protocol error.
-        if !self.visible {
-            if let Some(configure) = events
-                .into_iter()
-                .rfind(|event| matches!(event, WaylandEvent::LayerShellConfigure(..)))
-            {
-                self.pending_configure = Some(configure);
-            }
-            return;
-        }
-        if let Some(configure) = self.pending_configure.take() {
-            events.insert(0, configure);
-        }
-        if let Some(panel) = &mut self.panel {
-            panel.handle_events(&mut self.app, &events, ui);
-            if events.iter().any(|event| {
-                matches!(
-                    event,
-                    WaylandEvent::LayerShellConfigure(..) | WaylandEvent::Frame(..)
-                )
-            }) && let Some(started) = self.show_started.take()
-            {
-                tracing::info!(since_show = ?started.elapsed(), "panel drawn");
-            }
-        }
-    }
+struct State {
+    registry: RegistryState,
+    seat: SeatState,
+    output: OutputState,
+    compositor: CompositorState,
+    layer_shell: LayerShell,
+    cursor_shapes: Option<CursorShapeManager>,
+    cursor: Option<WpCursorShapeDeviceV1>,
+    keyboard: Option<WlKeyboard>,
+    pointer: Option<WlPointer>,
+    conn: Connection,
+    qh: QueueHandle<State>,
+    panel: Option<Panel>,
+}
 
-    fn create_panel(&mut self, left: i32, top: i32, width: u32, height: u32) {
+struct Panel {
+    // Dropped before `layer`: the GPU surface points into it.
+    renderer: Renderer,
+    layer: LayerSurface,
+    ctx: egui::Context,
+    input: Input,
+    /// Logical size from the last configure.
+    size: (u32, u32),
+    scale: i32,
+    visible: bool,
+    /// A configure arrived since the surface was last unmapped, so a buffer may be attached.
+    configured: bool,
+    redraw: bool,
+    show_started: Option<Instant>,
+}
+
+impl State {
+    fn create_panel(
+        &mut self,
+        left: i32,
+        top: i32,
+        width: u32,
+        height: u32,
+    ) -> Result<Panel, PlatformError> {
         let started = Instant::now();
-        let surface = self.app.compositor_state.create_surface(&self.app.qh);
-        let layer = self.app.layer_shell.create_layer_surface(
-            &self.app.qh,
+        let surface = self.compositor.create_surface(&self.qh);
+        let layer = self.layer_shell.create_layer_surface(
+            &self.qh,
             surface,
             Layer::Overlay,
             Some("oriath-gold"),
@@ -135,22 +217,327 @@ impl Overlay {
         // The game holds a pointer constraint while focused; taking focus releases it (decision 25).
         layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
         layer.commit();
-        self.panel = Some(EguiSurfaceState::new(&self.app, layer, width, height));
+        let renderer = Renderer::new(&self.conn, layer.wl_surface())?;
         tracing::info!(elapsed = ?started.elapsed(), "panel created");
+        Ok(Panel {
+            renderer,
+            layer,
+            ctx: egui::Context::default(),
+            input: Input::default(),
+            size: (width, height),
+            scale: 1,
+            visible: true,
+            configured: false,
+            redraw: true,
+            show_started: Some(started),
+        })
+    }
+
+    /// Draws a frame if one is due and the surface may take a buffer.
+    fn draw(&mut self, ui: &mut impl FnMut(&mut egui::Ui)) {
+        let Some(panel) = &mut self.panel else {
+            return;
+        };
+        if !(panel.visible && panel.configured && panel.redraw) {
+            return;
+        }
+        panel.redraw = false;
+        let pixels_per_point = panel.scale as f32;
+        let size = egui::vec2(panel.size.0 as f32, panel.size.1 as f32);
+        let input = panel.input.take(size, pixels_per_point);
+        panel.ctx.set_pixels_per_point(pixels_per_point);
+        let output = panel.ctx.run_ui(input, |egui_ui| ui(egui_ui));
+        let repaint = output
+            .viewport_output
+            .values()
+            .any(|viewport| viewport.repaint_delay.is_zero());
+        let surface = panel.layer.wl_surface();
+        surface.set_buffer_scale(panel.scale);
+        if repaint {
+            surface.frame(&self.qh, FrameCallbackData(surface.clone()));
+        }
+        let physical = [
+            panel.size.0 * panel.scale as u32,
+            panel.size.1 * panel.scale as u32,
+        ];
+        panel.renderer.render(&panel.ctx, output, physical);
+        if let Some(started) = panel.show_started.take() {
+            tracing::info!(since_show = ?started.elapsed(), "panel drawn");
+        }
+    }
+
+    fn panel_for(&mut self, surface: &WlSurface) -> Option<&mut Panel> {
+        self.panel
+            .as_mut()
+            .filter(|panel| panel.layer.wl_surface() == surface)
     }
 }
 
-/// Logs focus changes and clicks on the panel (M0: checking what reaches it over the game).
-fn log_input(events: &[WaylandEvent]) {
-    for event in events {
-        match event {
-            WaylandEvent::PointerEvent((_, position, kind)) => match kind {
-                PointerEventKind::Motion { .. } | PointerEventKind::Axis { .. } => {}
-                _ => tracing::info!(?position, ?kind, "pointer"),
-            },
-            WaylandEvent::KeyboardEnter(..) => tracing::info!("keyboard focus gained"),
-            WaylandEvent::KeyboardLeave(_) => tracing::info!("keyboard focus lost"),
-            _ => {}
+impl CompositorHandler for State {
+    fn scale_factor_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        surface: &WlSurface,
+        factor: i32,
+    ) {
+        if let Some(panel) = self.panel_for(surface) {
+            panel.scale = factor.max(1);
+            panel.redraw = true;
+        }
+    }
+
+    fn transform_changed(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: smithay_client_toolkit::reexports::client::protocol::wl_output::Transform,
+    ) {
+    }
+
+    fn frame(&mut self, _: &Connection, _: &QueueHandle<Self>, surface: &WlSurface, _: u32) {
+        if let Some(panel) = self.panel_for(surface) {
+            panel.redraw = true;
+        }
+    }
+
+    fn surface_enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: &WlOutput,
+    ) {
+    }
+
+    fn surface_leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlSurface,
+        _: &WlOutput,
+    ) {
+    }
+}
+
+impl LayerShellHandler for State {
+    fn closed(&mut self, _: &Connection, _: &QueueHandle<Self>, layer: &LayerSurface) {
+        if self
+            .panel
+            .as_ref()
+            .is_some_and(|panel| &panel.layer == layer)
+        {
+            tracing::warn!("the compositor closed the panel");
+            self.panel = None;
+        }
+    }
+
+    fn configure(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        layer: &LayerSurface,
+        configure: LayerSurfaceConfigure,
+        _: u32,
+    ) {
+        if let Some(panel) = self.panel_for(layer.wl_surface()) {
+            if configure.new_size.0 > 0 && configure.new_size.1 > 0 {
+                panel.size = configure.new_size;
+            }
+            panel.configured = true;
+            panel.redraw = true;
         }
     }
 }
+
+impl PointerHandler for State {
+    fn pointer_frame(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlPointer,
+        events: &[PointerEvent],
+    ) {
+        for event in events {
+            if let PointerEventKind::Enter { serial } = event.kind
+                && let Some(cursor) = &self.cursor
+            {
+                cursor.set_shape(serial, Shape::Default);
+            }
+            if let Some(panel) = self.panel_for(&event.surface) {
+                panel.input.pointer(event);
+                panel.redraw = true;
+            }
+        }
+    }
+}
+
+impl KeyboardHandler for State {
+    fn enter(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        surface: &WlSurface,
+        _: u32,
+        _: &[u32],
+        _: &[Keysym],
+    ) {
+        if let Some(panel) = self.panel_for(surface) {
+            panel.input.focus(true);
+            panel.redraw = true;
+        }
+    }
+
+    fn leave(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        surface: &WlSurface,
+        _: u32,
+    ) {
+        if let Some(panel) = self.panel_for(surface) {
+            panel.input.focus(false);
+            panel.redraw = true;
+        }
+    }
+
+    fn press_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
+        self.key(&event, true, false);
+    }
+
+    fn repeat_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
+        self.key(&event, true, true);
+    }
+
+    fn release_key(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        event: KeyEvent,
+    ) {
+        self.key(&event, false, false);
+    }
+
+    fn update_modifiers(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: &WlKeyboard,
+        _: u32,
+        modifiers: Modifiers,
+        _: RawModifiers,
+        _: u32,
+    ) {
+        if let Some(panel) = &mut self.panel {
+            panel.input.modifiers(modifiers);
+        }
+    }
+}
+
+impl State {
+    /// Keyboard events go to the panel while it holds focus, which it does whenever it is shown.
+    fn key(&mut self, event: &KeyEvent, pressed: bool, repeat: bool) {
+        if let Some(panel) = &mut self.panel
+            && panel.visible
+        {
+            panel.input.key(event, pressed, repeat);
+            panel.redraw = true;
+        }
+    }
+}
+
+impl SeatHandler for State {
+    fn seat_state(&mut self) -> &mut SeatState {
+        &mut self.seat
+    }
+
+    fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
+
+    fn new_capability(
+        &mut self,
+        _: &Connection,
+        qh: &QueueHandle<Self>,
+        seat: WlSeat,
+        capability: Capability,
+    ) {
+        match capability {
+            Capability::Keyboard if self.keyboard.is_none() => {
+                self.keyboard = self.seat.get_keyboard(qh, &seat, None).ok();
+            }
+            Capability::Pointer if self.pointer.is_none() => {
+                self.pointer = self.seat.get_pointer(qh, &seat).ok();
+                if let (Some(pointer), Some(shapes)) = (&self.pointer, &self.cursor_shapes) {
+                    self.cursor = Some(shapes.get_shape_device(pointer, qh));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn remove_capability(
+        &mut self,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+        _: WlSeat,
+        capability: Capability,
+    ) {
+        match capability {
+            Capability::Keyboard => {
+                if let Some(keyboard) = self.keyboard.take() {
+                    keyboard.release();
+                }
+            }
+            Capability::Pointer => {
+                self.cursor = None;
+                if let Some(pointer) = self.pointer.take() {
+                    pointer.release();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
+}
+
+impl OutputHandler for State {
+    fn output_state(&mut self) -> &mut OutputState {
+        &mut self.output
+    }
+
+    fn new_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
+
+    fn update_output(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
+
+    fn output_destroyed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlOutput) {}
+}
+
+impl ProvidesRegistryState for State {
+    fn registry(&mut self) -> &mut RegistryState {
+        &mut self.registry
+    }
+
+    registry_handlers![OutputState, SeatState];
+}
+
+delegate_registry!(State);
+delegate_dispatch2!(State);

@@ -73,3 +73,30 @@ fn socket_path() -> Result<PathBuf, PlatformError> {
         .join(instance)
         .join(".socket.sock"))
 }
+
+/// Sends a `j/` request and parses the JSON reply.
+pub fn request_json<T: serde::de::DeserializeOwned>(command: &str) -> Result<T, PlatformError> {
+    let reply = request(&format!("j/{command}"))?;
+    serde_json::from_str(&reply)
+        .map_err(|error| PlatformError::Backend(format!("Hyprland IPC {command}: {error}")))
+}
+
+/// Calls `on_line` for every line of Hyprland's event socket, from a new thread.
+pub fn watch_events(on_line: impl Fn(&str) + Send + 'static) -> Result<(), PlatformError> {
+    let path = socket_path()?.with_file_name(".socket2.sock");
+    let stream = UnixStream::connect(path)
+        .map_err(|error| PlatformError::Backend(format!("Hyprland events: {error}")))?;
+    std::thread::spawn(move || {
+        use std::io::BufRead as _;
+        for line in std::io::BufReader::new(stream).lines() {
+            match line {
+                Ok(line) => on_line(&line),
+                Err(error) => {
+                    tracing::warn!(%error, "Hyprland event socket closed");
+                    return;
+                }
+            }
+        }
+    });
+    Ok(())
+}

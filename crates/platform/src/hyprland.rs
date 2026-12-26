@@ -25,14 +25,78 @@ impl Hyprland {
 
 impl Platform for Hyprland {
     fn focused_game_window(&self) -> Result<Option<Rect>, PlatformError> {
-        Err(PlatformError::Unsupported("game window lookup (M0, next)"))
+        let window: ActiveWindow = ipc::request_json("activewindow")?;
+        if window.class != self.game_class {
+            return Ok(None);
+        }
+        let monitors: Vec<Monitor> = ipc::request_json("monitors")?;
+        let monitor = monitors
+            .iter()
+            .find(|monitor| monitor.id == window.monitor)
+            .ok_or_else(|| PlatformError::Backend("the game's monitor is missing".into()))?;
+        Ok(Some(Rect {
+            x: window.at[0] - monitor.x,
+            y: window.at[1] - monitor.y,
+            width: window.size[0].max(0) as u32,
+            height: window.size[1].max(0) as u32,
+        }))
     }
 
     fn cursor_position(&self) -> Result<(i32, i32), PlatformError> {
-        Err(PlatformError::Unsupported("cursor position (M0, next)"))
+        let cursor: CursorPosition = ipc::request_json("cursorpos")?;
+        let monitors: Vec<Monitor> = ipc::request_json("monitors")?;
+        let monitor = monitors
+            .iter()
+            .find(|monitor| monitor.focused)
+            .ok_or_else(|| PlatformError::Backend("no focused monitor".into()))?;
+        Ok((cursor.x - monitor.x, cursor.y - monitor.y))
     }
 
     fn copy_item_text(&self) -> Result<String, PlatformError> {
         clipboard::copy_item_text(|| ipc::send_copy_keys(&self.game_class))
     }
+
+    fn watch_game_focus(&self, on_change: Box<dyn Fn(bool) + Send>) -> Result<(), PlatformError> {
+        let game_class = self.game_class.clone();
+        ipc::watch_events(move |line| {
+            // While the panel holds keyboard focus, Hyprland reports a workspace switch but no window change.
+            if line.starts_with("workspace>>") {
+                on_change(false);
+            // `activewindow>>CLASS,TITLE`; empty when a layer surface (our panel) takes focus.
+            } else if let Some(class) = line
+                .strip_prefix("activewindow>>")
+                .and_then(|rest| rest.split(',').next())
+                && !class.is_empty()
+            {
+                on_change(class == game_class);
+            }
+        })
+    }
+}
+
+/// The parts of `j/activewindow` we use; `{}` when no window is focused.
+#[derive(serde::Deserialize)]
+struct ActiveWindow {
+    #[serde(default)]
+    class: String,
+    #[serde(default)]
+    at: [i32; 2],
+    #[serde(default)]
+    size: [i32; 2],
+    #[serde(default)]
+    monitor: i64,
+}
+
+#[derive(serde::Deserialize)]
+struct Monitor {
+    id: i64,
+    x: i32,
+    y: i32,
+    focused: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct CursorPosition {
+    x: i32,
+    y: i32,
 }

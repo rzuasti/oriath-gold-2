@@ -5,7 +5,7 @@
 #[cfg(target_os = "linux")]
 pub mod hyprland;
 
-/// Screen rectangle in compositor coordinates.
+/// Screen rectangle in logical pixels, relative to the output the game is on (where the overlay opens).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
     pub x: i32,
@@ -36,4 +36,8 @@ pub trait Platform {
 
     /// Sends the copy shortcut to the game and returns the item text it puts on the clipboard.
     fn copy_item_text(&self) -> Result<String, PlatformError>;
+
+    /// Calls `on_change` from a background thread whenever the focused window or workspace changes: `true` when the
+    /// game is focused, `false` otherwise.
+    fn watch_game_focus(&self, on_change: Box<dyn Fn(bool) + Send>) -> Result<(), PlatformError>;
 }

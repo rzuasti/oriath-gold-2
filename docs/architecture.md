@@ -53,14 +53,15 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 
 ### M0 findings
 
-- **Overlay host:** `wayapp` 0.4.1 (MIT, about 2.8k lines) shows an egui panel on the overlay layer over PoE 2 in
-  windowed-fullscreen and fullscreen. Gaps:
-  - no GPU choice: wgpu's default adapter, no power preference (matters on hybrid-graphics laptops);
-  - a new wgpu instance and device per panel: 50–100 ms. Worked around by keeping one panel: hiding attaches a null
-    buffer (unmap), showing replays the configure Hyprland sends on unmap. Requests are flushed by hand after both;
-  - panics instead of errors when Wayland, a global or an adapter is missing;
-  - egui warns about the sRGB framebuffer (colours may be slightly off);
-  - built on egui 0.37, one release behind.
+- **Overlay host:** our own, on smithay-client-toolkit and egui-wgpu ([decision 29](decisions.md)), in
+  `og-platform::hyprland::overlay`. It replaced `wayapp` 0.4.1, which had no GPU choice, made a GPU device per panel
+  (50–100 ms), panicked on errors and needed a configure workaround.
+  - one panel and GPU device for the daemon's life; hiding attaches a null buffer (unmap), showing draws once the
+    compositor has configured the surface again;
+  - a reader thread waits on the Wayland socket and wakes the main loop, which reads and dispatches the events;
+  - the low-power adapter: Intel iGPU on umbu, the only GPU on ruden. No per-machine setting;
+  - a non-sRGB surface format, as egui expects;
+  - first show about 145 ms, later shows 1–2 ms.
 - **Focus:** the game holds the pointer while focused, so a panel without keyboard focus never sees the pointer. The
   panel takes exclusive keyboard focus while shown ([decision 25](decisions.md)); with `follow_mouse = 1` an
   `OnDemand` panel also loses focus to the window under the cursor.
@@ -72,8 +73,27 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - **Clipboard:** `wl-clipboard-rs` over data-control. Read the text, write a marker, press the keys, poll every 16 ms
   for up to 500 ms for text starting with `Item Class: ` or `Rarity: `, then put the old text back (or clear). Non-text
   content is not restored yet.
-- **Latency:** item text 17 ms after the keys (one poll), panel drawn about 1 ms later. The first show after start
-  takes about 100 ms more for the GPU device.
+- **Measurements on umbu** (daemon idle after a few checks):
+  - idle CPU: 0 ticks in 60 s;
+  - memory on the NVIDIA dGPU (wgpu's default adapter): 148 MB RSS, of which 113 MB are mapped driver libraries;
+    32 MB anonymous; 75 MB in the cgroup;
+  - memory on the Intel iGPU (Vulkan limited by environment): 67 MB RSS, 16 MB anonymous, 60 MB in the cgroup;
+  - Super+D request to panel drawn: 28–30 ms (10 ms Ctrl release, one 16 ms clipboard poll, 1–2 ms draw); about
+    200 ms for the first show after start. The time from the key to the request (Hyprland spawning
+    `oriath-gold check`) is not measured.
+- **GPU:** wgpu's default adapter is the NVIDIA dGPU on umbu. The host now asks for the low-power adapter (Intel):
+  26 MB anonymous, 73 MB in the cgroup. The Vulkan loader still loads the NVIDIA driver and keeps `/dev/nvidia0` open,
+  though the daemon renders nothing there; whether that keeps the dGPU awake is still to be checked with the game
+  closed.
+- **Game window and cursor:** `j/activewindow`, `j/monitors` and `j/cursorpos` over IPC, made relative to the game's
+  monitor. Super+D does nothing unless the game is the active window.
+- **Focus:** the event socket (`.socket2.sock`). The panel hides on `activewindow>>` with another class, and on any
+  `workspace>>`: while the panel holds keyboard focus, a workspace switch reports no window change. When the panel
+  takes focus, Hyprland reports no `activewindow` change, so it does not hide itself.
+- **Placement:** beside the game's side panel on the cursor's side (EE2's rule; side panel = height × 370 / 600),
+  a tenth of the height down. Tested in `oriath-gold`.
+- **Latency:** item text 17 ms after the keys (one poll), panel drawn 1–2 ms later. The first show after start takes
+  about 145 ms more for the GPU device.
 
 ## Trade site
 

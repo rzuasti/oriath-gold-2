@@ -15,15 +15,20 @@ og-platform = { path = "crates/platform" }
 og-ui = { path = "crates/ui" }
 
 clap = { version = "4.6", features = ["derive"] }
-# Must match the egui that wayapp is built against.
-egui = "0.37"
+egui = { version = "0.38", features = ["default_fonts"] }
+# Renders egui with wgpu; its `wgpu` re-export is used directly.
+egui-wgpu = "0.38"
+raw-window-handle = "0.6"
+# Waits on the Wayland socket for the overlay's event loop.
+rustix = { version = "1", features = ["event"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# Must match the version wayapp is built against.
 smithay-client-toolkit = "0.21"
-# Layer-shell host for egui over wgpu (M0 prototype).
-wayapp = "0.4.1"
+# System libwayland: wgpu needs the raw display pointer.
+wayland-backend = { version = "0.3", features = ["client_system"] }
 # Clipboard through the data-control protocols (ext and wlr).
 wl-clipboard-rs = "0.9"
 
