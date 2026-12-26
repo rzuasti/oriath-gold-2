@@ -138,10 +138,15 @@ pub fn at_20_quality(total: f64, stats: PropStats, item: &Item) -> Option<PropRo
 pub fn bounds(total: f64, stats: PropStats, item: &Item, inverted: bool) -> Option<PropRoll> {
     let (incr, flat, sources) = base(stats, item);
     let base = flat_of(total, incr.value, 0.0, inverted) - flat.value;
+    let (low, high) = (
+        increased(base + flat.min, incr.min, 0.0, inverted),
+        increased(base + flat.max, incr.max, 0.0, inverted),
+    );
+    // Inverted, the lowest rolls give the highest value.
     let roll = StatRoll {
         value: increased(base + flat.value, incr.value, 0.0, inverted),
-        min: increased(base + flat.min, incr.min, 0.0, inverted),
-        max: increased(base + flat.max, incr.max, 0.0, inverted),
+        min: low.min(high),
+        max: low.max(high),
         option: None,
     };
     let sources = match (stats.flat.is_empty(), stats.incr.is_empty()) {

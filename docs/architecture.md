@@ -267,3 +267,6 @@ Query and search (M2):
 - The flask rule hides every enchant; EE2 first checks for a PoE 1 enkindling stat that PoE 2 data lacks.
 - One non-finite weapon roll (a −100% increase) drops all three DPS filters, which share it.
 - Slot counts from item text are capped at 65,535; huge item levels compare without overflow.
+- Reload time's range runs from the shortest to the longest time its modifiers allow, and its search starts above the
+  item's own time; EE2 and Kalandra invert the range, so their search starts at the item's own time (owner,
+  2026-12-27).

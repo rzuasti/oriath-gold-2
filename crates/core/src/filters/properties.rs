@@ -309,7 +309,11 @@ impl Prop {
         let item = ctx.item;
         let roll = self.prop.roll;
         let unique = item.rarity == Some(Rarity::Unique);
-        let percent = roll_percent(item, ctx.range, roll.value >= roll.max, false);
+        let perfect = match self.better {
+            Better::Negative => roll.value <= roll.min,
+            _ => roll.value >= roll.max,
+        };
+        let percent = roll_percent(item, ctx.range, perfect, false);
         let ranged = ranged(
             &roll,
             RangeRule {
@@ -477,13 +481,15 @@ mod tests {
             refs,
             ["#% increased Attack Speed", "#% increased Reload speed"]
         );
+        // Kalandra asserts {0.52, 0.5}: both upstreams invert the range, so the search starts at the item's own time.
         assert_eq!(
             roll.default,
             Range {
-                min: 0.52,
-                max: 0.5
+                min: 0.49,
+                max: 0.53
             }
         );
+        assert_eq!((filter.search.min, filter.search.max), (None, Some(0.53)));
     }
 
     #[test]
