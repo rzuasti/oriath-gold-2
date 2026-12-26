@@ -3,9 +3,12 @@
 
 use std::borrow::Cow;
 
-use serde::{Deserialize, Serialize};
+use serde::de::IntoDeserializer;
+use serde::de::value::{Error, StrDeserializer};
+use serde::ser::SerializeStruct;
+use serde::{Deserialize, Serialize, Serializer};
 
-use crate::data::BaseType;
+use crate::data::{BaseType, Stat, StatMatcher};
 
 /// What the parser reads from an item's text.
 #[derive(Debug, Clone, Serialize)]
@@ -35,9 +38,18 @@ pub struct Item<'d> {
     pub mirrored: bool,
     pub sanctified: bool,
     pub foil: bool,
+    /// Has a fractured modifier.
+    pub fractured: bool,
+    /// Has a desecrated modifier not yet revealed.
+    pub unrevealed: bool,
     /// The price note the owner set, as the game shows it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    pub modifiers: Vec<Modifier<'d>>,
+    /// Each stat summed over the modifiers of its type.
+    pub stats: Vec<StatSum<'d>>,
+    /// Modifier lines that match no stat.
+    pub unknown_modifiers: Vec<UnknownModifier>,
 }
 
 impl<'d> Item<'d> {
@@ -59,7 +71,12 @@ impl<'d> Item<'d> {
             mirrored: false,
             sanctified: false,
             foil: false,
+            fractured: false,
+            unrevealed: false,
             note: None,
+            modifiers: Vec::new(),
+            stats: Vec::new(),
+            unknown_modifiers: Vec::new(),
         }
     }
 }
@@ -70,6 +87,18 @@ pub enum Rarity {
     Magic,
     Rare,
     Unique,
+}
+
+impl Rarity {
+    /// As the rarity line writes it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Normal => "Normal",
+            Self::Magic => "Magic",
+            Self::Rare => "Rare",
+            Self::Unique => "Unique",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
@@ -89,6 +118,134 @@ pub struct StackSize {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Corruption {
     pub twice: bool,
+}
+
+/// A modifier: its info line, when the text has one, and the stats it grants.
+#[derive(Debug, Clone, Serialize)]
+pub struct Modifier<'d> {
+    pub info: ModifierInfo,
+    pub stats: Vec<ParsedStat<'d>>,
+}
+
+/// What an advanced description's `{ … }` line says about a modifier.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ModifierInfo {
+    #[serde(rename = "type")]
+    pub mod_type: ModifierType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generation: Option<Generation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tier: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rank: Option<u32>,
+    pub tags: Vec<String>,
+    /// Percent by which quality or the like raised the rolls ("20% Increased").
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roll_incr: Option<f64>,
+}
+
+impl ModifierInfo {
+    pub fn new(mod_type: ModifierType) -> Self {
+        Self {
+            mod_type,
+            generation: None,
+            name: None,
+            tier: None,
+            rank: None,
+            tags: Vec::new(),
+            roll_incr: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Generation {
+    Prefix,
+    Suffix,
+    Corrupted,
+    Mutated,
+}
+
+/// A stat line matched to its stat.
+#[derive(Debug, Clone)]
+pub struct ParsedStat<'d> {
+    /// Owned when it comes from the trade site's lists or merges a group's trade ids.
+    pub stat: Cow<'d, Stat>,
+    /// Index of the matcher in `stat.matchers`.
+    pub matcher: usize,
+    pub roll: Option<Roll>,
+}
+
+impl ParsedStat<'_> {
+    pub fn matcher(&self) -> &StatMatcher {
+        &self.stat.matchers[self.matcher]
+    }
+}
+
+impl Serialize for ParsedStat<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut stat = serializer.serialize_struct("ParsedStat", 3)?;
+        stat.serialize_field("stat", &self.stat)?;
+        stat.serialize_field("matcher", &self.matcher().string)?;
+        stat.serialize_field("roll", &self.roll)?;
+        stat.end()
+    }
+}
+
+/// The values of a stat line: the roll and its range. Lines with several numbers average them.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Roll {
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+    /// The value of a matcher that stands for one (no number in the text).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<f64>,
+    /// Has decimals.
+    pub dp: bool,
+    /// Quality and the like do not raise it.
+    pub unscalable: bool,
+    /// Outside the range the modifier rolls today.
+    pub legacy: bool,
+}
+
+/// A stat summed over the modifiers of one type.
+#[derive(Debug, Clone, Serialize)]
+pub struct StatSum<'d> {
+    pub stat: Cow<'d, Stat>,
+    #[serde(rename = "type")]
+    pub mod_type: ModifierType,
+    pub sources: Vec<StatSource>,
+}
+
+/// One stat of one modifier in a [`StatSum`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct StatSource {
+    /// Index into [`Item::modifiers`].
+    pub modifier: usize,
+    /// Index into that modifier's `stats`.
+    pub stat: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contributes: Option<StatRoll>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct StatRoll {
+    pub value: f64,
+    pub min: f64,
+    pub max: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub option: Option<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct UnknownModifier {
+    pub text: String,
+    #[serde(rename = "type")]
+    pub mod_type: ModifierType,
 }
 
 /// Item category, named by the strings in the game data (the trade query keys on them).
@@ -170,6 +327,53 @@ pub enum ItemCategory {
     Unknown,
 }
 
+impl ItemCategory {
+    /// The category with this data name; `None` for names no category has.
+    pub fn from_name(name: &str) -> Option<Self> {
+        from_name(name).filter(|category| *category != Self::Unknown)
+    }
+
+    pub fn is_weapon(self) -> bool {
+        use ItemCategory::*;
+        matches!(
+            self,
+            Staff
+                | Sceptre
+                | Wand
+                | OneHandAxe
+                | OneHandMace
+                | OneHandSword
+                | Dagger
+                | Spear
+                | Flail
+                | Bow
+                | Crossbow
+                | Trap
+                | TwoHandAxe
+                | TwoHandMace
+                | TwoHandSword
+                | Warstaff
+                | Talisman
+        )
+    }
+
+    pub fn is_armour(self) -> bool {
+        use ItemCategory::*;
+        matches!(
+            self,
+            BodyArmour
+                | Boots
+                | Gloves
+                | Helmet
+                | Focus
+                | Buckler
+                | TowerShield
+                | Targe
+                | CrestShield
+        )
+    }
+}
+
 /// Where a modifier comes from; also the groups of a stat's trade ids.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -185,4 +389,26 @@ pub enum ModifierType {
     Sanctum,
     Desecrated,
     Skill,
+}
+
+impl ModifierType {
+    /// The type with this name, as the data and the trade site write it ("explicit").
+    pub fn from_name(name: &str) -> Option<Self> {
+        from_name(name)
+    }
+
+    /// Modifiers that sum with explicit ones.
+    pub fn is_explicit(self) -> bool {
+        use ModifierType::*;
+        matches!(
+            self,
+            Explicit | Fractured | Veiled | Desecrated | Crafted | Sanctum
+        )
+    }
+}
+
+/// A unit variant by its serde name.
+fn from_name<'a, T: Deserialize<'a>>(name: &'a str) -> Option<T> {
+    let name: StrDeserializer<Error> = name.into_deserializer();
+    T::deserialize(name).ok()
 }

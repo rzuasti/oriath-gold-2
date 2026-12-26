@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 pub use items::{BaseType, Craftable, MapInfo, Namespace, RuneEffect, UniqueBase};
-pub use stats::{Resolver, Stat, StatEntry, StatGroup, StatMatcher, StatTrade};
+pub use stats::{Resolver, Stat, StatEntry, StatGroup, StatMatcher, StatTrade, TradeIds};
 pub use trade::TradeData;
 
 use crate::item::ItemCategory;
@@ -60,6 +60,8 @@ pub struct GameData {
     /// Every matcher string and advanced string to its entry.
     stat_by_match: HashMap<String, usize>,
     stat_by_ref: HashMap<String, usize>,
+    /// Lines in the longest matcher string.
+    max_matcher_lines: usize,
     /// Soul core and rune effects by their first trade id: `(item, effect)` indexes.
     runes_by_trade_id: HashMap<String, Vec<(usize, usize)>>,
 }
@@ -84,6 +86,7 @@ impl GameData {
                     .collect()
             })?,
             stat_by_ref: index_stats(&stats, |stat| vec![&stat.stat_ref])?,
+            max_matcher_lines: max_matcher_lines(&stats),
             runes_by_trade_id: index_runes(&items),
             items,
             stats,
@@ -123,6 +126,11 @@ impl GameData {
         self.stat_by_ref
             .get(stat_ref)
             .map(|&index| &self.stats[index])
+    }
+
+    /// Lines in the longest matcher string: no stat spans more lines of item text.
+    pub fn max_matcher_lines(&self) -> usize {
+        self.max_matcher_lines
     }
 
     /// Rune and soul core effects with this trade id.
@@ -217,6 +225,17 @@ fn index_stats(
         }
     }
     Ok(index)
+}
+
+fn max_matcher_lines(stats: &[StatEntry]) -> usize {
+    stats
+        .iter()
+        .flat_map(StatEntry::stats)
+        .flat_map(|stat| &stat.matchers)
+        .flat_map(|matcher| std::iter::once(&matcher.string).chain(&matcher.advanced))
+        .map(|string| string.lines().count())
+        .max()
+        .unwrap_or(1)
 }
 
 /// Effects of soul cores and runes that have a trade id, by that id.
@@ -364,6 +383,11 @@ mod tests {
             .find_map(|effect| effect.trade_id.as_ref()?.first().cloned())
             .unwrap();
         assert!(data.runes_by_trade_id(&trade_id).count() > 0);
+    }
+
+    #[test]
+    fn stats_span_a_few_lines_at_most() {
+        assert_eq!(embedded().max_matcher_lines(), 4);
     }
 
     #[test]

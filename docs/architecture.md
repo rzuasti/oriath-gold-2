@@ -177,7 +177,7 @@ from a newer upstream commit starts by reading this list.
   its data layer. Stat groups are kept as the site's strings.
 
 **Parser** (`og-core::parser`, from EE2 `renderer/src/parser/`), so far: sections, name plate, magic names, lookup,
-single-line properties:
+single-line properties, modifiers, stat matching, stat sums:
 
 - Text over 32 KiB or 400 lines is refused (`ParseError::TooLarge`); EE2 has no limit.
 - Errors are a typed `ParseError`; EE2 maps every failure, bugs included, to one "parse error". No language detector:
@@ -185,6 +185,15 @@ single-line properties:
 - A requirements line the pattern does not match leaves requirements unknown instead of failing the parse.
 - Magic names over 16 words are not split into word runs.
 - A unique whose base matches none of its records keeps the first record; EE2 then indexes an empty list.
+- Stat lines are joined in runs of at most the longest matcher (4 lines today, or the longest trade-site stat text);
+  EE2 tries every run of a section.
+- A `{ … }` info line the pattern does not match leaves the modifier with only its suffix type; EE2 fails the parse.
+  An increase part that is not `N% Increased` is ignored; EE2 throws.
+- Numbers and ranges in stat lines are found by a hand-written scan (the pattern needs lookbehind); range bounds are
+  read as plain decimals, where EE2's `Number()` also takes hex and `Infinity`.
+- Stat sums refer to their sources by index (modifier, stat) instead of holding them.
+- Not ported: eldritch implicits, `(scourge)` lines, the item editor's `(added rune)` modifiers, the Spanish second
+  type group of the info line, and the resolver's unused roll argument.
 - Not ported: PoE 1 steps (influences, synthesised, talisman tier, heist, Atzoatl, Mirrored Tablet, coffin, sentinel,
   blight, metamorph, beasts, divination cards, voidstones), the corpse level, performance marks.
 - EE2's fixtures carry wrong expected values EE2 never checks; the Rust tests list them

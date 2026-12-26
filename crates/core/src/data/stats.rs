@@ -3,9 +3,13 @@
 
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Deserializer};
+use serde::ser::SerializeStruct;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::item::ModifierType;
+
+/// Trade-site stat ids by modifier type.
+pub type TradeIds = BTreeMap<ModifierType, Vec<String>>;
 
 /// A stat or a group; groups pick one of their stats by the item's context.
 #[derive(Debug, Clone, Deserialize)]
@@ -75,7 +79,34 @@ pub struct StatMatcher {
 pub struct StatTrade {
     /// Trade-site stat ids by modifier type. `null` in the data for a few stats.
     #[serde(default, deserialize_with = "null_as_empty")]
-    pub ids: BTreeMap<ModifierType, Vec<String>>,
+    pub ids: TradeIds,
+}
+
+impl Stat {
+    /// A stat known only by its text, as the trade site lists it.
+    pub fn from_text(text: &str, ids: TradeIds) -> Self {
+        Self {
+            stat_ref: text.to_owned(),
+            matchers: vec![StatMatcher {
+                string: text.to_owned(),
+                advanced: None,
+                negate: false,
+                value: None,
+            }],
+            dp: false,
+            trade: StatTrade { ids },
+        }
+    }
+}
+
+/// Only the ref and trade ids: enough to read parser output.
+impl Serialize for Stat {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut stat = serializer.serialize_struct("Stat", 2)?;
+        stat.serialize_field("ref", &self.stat_ref)?;
+        stat.serialize_field("trade_ids", &self.trade.ids)?;
+        stat.end()
+    }
 }
 
 fn truthy<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> {
@@ -86,8 +117,6 @@ fn truthy<'de, D: Deserializer<'de>>(deserializer: D) -> Result<bool, D::Error> 
     })
 }
 
-fn null_as_empty<'de, D: Deserializer<'de>>(
-    deserializer: D,
-) -> Result<BTreeMap<ModifierType, Vec<String>>, D::Error> {
+fn null_as_empty<'de, D: Deserializer<'de>>(deserializer: D) -> Result<TradeIds, D::Error> {
     Ok(Option::deserialize(deserializer)?.unwrap_or_default())
 }

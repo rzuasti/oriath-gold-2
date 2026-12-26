@@ -5,18 +5,20 @@
 //! Built from the bodies of `/api/trade2/data/items` and `/api/trade2/data/stats`; fetching them is the trade
 //! client's job.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 
-use super::{BaseType, Craftable, DataError, Namespace, UniqueBase};
-use crate::item::{ItemCategory, Rarity};
+use super::{BaseType, Craftable, DataError, Namespace, TradeIds, UniqueBase};
+use crate::item::{ItemCategory, ModifierType, Rarity};
 
 pub struct TradeData {
     /// Every item type and full unique name ("Name Base Type").
     items: HashSet<String>,
-    /// Stat text to trade ids, by the trade site's stat group ("explicit", "rune", …).
-    stats: HashMap<String, BTreeMap<String, Vec<String>>>,
+    /// Stat text to trade ids, by the stat group's modifier type.
+    stats: HashMap<String, TradeIds>,
+    /// Lines in the longest stat text.
+    max_stat_lines: usize,
 }
 
 #[derive(Deserialize)]
@@ -55,19 +57,28 @@ impl TradeData {
             .flat_map(|group| group.entries)
             .flat_map(|entry| entry.item_type.into_iter().chain(entry.text))
             .collect();
-        let mut by_text: HashMap<String, BTreeMap<String, Vec<String>>> = HashMap::new();
+        let mut by_text: HashMap<String, TradeIds> = HashMap::new();
         for group in stats.result {
+            let Some(mod_type) = ModifierType::from_name(&group.id) else {
+                tracing::debug!(group = group.id, "unknown trade stat group");
+                continue;
+            };
             for entry in group.entries {
                 by_text
                     .entry(entry.text)
                     .or_default()
-                    .entry(group.id.clone())
+                    .entry(mod_type)
                     .or_default()
                     .push(entry.id);
             }
         }
         Ok(Self {
             items,
+            max_stat_lines: by_text
+                .keys()
+                .map(|text| text.lines().count())
+                .max()
+                .unwrap_or(1),
             stats: by_text,
         })
     }
@@ -119,8 +130,13 @@ impl TradeData {
         }
     }
 
-    /// Trade ids of a stat text, by stat group.
-    pub fn stat_ids(&self, text: &str) -> Option<&BTreeMap<String, Vec<String>>> {
+    /// Trade ids of a stat text, by modifier type.
+    pub fn stat_ids(&self, text: &str) -> Option<&TradeIds> {
         self.stats.get(text)
+    }
+
+    /// Lines in the longest stat text.
+    pub fn max_stat_lines(&self) -> usize {
+        self.max_stat_lines
     }
 }

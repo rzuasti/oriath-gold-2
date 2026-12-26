@@ -113,7 +113,7 @@ Exit:
 - [ ] Parser (`og-core::parser`), from EE2's `renderer/src/parser/`
   - [ ] Game labels as English constants (not synced data); added per part
   - [x] Sections, header, rarity, item class, names, flags, requirements
-  - [ ] Modifiers and stat matching, including advanced mod descriptions
+  - [x] Modifiers and stat matching, including advanced mod descriptions
   - [ ] Base stats and quality calculations
   - [ ] Gems, stack sizes, waystones, trials, Expedition Logbooks
   - [ ] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
@@ -143,7 +143,8 @@ end to end before starting the next.
 - [ ] Trade-site data fallback: items and stats missing from the synced data, with the parser's stat fallback
 - [ ] Record-and-replay fixtures for the client; no live calls in tests
 - [ ] Filters from EE2's `price-check/filters/`: item filters, stat filters, pseudo stats, item properties, waystone
-      properties, anointments, presets, Mageblood
+      properties, anointments, presets, Mageblood; with `statSourcesTotal` and `translateStatWithRoll` from
+      `parser/modifiers.ts` (their only consumers)
 - [ ] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`, with Kalandra's query tests
       and recorded cases
 - [ ] From Kalandra: value filters (smart defaults), mismatched damage, base resistance total, waystone bonuses

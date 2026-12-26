@@ -17,3 +17,8 @@ pub mod trade;
 #[cfg(test)]
 #[path = "../tests/fixtures/items.rs"]
 mod fixture_items;
+
+/// The modifier fixtures, for unit tests.
+#[cfg(test)]
+#[path = "../tests/fixtures/mods.rs"]
+mod fixture_mods;

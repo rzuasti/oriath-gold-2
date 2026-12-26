@@ -7,8 +7,11 @@
 mod header;
 mod labels;
 mod lookup;
+mod modifiers;
 mod properties;
 mod sections;
+mod stats;
+mod sums;
 
 use crate::data::{BaseType, GameData, TradeData};
 use crate::item::Item;
@@ -119,13 +122,21 @@ const STEPS: &[Step] = &[
     Step::Section(properties::foil),
     Step::Section(properties::mirrored),
     Step::Section(properties::sanctified),
+    // Enchants, runes, implicits, a granted skill, explicits.
+    Step::Section(modifiers::modifiers),
+    Step::Section(modifiers::modifiers),
+    Step::Section(modifiers::modifiers),
+    Step::Section(modifiers::modifiers),
+    Step::Section(modifiers::modifiers),
+    Step::Whole(sums::sum_stats),
+    Step::Whole(modifiers::fractured),
 ];
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::fixture_items::*;
-    use crate::item::{ItemCategory, Requirements};
+    use crate::item::{ItemCategory, ModifierType, Requirements};
 
     fn data() -> GameData {
         GameData::embedded().unwrap()
@@ -228,6 +239,44 @@ mod tests {
         }
     }
 
+    // From EE2 specs/Parser/integration.test.ts ("parses filter resolve strat").
+    #[test]
+    fn filter_resolver_picks_the_stat_for_the_item() {
+        let (data, trade) = (data(), trade());
+        let item = parse(BLOOD_MAGIC_HELMET.text, &data, Some(&trade)).unwrap();
+        let sum = item
+            .stats
+            .iter()
+            .find(|sum| sum.stat.stat_ref == "Blood Magic")
+            .unwrap();
+        assert_eq!(
+            sum.stat.trade.ids,
+            [(
+                ModifierType::Explicit,
+                vec!["explicit.stat_2801937280".to_owned()]
+            )]
+            .into()
+        );
+    }
+
+    // From EE2 specs/Parser/integration.test.ts ("parses Mageblood unique affixes").
+    #[test]
+    fn mageblood_legacies_have_rolls() {
+        let (data, trade) = (data(), trade());
+        let item = parse(MAGEBLOOD.text, &data, Some(&trade)).unwrap();
+        let legacies: Vec<_> = item
+            .modifiers
+            .iter()
+            .filter(|m| m.stats.iter().any(|s| s.stat.stat_ref == "Legacy of #"))
+            .collect();
+        assert_eq!(legacies.len(), 4);
+        assert!(
+            legacies
+                .iter()
+                .all(|m| m.stats.iter().any(|s| s.roll.is_some()))
+        );
+    }
+
     /// Expected values in EE2's fixtures that EE2 never checks and that are wrong.
     const UPSTREAM_FIXTURE_ERRORS: &[(&str, &str)] = &[
         // Contradict the item text.
@@ -235,11 +284,15 @@ mod tests {
         ("RareMap", "rarity"),
         ("RareMapFakeAllProps", "rarity"),
         ("UnidentifiedTier", "record"),
+        // Fractured by its text, without the flag; and flagged without a fractured modifier.
+        ("HighDamageRareItem", "fractured"),
+        ("FracturedItemNoModMarked", "fractured"),
         // The data renamed the base ("Delirium Tablet"); only the trade lists know it, without a category.
         ("TwoLineOneImplicitItem", "category"),
     ];
 
-    /// Every fixture parses, with the values read so far: category, rarity, item level, record, flags.
+    /// Every fixture parses, with the values read so far: category, rarity, item level, record, flags; and every
+    /// modifier line matches a stat.
     #[test]
     fn fixtures_parse() {
         let (data, trade) = (data(), trade());
@@ -276,6 +329,9 @@ mod tests {
                 item.unidentified_tier == fixture.unidentified_tier,
             );
             check("note", item.note.as_deref() == fixture.note);
+            check("fractured", item.fractured == fixture.fractured);
+            check("unrevealed", item.unrevealed == fixture.unrevealed);
+            check("unknown modifiers", item.unknown_modifiers.is_empty());
             check(
                 "corrupted",
                 fixture

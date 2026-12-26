@@ -29,6 +29,23 @@ pub const SANCTIFIED: &str = "Sanctified";
 pub const FOIL_UNIQUE: &str = "Foil Unique";
 pub const SUPERIOR: &str = "Superior ";
 pub const EXCEPTIONAL: &str = "Exceptional ";
+pub const GRANTS_SKILL: &str = "Grants Skill: ";
+pub const UNSCALABLE_VALUE: &str = " — Unscalable Value";
+
+// Advanced modifier descriptions.
+pub const VEILED_PREFIX: &str = "Desecrated Prefix";
+pub const VEILED_SUFFIX: &str = "Desecrated Suffix";
+pub const PREFIX_MODIFIER: &str = "Prefix Modifier";
+pub const SUFFIX_MODIFIER: &str = "Suffix Modifier";
+pub const IMPLICIT_MODIFIER: &str = "Implicit Modifier";
+pub const ENCHANT_MODIFIER: &str = "Enhancement";
+pub const CORRUPTED_MODIFIER: &str = "Corruption Enhancement";
+pub const CRAFTED_MODIFIER: &str = "Crafted";
+pub const FRACTURED_MODIFIER: &str = "Fractured";
+pub const DESECRATED_MODIFIER: &str = "Desecrated";
+pub const VAAL_UNIQUE_MODIFIER: &str = "Vaal Unique Modifier";
+/// `"20% Increased"`: the suffix after the number.
+pub const MODIFIER_INCREASED: &str = "% Increased";
 
 pub static UNIDENTIFIED: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^Unidentified(?:\s*\(Tier\s*(?<tier>\d+)\))?$").expect("valid pattern")
@@ -48,3 +65,11 @@ pub static MARKUP_SET: LazyLock<Regex> =
 /// `<if:…>{…}`, `<elif:…>{…}` and `<else>{…}` markup.
 pub static MARKUP_CONDITION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<(if:.+?|elif:.+?|else)>\{(.+?)\}").expect("valid pattern"));
+
+/// The `{ … }` line of a modifier, braces and tags removed: `Prefix Modifier "Name" (Tier: 1)`.
+pub static MODIFIER_LINE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r#"^(?<type>[^"]+)(?:\s+"(?<name>[^"]*)")?(?:\s*\(Tier: (?<tier>\d+)\))?(?:\s*\(Rank: (?<rank>\d+)\))?$"#,
+    )
+    .expect("valid pattern")
+});
