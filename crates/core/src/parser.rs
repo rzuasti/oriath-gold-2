@@ -21,8 +21,8 @@ use crate::item::Item;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ParseError {
-    #[error("item text is too large ({bytes} bytes, {lines} lines)")]
-    TooLarge { bytes: usize, lines: usize },
+    #[error("item text is too large ({bytes} bytes, {lines:?} lines)")]
+    TooLarge { bytes: usize, lines: Option<usize> },
     #[error("not an item: no item class or rarity line")]
     NotAnItem,
     #[error("unknown item: {name}")]
@@ -133,11 +133,12 @@ const STEPS: &[Step] = &[
     Step::Section(properties::corrupted),
     Step::Section(properties::foil),
     Step::Section(waystones::waystone),
+    // Before the sockets: a mirrored or sanctified item gains no sockets.
+    Step::Section(properties::mirrored),
+    Step::Section(properties::sanctified),
     Step::Section(runes::sockets),
     Step::Section(trials::trials),
     Step::Section(trials::area_level),
-    Step::Section(properties::mirrored),
-    Step::Section(properties::sanctified),
     Step::Section(trials::logbook_area),
     Step::Section(trials::logbook_area),
     Step::Section(trials::logbook_area),
@@ -409,6 +410,51 @@ mod tests {
                 .iter()
                 .all(|m| m.stats.iter().any(|s| s.roll.is_some()))
         );
+    }
+
+    /// Clipboard text is untrusted: cut or mangled item text must parse or fail, never panic.
+    #[test]
+    fn mangled_text_never_panics() {
+        let (data, trade) = (data(), trade());
+        let odd_lines = [
+            "{",
+            "}",
+            "{ — — — }",
+            "Sockets: ",
+            "1(",
+            "+5(-",
+            "5(é-",
+            "(…",
+            "Adds 1(2-3) to 4(5-6) to 7(8-9) to 10(11-12) to 13 Fire Damage",
+            "Quality: ",
+            "Physical Damage: -",
+            "Elemental Damage: , ",
+            "Area Level: x",
+        ];
+        for fixture in ALL {
+            let text = fixture.text;
+            let cuts = text
+                .char_indices()
+                .map(|(i, _)| i)
+                .step_by(11)
+                .map(|i| text[..i].to_owned());
+            let lines: Vec<&str> = text.lines().collect();
+            let doubled = (0..lines.len()).map(|i| {
+                let mut lines = lines.clone();
+                lines.insert(i, lines[i]);
+                lines.join("\n")
+            });
+            let odd = odd_lines.iter().flat_map(|odd| {
+                (1..lines.len()).map(|i| {
+                    let mut lines = lines.clone();
+                    lines.insert(i, odd);
+                    lines.join("\n")
+                })
+            });
+            for mangled in cuts.chain(doubled).chain(odd) {
+                let _ = parse(&mangled, &data, Some(&trade));
+            }
+        }
     }
 
     /// Expected values in EE2's fixtures that EE2 never checks and that are wrong.

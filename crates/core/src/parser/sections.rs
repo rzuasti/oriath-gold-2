@@ -12,8 +12,13 @@ const ZWSP: char = '\u{200b}';
 
 /// The text without zero-width spaces, checked against the limits.
 pub fn clean(text: &str) -> Result<String, ParseError> {
-    let lines = text.lines().count();
-    if text.len() > MAX_BYTES || lines > MAX_LINES {
+    // Bytes first: counting the lines of a huge text is wasted work.
+    let lines = if text.len() > MAX_BYTES {
+        None
+    } else {
+        Some(text.lines().count())
+    };
+    if lines.is_none_or(|lines| lines > MAX_LINES) {
         return Err(ParseError::TooLarge {
             bytes: text.len(),
             lines,

@@ -7,6 +7,9 @@ use super::{Outcome, ParseError, ParseState, labels};
 use crate::data::{BaseType, GameData, RuneRef};
 use crate::item::{Item, ItemCategory, ModifierType, RuneSockets, SocketedRune, StatSum};
 
+/// Runes the value search adds up at most.
+const MAX_RUNES: usize = 7;
+
 /// Rune stats above this many are not identified: the search tries every subset of them.
 const MAX_RUNE_STATS: usize = 12;
 
@@ -155,8 +158,12 @@ fn rune_groups<'d>(stats: &[&StatSum], data: &'d GameData) -> Vec<Vec<&'d BaseTy
             continue;
         }
         groups.push(runes);
+        // Subsets before this one found nothing and still find nothing: go on from where they end.
+        index = subsets[..index]
+            .iter()
+            .filter(|other| *other & mask == 0)
+            .count();
         subsets.retain(|other| other & mask == 0);
-        index = 0;
     }
     groups
 }
@@ -247,7 +254,12 @@ fn value_search(remaining: f64, combo: &mut Vec<f64>, options: &[f64]) -> Option
     if remaining == 0.0 {
         return Some(combo.clone());
     }
-    if combo.len() >= 7 || options.len() > 8 {
+    if combo.len() >= MAX_RUNES || options.len() > 8 {
+        return None;
+    }
+    // Not reachable with the runes left, even with the largest (positive values only).
+    let largest = options.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    if remaining > 0.0 && largest > 0.0 && remaining > largest * (MAX_RUNES - combo.len()) as f64 {
         return None;
     }
     let mut best: Option<Vec<f64>> = None;

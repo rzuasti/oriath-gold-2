@@ -176,8 +176,7 @@ from a newer upstream commit starts by reading this list.
 - Trade-site lists (`TradeData`): built from the API bodies by a pure function; EE2 fetches and refreshes them inside
   its data layer. Stat groups are kept as the site's strings.
 
-**Parser** (`og-core::parser`, from EE2 `renderer/src/parser/`), so far: sections, name plate, magic names, lookup,
-all parts (sections to rune sockets):
+**Parser** (`og-core::parser`, from EE2 `renderer/src/parser/`; [design](ports/m1-data-and-parser.md)):
 
 - Text over 32 KiB or 400 lines is refused (`ParseError::TooLarge`); EE2 has no limit.
 - Errors are a typed `ParseError`; EE2 maps every failure, bugs included, to one "parse error". No language detector:
@@ -207,6 +206,14 @@ all parts (sections to rune sockets):
   in EE2 it returns an empty list, which beats every real result and empties the whole search. Repeated options are
   tried once.
 - A rune stat without a rune trade id, or a value no rune matches, is skipped; EE2 throws.
+- A mirrored or sanctified item without a sockets line gets no empty sockets: those flags are read before the
+  sockets. EE2 reads them after, so such items get the sockets currency could add.
+- `trivial-merge` groups merge trade ids into a copy of the stat; EE2 merges into the shared data stat, so its ids
+  pile up across parses.
+- Magic names test the trade site's item list for a run of words; EE2 builds a stand-in record with a fake
+  category to pass the same check.
+- Weapon damage with four parts (`1-2-3-4`) reads the first part, where EE2 averages them; a decimal like `1.2.3`
+  reads as empty, where EE2's `parseFloat` reads 1.2. No game line has either.
 - Sockets hold the rune's ref name and whether it is bound to the socket; EE2 builds item-editor entries. Filling
   empty sockets with runes saved in the settings is not ported.
 - Not ported: eldritch implicits, `(scourge)` lines, the item editor's `(added rune)` modifiers, the Spanish second

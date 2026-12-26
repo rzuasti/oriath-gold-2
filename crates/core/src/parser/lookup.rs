@@ -32,7 +32,6 @@ pub fn find_in_database(state: &mut ParseState) -> Result<(), ParseError> {
                 state.base_type.as_deref(),
                 item.rarity,
                 item.category,
-                false,
             )
         });
         Cow::Owned(found.ok_or_else(|| ParseError::UnknownItem { name: key.clone() })?)
@@ -64,13 +63,12 @@ pub fn find_in_database(state: &mut ParseState) -> Result<(), ParseError> {
 
 /// For a unique on several bases, the record of this item's base; else the first record.
 fn unique_on_base(records: &[BaseType], state: &ParseState) -> usize {
-    let base_of = |record: &BaseType| record.unique.as_ref().map(|unique| unique.base.clone());
     if records[0].unique.is_none() {
         return 0;
     }
     if let Some(index) = records
         .iter()
-        .position(|record| base_of(record) == state.base_type)
+        .position(|record| base_of(record) == state.base_type.as_deref())
     {
         return index;
     }
@@ -82,7 +80,11 @@ fn unique_on_base(records: &[BaseType], state: &ParseState) -> usize {
         .and_then(|base| {
             records
                 .iter()
-                .position(|record| base_of(record).as_ref() == Some(&base.ref_name))
+                .position(|record| base_of(record) == Some(base.ref_name.as_str()))
         })
         .unwrap_or(0)
+}
+
+fn base_of(record: &BaseType) -> Option<&str> {
+    record.unique.as_ref().map(|unique| unique.base.as_str())
 }

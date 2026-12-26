@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** M0 and PS done. Next: M1 (data and parser).
+**Status:** M0 and PS done; M1 tasks done, its exit needs real items from the game. Next: M2 (trade search).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -119,7 +119,7 @@ Exit:
   - [x] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
 - [x] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
 - [x] `oriath-gold parse`: item text in, JSON out
-- [ ] Review after: findings fixed, differences from upstream recorded
+- [x] Review after: findings fixed, differences from upstream recorded
 
 Dropped ([port-scope](port-scope.md)): other languages and the language detector, PoE 1 sections, the item editor and
 saved runes, the index builder, base percentile.

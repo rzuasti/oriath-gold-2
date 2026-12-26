@@ -8,17 +8,18 @@ use crate::item::{
     Generation, ItemCategory, Modifier, ModifierInfo, ModifierType, UnknownModifier,
 };
 
+const ENCHANT: &str = " (enchant)";
+const RUNE: &str = " (rune)";
+
 /// Line suffixes that give a modifier's type when there is no info line.
 const SUFFIXES: [(&str, ModifierType); 6] = [
-    (" (enchant)", ModifierType::Enchant),
+    (ENCHANT, ModifierType::Enchant),
     (" (implicit)", ModifierType::Implicit),
     (" (fractured)", ModifierType::Fractured),
     (" (crafted)", ModifierType::Crafted),
-    (" (rune)", ModifierType::Rune),
+    (RUNE, ModifierType::Rune),
     (" (desecrated)", ModifierType::Desecrated),
 ];
-const ENCHANT: &str = " (enchant)";
-const RUNE: &str = " (rune)";
 
 /// Skills every item of a kind grants; not worth a modifier.
 const BUILT_IN_SKILLS: [&str; 3] = [

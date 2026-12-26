@@ -83,16 +83,18 @@ impl TradeData {
         })
     }
 
+    /// Whether the trade site lists this item type or full unique name.
+    pub fn has_item(&self, name: &str) -> bool {
+        self.items.contains(name)
+    }
+
     /// A stand-in record for an item the trade site knows but the synced data does not.
-    ///
-    /// `force_craftable` marks a found name craftable even without a category, as the magic-name search needs.
     pub fn base_type(
         &self,
         name: &str,
         base_type: Option<&str>,
         rarity: Option<Rarity>,
         category: Option<ItemCategory>,
-        force_craftable: bool,
     ) -> Option<BaseType> {
         let record = |name: &str, namespace| BaseType {
             name: name.to_owned(),
@@ -122,7 +124,6 @@ impl TradeData {
                 ..record(base_type, Namespace::Item)
             })
         } else {
-            let category = category.or(force_craftable.then_some(ItemCategory::Unknown));
             self.items.contains(name).then(|| BaseType {
                 craftable: category.map(|category| Craftable { category }),
                 ..record(name, Namespace::Item)

@@ -290,6 +290,26 @@ mod tests {
         }
     }
 
+    /// Stat refs the parser names in code exist in the data (EE2 checks its own at start and only logs).
+    #[test]
+    fn hard_coded_stat_refs_exist() {
+        let data = embedded();
+        for stat_ref in [
+            "Grants Skill: Parry",
+            "Grants Skill: Raise Shield",
+            "Grants Skill: Spear Throw",
+            "Allocates #",
+            "Legacy of #",
+            "# uses remaining",
+            "Adds # to # Fire Damage",
+            "Adds # to # Cold Damage",
+            "Adds # to # Lightning Damage",
+            "Blood Magic",
+        ] {
+            assert!(data.stat_entry_by_ref(stat_ref).is_some(), "{stat_ref}");
+        }
+    }
+
     // From EE2 specs/data/dataLoader.test.ts: "should not throw with empty list", retargeted to the rune index.
     #[test]
     fn empty_tables_load() {

@@ -109,8 +109,8 @@ fn magic_base_type(name: &str, data: &GameData, trade: Option<&TradeData>) -> Op
             let found = match local.first() {
                 Some(item) => item.craftable.is_some().then_some(true),
                 None => trade
-                    .and_then(|trade| trade.base_type(&run, None, None, None, true))
-                    .and_then(|item| item.craftable.map(|_| false)),
+                    .is_some_and(|trade| trade.has_item(&run))
+                    .then_some(false),
             };
             if let Some(local) = found {
                 let candidate = (local, run.len(), run);

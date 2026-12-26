@@ -288,6 +288,7 @@ impl<'t> Scan<'t> {
         let text = original.replace("()", "").replace("(...)", "");
         let mut template = String::with_capacity(text.len());
         let mut values = Vec::new();
+        let stops = Stops::new(&text);
         let mut rest = text.as_str();
         let mut previous: Option<char> = None;
         while let Some(c) = rest.chars().next() {
@@ -295,7 +296,7 @@ impl<'t> Scan<'t> {
             let found = if previous.is_some_and(|p| p.is_ascii_digit() || p == ')') {
                 None
             } else {
-                number_at(rest)
+                number_at(rest, text.len() - rest.len(), &stops)
             };
             let len = match found {
                 Some(found) => {
@@ -359,8 +360,35 @@ struct Number {
     len: usize,
 }
 
+/// For each byte of a line, where the next `)` is, and the next `)` or `-`: ranges are found without rescanning.
+struct Stops {
+    close: Vec<usize>,
+    close_or_hyphen: Vec<usize>,
+}
+
+impl Stops {
+    fn new(text: &str) -> Self {
+        let bytes = text.as_bytes();
+        let mut close = vec![bytes.len(); bytes.len() + 1];
+        let mut close_or_hyphen = close.clone();
+        for i in (0..bytes.len()).rev() {
+            close[i] = if bytes[i] == b')' { i } else { close[i + 1] };
+            close_or_hyphen[i] = if matches!(bytes[i], b')' | b'-') {
+                i
+            } else {
+                close_or_hyphen[i + 1]
+            };
+        }
+        Self {
+            close,
+            close_or_hyphen,
+        }
+    }
+}
+
 /// The number at the start of `text`: `[+-]?\d+(\.\d+)?`, then an optional range `(min-max)` or `(value)`.
-fn number_at(text: &str) -> Option<Number> {
+/// `at` is where `text` starts in the line `stops` was built from.
+fn number_at(text: &str, at: usize, stops: &Stops) -> Option<Number> {
     let bytes = text.as_bytes();
     let digits = |from: usize| {
         bytes[from..]
@@ -377,7 +405,9 @@ fn number_at(text: &str) -> Option<Number> {
         end = digits(end + 1);
     }
     let roll_text = &text[..end];
-    let range = text[end..].strip_prefix('(').and_then(range);
+    let range = text[end..]
+        .strip_prefix('(')
+        .and_then(|rest| range(rest, at + end + 1, stops));
     let (min, max, len) = match range {
         Some((min, max, range_len)) => (Some(min), Some(max.unwrap_or(min)), end + 1 + range_len),
         None => (None, None, end),
@@ -405,17 +435,21 @@ fn number_at(text: &str) -> Option<Number> {
 
 /// A range after its `(`: one character, then up to `-` or `)`; with `-`, the max up to `)`.
 /// Returns min, max and the bytes read including the `)`.
-fn range(text: &str) -> Option<(&str, Option<&str>, usize)> {
+fn range<'t>(text: &'t str, at: usize, stops: &Stops) -> Option<(&'t str, Option<&'t str>, usize)> {
     let first = text.chars().next().filter(|c| *c != '\n')?;
-    let min_end = text[first.len_utf8()..]
-        .find([')', '-'])
-        .map(|n| first.len_utf8() + n)?;
+    let min_end = stops.close_or_hyphen[at + first.len_utf8()] - at;
+    if min_end >= text.len() {
+        return None;
+    }
     let min = &text[..min_end];
     if text[min_end..].starts_with(')') {
         return Some((min, None, min_end + 1));
     }
     let max_start = min_end + 1;
-    let max_len = text[max_start..].find(')').filter(|n| *n > 0)?;
+    let max_len = (stops.close[at + max_start] - at - max_start).min(text.len() - max_start);
+    if max_len == 0 || max_start + max_len >= text.len() {
+        return None;
+    }
     Some((
         min,
         Some(&text[max_start..max_start + max_len]),
