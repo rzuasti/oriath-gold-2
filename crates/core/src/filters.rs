@@ -6,6 +6,7 @@ pub mod anointments;
 pub mod base_resistance;
 pub mod common;
 pub mod item;
+pub mod mageblood;
 pub mod model;
 pub mod properties;
 pub mod pseudo;
@@ -40,6 +41,16 @@ pub fn presets(item: &Item, data: &GameData, options: &FilterOptions) -> Presets
         return Presets {
             active: PresetKind::Exact,
             presets: vec![exact(PresetKind::Exact)],
+        };
+    }
+    if item.rarity == Some(Rarity::Unique) && item.base.ref_name == mageblood::MAGEBLOOD {
+        return Presets {
+            active: PresetKind::Exact,
+            presets: vec![mageblood::preset(
+                item,
+                item::item_filters(item, true),
+                options.stat_range,
+            )],
         };
     }
     let mut default = Preset {

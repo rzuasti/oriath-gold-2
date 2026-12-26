@@ -7,6 +7,7 @@ use super::api::{
     StatEntry, StatGroup,
 };
 use crate::data::{GameData, Stat};
+use crate::filters::mageblood::{LEGACIES, LEGACY};
 use crate::filters::model::{
     Element, Extra, Flag, InternalId, ItemFilters, RarityFilter, Slot, StatFilter, StatSearch,
     Target,
@@ -22,6 +23,8 @@ pub enum QueryError {
     UnknownCategory(ItemCategory),
     #[error("a value of filter {0} is not a number")]
     NotFinite(String),
+    #[error("a Mageblood has four Legacies: fewer duplicates, or fewer Legacy kinds checked")]
+    TooManyLegacies,
     #[error("stat missing from the data: {0}")]
     MissingStat(&'static str),
 }
@@ -42,6 +45,8 @@ pub struct QueryRefs {
     fire: Vec<String>,
     cold: Vec<String>,
     lightning: Vec<String>,
+    /// `Legacy of #` with each kind's option, in the data's order.
+    legacies: Vec<String>,
 }
 
 impl QueryRefs {
@@ -51,13 +56,27 @@ impl QueryRefs {
                 .and_then(|s| s.trade.ids.get(&ModifierType::Pseudo)?.first().cloned())
                 .ok_or(QueryError::MissingStat(stat_ref))
         };
-        let all_ids = |stat_ref: &'static str| -> Result<Vec<String>, QueryError> {
-            let stat: &Stat = data
-                .stat_entry_by_ref(stat_ref)
+        let stat = |stat_ref: &'static str| -> Result<&Stat, QueryError> {
+            data.stat_entry_by_ref(stat_ref)
                 .and_then(|e| e.stats().iter().find(|s| s.stat_ref == stat_ref))
-                .ok_or(QueryError::MissingStat(stat_ref))?;
-            Ok(stat.trade.ids.values().flatten().cloned().collect())
+                .ok_or(QueryError::MissingStat(stat_ref))
         };
+        let all_ids = |stat_ref: &'static str| -> Result<Vec<String>, QueryError> {
+            Ok(stat(stat_ref)?
+                .trade
+                .ids
+                .values()
+                .flatten()
+                .cloned()
+                .collect())
+        };
+        let legacy = stat(LEGACY)?;
+        let legacy_id = legacy
+            .trade
+            .ids
+            .get(&ModifierType::Explicit)
+            .and_then(|ids| ids.first())
+            .ok_or(QueryError::MissingStat(LEGACY))?;
         Ok(Self {
             empty: [
                 pseudo("# Empty Modifiers")?,
@@ -67,6 +86,12 @@ impl QueryRefs {
             fire: all_ids("Adds # to # Fire Damage")?,
             cold: all_ids("Adds # to # Cold Damage")?,
             lightning: all_ids("Adds # to # Lightning Damage")?,
+            legacies: legacy
+                .matchers
+                .iter()
+                .filter_map(|m| m.value)
+                .map(|kind| format!("{legacy_id}|{kind}"))
+                .collect(),
         })
     }
 }
@@ -147,8 +172,19 @@ pub fn build_search(
     misc.mirrored = flag(filters.mirrored);
     misc.sanctified = flag(filters.sanctified);
 
+    let legacies: Vec<&StatFilter> = stats.iter().filter(|s| s.view.stat_ref == LEGACY).collect();
+    let mut legacies_sent = false;
     for stat in stats {
-        internal_filter(stat, &mut query, refs)?;
+        if stat.search.target == Target::Internal(InternalId::MagebloodDuplicates)
+            && stat.search.enabled
+        {
+            if let Some(group) = mageblood(stat, &legacies, &mut query.stats[0], refs)? {
+                query.stats.push(group);
+            }
+            legacies_sent = true;
+        } else {
+            internal_filter(stat, &mut query, refs)?;
+        }
     }
 
     let mut not: Option<usize> = None;
@@ -156,6 +192,9 @@ pub fn build_search(
         let Target::Stat(ids) = &stat.search.target else {
             continue;
         };
+        if legacies_sent && stat.view.stat_ref == LEGACY {
+            continue;
+        }
         if ids.is_empty() {
             if stat.search.enabled {
                 tracing::debug!(
@@ -231,6 +270,103 @@ fn ring_count(stat: &StatFilter) -> Option<u32> {
     }
     let rings = stat.view.roll?.bounds?.max;
     (rings.is_finite() && rings >= 1.0).then_some(rings as u32)
+}
+
+/// A Mageblood's Legacies, given how many are duplicates: each kind in the `and` group, and a count group that
+/// asks for the duplicates when the kinds alone do not pin them down.
+fn mageblood(
+    duplicates: &StatFilter,
+    legacies: &[&StatFilter],
+    and: &mut StatGroup,
+    refs: &QueryRefs,
+) -> Result<Option<StatGroup>, QueryError> {
+    let id = |s: &StatFilter| match &s.search.target {
+        Target::Stat(ids) => ids.first().cloned(),
+        Target::Internal(_) => None,
+    };
+    // Legacies without an id are left out, as elsewhere.
+    let with_value = |s: &StatFilter, value: Range| -> Option<Result<StatEntry, QueryError>> {
+        let entry = entry(&id(s)?, s).map(|e| StatEntry {
+            value: Some(value),
+            ..e
+        });
+        Some(entry)
+    };
+    let mut plain = || -> Result<(), QueryError> {
+        for legacy in legacies {
+            if let Some(id) = id(legacy) {
+                and.filters.push(entry(&id, legacy)?);
+            }
+        }
+        Ok(())
+    };
+    let known = legacies.iter().filter(|s| s.search.enabled).count() as u32;
+    let count = duplicates
+        .search
+        .min
+        .or(duplicates.view.roll.map(|r| r.value))
+        .filter(|c| c.is_finite() && *c >= 0.0)
+        .unwrap_or(0.0) as u32;
+    if count.saturating_add(known) > LEGACIES {
+        return Err(QueryError::TooManyLegacies);
+    }
+    let count_group = |min: f64, filters: Vec<StatEntry>| {
+        (!filters.is_empty()).then(|| StatGroup {
+            value: Some(Range::min(min)),
+            filters,
+            ..group(GroupType::Count)
+        })
+    };
+    match (count, known + count == LEGACIES) {
+        (0, _) => plain().map(|_| None),
+        // One kind and three duplicates: four of that kind.
+        (3, true) => {
+            for entry in legacies
+                .iter()
+                .filter_map(|s| with_value(s, Range::min(4.0)))
+            {
+                and.filters.push(entry?);
+            }
+            Ok(None)
+        }
+        // Each kind at least once, and the duplicates as a count of rolls over them.
+        (1 | 2, true) => {
+            plain()?;
+            let (min, values): (f64, &[Range]) = if count == 2 {
+                (4.0, &[Range::min(1.0), Range::min(2.0), Range::min(3.0)])
+            } else {
+                let at_most_2 = Range {
+                    min: None,
+                    max: Some(2.0),
+                };
+                (7.0, &[Range::min(1.0), Range::min(2.0), at_most_2])
+            };
+            let filters = legacies
+                .iter()
+                .flat_map(|s| values.iter().filter_map(move |v| with_value(s, *v)))
+                .collect::<Result<_, _>>()?;
+            Ok(count_group(min, filters))
+        }
+        // Kinds left unchecked: any kind repeated.
+        _ => {
+            plain()?;
+            let min = match count {
+                1 => 2.0,
+                2 => 1.0,
+                _ => return Ok(None),
+            };
+            let filters = refs
+                .legacies
+                .iter()
+                .map(|id| StatEntry {
+                    id: id.clone(),
+                    value: Some(Range::min(min)),
+                    disabled: None,
+                })
+                .collect();
+            Ok(count_group(1.0, filters))
+        }
+    }
 }
 
 fn flag(flag: Flag) -> Option<OptionValue> {
@@ -331,7 +467,9 @@ fn internal_filter(
         InternalId::Aps => Some(|e| &mut e.aps),
         InternalId::Spirit => Some(|e| &mut e.spirit),
         InternalId::ReloadTime => Some(|e| &mut e.reload_time),
-        InternalId::EmptyModifier | InternalId::MagicRarity => None,
+        InternalId::EmptyModifier | InternalId::MagicRarity | InternalId::MagebloodDuplicates => {
+            None
+        }
     };
     if let Some(slot) = slot {
         *slot(equipment) = Some(value()?);
@@ -420,6 +558,7 @@ mod tests {
             "search-magic-crossbow",
             crate::fixture_game::MAGIC_CROSSBOW.text,
         );
+        recorded_body("search-unique-belt", crate::fixture_game::UNIQUE_BELT.text);
     }
 
     #[test]

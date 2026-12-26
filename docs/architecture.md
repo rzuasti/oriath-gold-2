@@ -270,3 +270,8 @@ Query and search (M2):
 - Reload time's range runs from the shortest to the longest time its modifiers allow, and its search starts above the
   item's own time; EE2 and Kalandra invert the range, so their search starts at the item's own time (owner,
   2026-12-27).
+- Mageblood: each Legacy kind is sent once; EE2 adds the Legacies to the `and` group twice. A count group with no
+  entries (no kind checked, three duplicates) is left out. The duplicates filter only exists on a Mageblood's
+  preset, so the builder does not check the item's name as EE2 does; Kalandra's test of that check is not ported.
+- Kalandra's "no unique presets for a unique without them" case becomes "other uniques get the default preset": the
+  Rust presets have no separate unique entry point.

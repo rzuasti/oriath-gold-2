@@ -214,6 +214,8 @@ pub enum InternalId {
     Spirit,
     EmptyModifier,
     MagicRarity,
+    /// How many of a Mageblood's Legacies repeat a kind.
+    MagebloodDuplicates,
 }
 
 /// Choices some filters carry besides their roll.

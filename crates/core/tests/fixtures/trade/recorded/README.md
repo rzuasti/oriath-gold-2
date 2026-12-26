@@ -11,3 +11,4 @@ tokens are removed. Each file holds the request and the response (status, rate-l
 | `exchange-none.json` | Exchange with no offers (Standard): `"result": []` |
 | `search-rare-helmet-filters.json` | The rare helmet's default preset (smart defaults on), 2026-12-27 |
 | `search-magic-crossbow.json` | The magic crossbow's default preset, 2026-12-27 |
+| `search-unique-belt.json` | The unique belt's default preset, 2026-12-27 |
