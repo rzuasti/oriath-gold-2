@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** M0 in progress (overlay and socket done; copy keys and clipboard next). PS done: [port-scope](port-scope.md).
+**Status:** M0 in progress (overlay, socket, copy keys and clipboard done; game window and timings next). PS done: [port-scope](port-scope.md).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -62,10 +62,12 @@ Goal: prove the platform layer. Throwaway code is fine; the findings are the del
   - [x] Clicks outside the panel reach the game
 - [x] Daemon with a Unix socket; `oriath-gold check` and `oriath-gold hide` as clients
 - [ ] Hyprland bind in the Lua config that does not swallow the key in other applications
-- [ ] Send Ctrl+Alt+C to the game: send-shortcut dispatcher, then virtual keyboard, then XTest
-  - [ ] Works while the hotkey's own modifiers are still held
-- [ ] Read the item text through the data-control protocol and restore the previous clipboard
-  - [ ] Check the Proton clipboard bug Kalandra works around
+- [x] Send the copy keys to the game: Ctrl+C as key events through Hyprland's `send_key_state` ([decision 27](decisions.md))
+  - [x] Works while the hotkey's own modifiers are still held
+- [x] Read the item text through the data-control protocol and restore the previous clipboard
+  - [x] Read the item text (advanced mod descriptions included)
+  - [x] Previous clipboard restored
+  - [x] Proton clipboard bug: a marker is written before the copy keys, as Kalandra does
 - [ ] Game window bounds, focus changes and cursor position from Hyprland IPC
 - [ ] Hide on: hotkey again, Escape when focused, game losing focus
   - [x] Hotkey again, Escape, the panel's Hide button

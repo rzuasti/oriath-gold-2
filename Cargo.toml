@@ -24,6 +24,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 smithay-client-toolkit = "0.21"
 # Layer-shell host for egui over wgpu (M0 prototype).
 wayapp = "0.4.1"
+# Clipboard through the data-control protocols (ext and wlr).
+wl-clipboard-rs = "0.9"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

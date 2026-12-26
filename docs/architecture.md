@@ -24,7 +24,7 @@ Rules:
 1. A Hyprland bind runs `oriath-gold check`. The command sends one message to the daemon's Unix socket
    (`$XDG_RUNTIME_DIR/oriath-gold.sock`) and exits.
 2. The daemon asks the platform for the focused game window. If the game is not focused, it does nothing.
-3. The platform sends the copy shortcut (Ctrl+Alt+C) to the game, waits for item text on the clipboard, and restores
+3. The platform sends the copy keys (Ctrl+C) to the game, waits for item text on the clipboard, and restores
    the previous clipboard content.
 4. `og-core` parses the text into an item and builds the trade filters with their default selection.
 5. The overlay shows the item and filters at once, next to the cursor's side of the game window.
@@ -45,7 +45,7 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - One trait, `Platform` (`crates/platform/src/lib.rs`), with one implementation per system.
 - Hyprland backend *(M0)*:
   - game window and cursor: Hyprland's IPC sockets (requests and the event stream);
-  - copy keys: send-shortcut dispatcher, else the virtual-keyboard protocol, else XTest against XWayland;
+  - copy keys: Ctrl+C as key events through Hyprland's `send_key_state` dispatcher, over IPC *(M0)*;
   - clipboard: the data-control Wayland protocol;
   - overlay: a layer-shell surface on the overlay layer, keyboard focus on demand.
 - Windows backend (after the MVP): Win32 hooks, `SendInput`, a layered always-on-top window hosted by winit.
@@ -56,13 +56,24 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - **Overlay host:** `wayapp` 0.4.1 (MIT, about 2.8k lines) shows an egui panel on the overlay layer over PoE 2 in
   windowed-fullscreen and fullscreen. Gaps:
   - no GPU choice: wgpu's default adapter, no power preference (matters on hybrid-graphics laptops);
-  - a new wgpu instance and device per shown panel: 50–100 ms per show on umbu;
+  - a new wgpu instance and device per panel: 50–100 ms. Worked around by keeping one panel: hiding attaches a null
+    buffer (unmap), showing replays the configure Hyprland sends on unmap. Requests are flushed by hand after both;
   - panics instead of errors when Wayland, a global or an adapter is missing;
   - egui warns about the sRGB framebuffer (colours may be slightly off);
   - built on egui 0.37, one release behind.
 - **Focus:** the game holds the pointer while focused, so a panel without keyboard focus never sees the pointer. The
   panel takes exclusive keyboard focus while shown ([decision 25](decisions.md)); with `follow_mouse = 1` an
   `OnDemand` panel also loses focus to the window under the cursor.
+- **Copy keys:** Hyprland's `send_key_state` sends Ctrl down, C down and up, then Ctrl up 10 ms later, to the game's
+  window class, in one Lua `dispatch` over the IPC socket. Works while Super is held for the bind.
+  - `send_shortcut` sets only the modifier state; Wine tracks modifiers from key presses, so the game saw a plain C.
+  - Ctrl+C already copies the advanced mod descriptions in PoE 2. Alt is not pressed: it pins the item tooltip.
+  - The game puts the text on the clipboard 17–33 ms after the keys.
+- **Clipboard:** `wl-clipboard-rs` over data-control. Read the text, write a marker, press the keys, poll every 16 ms
+  for up to 500 ms for text starting with `Item Class: ` or `Rarity: `, then put the old text back (or clear). Non-text
+  content is not restored yet.
+- **Latency:** item text 17 ms after the keys (one poll), panel drawn about 1 ms later. The first show after start
+  takes about 100 ms more for the GPU device.
 
 ## Trade site
 
