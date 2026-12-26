@@ -111,14 +111,14 @@ Exit:
 - [x] Data loading and lookup tables (`og-core::data`)
 - [ ] Item model (`og-core::item`), from EE2's `ParsedItem.ts`
 - [ ] Parser (`og-core::parser`), from EE2's `renderer/src/parser/`
-  - [ ] Game labels as English constants (not synced data)
-  - [ ] Sections, header, rarity, item class, names, flags, requirements
+  - [ ] Game labels as English constants (not synced data); added per part
+  - [x] Sections, header, rarity, item class, names, flags, requirements
   - [ ] Modifiers and stat matching, including advanced mod descriptions
   - [ ] Base stats and quality calculations
   - [ ] Gems, stack sizes, waystones, trials, Expedition Logbooks
   - [ ] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
 - [ ] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
-- [ ] `oriath-gold parse`: item text in, JSON out
+- [x] `oriath-gold parse`: item text in, JSON out
 - [ ] Review after: findings fixed, differences from upstream recorded
 
 Dropped ([port-scope](port-scope.md)): other languages and the language detector, PoE 1 sections, the item editor and

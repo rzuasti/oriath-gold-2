@@ -19,6 +19,7 @@ egui = { version = "0.38", features = ["default_fonts"] }
 # Renders egui with wgpu; its `wgpu` re-export is used directly.
 egui-wgpu = "0.38"
 raw-window-handle = "0.6"
+regex = "1"
 # Waits on the Wayland socket for the overlay's event loop.
 rustix = { version = "1", features = ["event"] }
 serde = { version = "1", features = ["derive"] }

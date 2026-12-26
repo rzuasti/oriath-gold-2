@@ -173,3 +173,19 @@ from a newer upstream commit starts by reading this list.
   dropped. EE2 matches neither.
 - Not ported: the variant pick by `disc` (no record has it; a test guards), rune tables grouped by name, language
   loading, name iterators, drop table, patrons, the index builder.
+- Trade-site lists (`TradeData`): built from the API bodies by a pure function; EE2 fetches and refreshes them inside
+  its data layer. Stat groups are kept as the site's strings.
+
+**Parser** (`og-core::parser`, from EE2 `renderer/src/parser/`), so far: sections, name plate, magic names, lookup,
+single-line properties:
+
+- Text over 32 KiB or 400 lines is refused (`ParseError::TooLarge`); EE2 has no limit.
+- Errors are a typed `ParseError`; EE2 maps every failure, bugs included, to one "parse error". No language detector:
+  non-English text is `NotAnItem`.
+- A requirements line the pattern does not match leaves requirements unknown instead of failing the parse.
+- Magic names over 16 words are not split into word runs.
+- A unique whose base matches none of its records keeps the first record; EE2 then indexes an empty list.
+- Not ported: PoE 1 steps (influences, synthesised, talisman tier, heist, Atzoatl, Mirrored Tablet, coffin, sentinel,
+  blight, metamorph, beasts, divination cards, voidstones), the corpse level, performance marks.
+- EE2's fixtures carry wrong expected values EE2 never checks; the Rust tests list them
+  (`UPSTREAM_FIXTURE_ERRORS` in `parser.rs`).

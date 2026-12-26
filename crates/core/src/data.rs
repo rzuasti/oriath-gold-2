@@ -3,12 +3,14 @@
 
 mod items;
 mod stats;
+mod trade;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 
 pub use items::{BaseType, Craftable, MapInfo, Namespace, RuneEffect, UniqueBase};
 pub use stats::{Resolver, Stat, StatEntry, StatGroup, StatMatcher, StatTrade};
+pub use trade::TradeData;
 
 use crate::item::ItemCategory;
 
@@ -31,6 +33,11 @@ pub enum DataError {
     },
     #[error("{file}: {key:?} is in two records")]
     Duplicate { file: &'static str, key: String },
+    #[error("trade site {what} list: {source}")]
+    TradeJson {
+        what: &'static str,
+        source: serde_json::Error,
+    },
 }
 
 /// `(namespace, name)` to a run of records `(start, len)`.

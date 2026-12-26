@@ -7,6 +7,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 mod daemon;
+mod parse;
 mod placement;
 mod socket;
 
@@ -44,10 +45,7 @@ fn main() -> ExitCode {
         Command::Daemon => daemon::run().map_err(Into::into),
         Command::Check => send(Request::Check),
         Command::Hide => send(Request::Hide),
-        Command::Parse { .. } => {
-            eprintln!("oriath-gold parse: not implemented yet (see docs/plan.md)");
-            return ExitCode::from(2);
-        }
+        Command::Parse { file } => parse::run(file.as_deref()).map_err(Into::into),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
