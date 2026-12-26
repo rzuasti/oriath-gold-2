@@ -1,6 +1,7 @@
 //! OS integration behind one trait. No pricing logic here.
 //!
-//! The trait is a first sketch; milestone 0 settles its final shape.
+//! The trait is what the M0 prototype needed. The overlay host is a separate type per system, since it owns the
+//! event loop.
 
 #[cfg(target_os = "linux")]
 pub mod hyprland;

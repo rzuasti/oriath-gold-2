@@ -36,7 +36,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 
 ## Threads
 
-- **Main thread:** the Wayland event loop and egui. Redraws only on input or on a message, never on a timer.
+- **Main thread:** the Wayland event loop and egui. Redraws only on input, a message or a frame egui asks for, never
+  on a timer. A reader thread waits on the Wayland socket and wakes it *(M0)*.
 - **Worker thread:** a tokio runtime for HTTP, the socket listener and the price-file refresh.
 - **Between them:** channels. A message to the UI wakes the event loop.
 
@@ -44,10 +45,10 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 
 - One trait, `Platform` (`crates/platform/src/lib.rs`), with one implementation per system.
 - Hyprland backend *(M0)*:
-  - game window and cursor: Hyprland's IPC sockets (requests and the event stream);
+  - game window, cursor and focus: Hyprland's IPC sockets (requests and the event stream) *(M0)*;
   - copy keys: Ctrl+C as key events through Hyprland's `send_key_state` dispatcher, over IPC *(M0)*;
-  - clipboard: the data-control Wayland protocol;
-  - overlay: a layer-shell surface on the overlay layer, keyboard focus on demand.
+  - clipboard: the data-control Wayland protocol *(M0)*;
+  - overlay: a layer-shell surface on the overlay layer, our own host on egui-wgpu, keyboard focus while shown *(M0)*.
 - Windows backend (after the MVP): Win32 hooks, `SendInput`, a layered always-on-top window hosted by winit.
 - The game is matched by window class (`steam_app_2694490` under Proton; `POEWindowClass` on Windows), configurable.
 
@@ -83,8 +84,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
     `oriath-gold check`) is not measured.
 - **GPU:** wgpu's default adapter is the NVIDIA dGPU on umbu. The host now asks for the low-power adapter (Intel):
   26 MB anonymous, 73 MB in the cgroup. The Vulkan loader still loads the NVIDIA driver and keeps `/dev/nvidia0` open,
-  though the daemon renders nothing there; whether that keeps the dGPU awake is still to be checked with the game
-  closed.
+  though the daemon renders nothing there. On umbu that changes nothing: its NVIDIA GPU has no runtime D3, and
+  Hyprland, hyprpaper and Steam hold it open too. Untested on a dGPU that can power down (tabr).
 - **Game window and cursor:** `j/activewindow`, `j/monitors` and `j/cursorpos` over IPC, made relative to the game's
   monitor. Super+D does nothing unless the game is the active window.
 - **Focus:** the event socket (`.socket2.sock`). The panel hides on `activewindow>>` with another class, and on any

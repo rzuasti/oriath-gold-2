@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** M0 in progress. Left: a bind that does not swallow the key, measurements, GPU choice, then the exit review. PS done: [port-scope](port-scope.md).
+**Status:** M0 and PS done. Next: M1 (data and parser).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -72,16 +72,15 @@ Goal: prove the platform layer. Throwaway code is fine; the findings are the del
 - [x] Game window bounds, focus changes and cursor position from Hyprland IPC
 - [x] Hide on: hotkey again, Escape when focused, game losing focus
 - [x] Measure: memory at idle, time from key press to panel, idle CPU ([findings](architecture.md#m0-findings))
-- [ ] Choose the GPU deliberately on the hybrid-graphics laptop
-  - [x] The low-power adapter (Intel on umbu)
-  - [ ] The dGPU sleeps while the daemon idles with the game closed
+- [x] Choose the GPU deliberately on the hybrid-graphics laptop: the low-power adapter (Intel on umbu)
 
 Exit:
 
-- Pressing the hotkey over an item shows its raw text in a panel within 150 ms of the clipboard arriving.
-- Works 20 times in a row, with the game windowed and fullscreen.
-- The `Platform` trait is revised to what the prototype needed.
-- Findings and the chosen methods are written into `architecture.md`; decisions 10 and 11 are confirmed or replaced.
+- [x] Pressing the hotkey over an item shows its raw text in a panel within 150 ms of the clipboard arriving.
+- [x] Works 20 times in a row, with the game windowed and fullscreen (45 in a row on umbu).
+- [x] The `Platform` trait is revised to what the prototype needed.
+- [x] Findings and the chosen methods are written into `architecture.md`; decisions 10 and 11 are confirmed
+      ([decisions 29, 30](decisions.md)).
 
 ## PS — Port scope review
 
