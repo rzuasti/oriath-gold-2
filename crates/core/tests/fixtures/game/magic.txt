@@ -1,0 +1,23 @@
+Item Class: Crossbows
+Rarity: Magic
+Overpowering Blackfire Crossbow of the Phantom
+--------
+Physical Damage: 11-66
+Fire Damage: 6-36 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.50
+Reload Time: 0.85
+--------
+Requires: Level 59, 45 Str, 45 Dex
+--------
+Sockets: S S 
+--------
+Item Level: 78
+--------
+{ Implicit Modifier }
+20% more Ignite duration
+--------
+{ Prefix Modifier "Overpowering" (Tier: 2) — Damage, Elemental, Fire, Cold, Lightning }
+119(100-119)% increased Elemental Damage with Attacks
+{ Suffix Modifier "of the Phantom" (Tier: 1) — Attribute }
++32(31-33) to Dexterity

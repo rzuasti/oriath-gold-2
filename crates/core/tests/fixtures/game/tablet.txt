@@ -1,0 +1,14 @@
+Item Class: Tablet
+Rarity: Magic
+Bountiful Ritual Tablet
+--------
+Item Level: 71
+--------
+{ Implicit Modifier }
+Adds Ritual Altars to a Map
+10 uses remaining
+--------
+{ Prefix Modifier "Bountiful" (Tier: 1) }
+31(25-35)% increased Gold found in Map
+--------
+Can be used in a personal Map Device to add modifiers to a Map.

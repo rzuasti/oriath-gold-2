@@ -1,0 +1,22 @@
+Item Class: Skill Gems
+Rarity: Gem
+Elemental Weakness
+--------
+Spell, AoE, Lightning, Cold, Fire, Duration, Curse, Repeatable
+Level: 14
+Cost: 126 Mana
+Cast Time: 0.70s
+--------
+Requires: Level 58, 103 Int
+--------
+Sockets: G G 
+--------
+Curse all targets in an area after a short delay, lowering their Elemental Resistances.
+--------
+Curse applies after 1.5 seconds delay
+Curse does not apply to enemies above level 72
+Curse radius is 2.6 metres
+Curse inflicts -53% to Elemental Resistances
+Curse duration is 8.6 seconds
+--------
+Skills can be managed in the Skills Panel.

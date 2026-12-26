@@ -18,6 +18,11 @@ pub mod trade;
 #[path = "../tests/fixtures/items.rs"]
 mod fixture_items;
 
+/// Items copied from the game, for unit tests.
+#[cfg(test)]
+#[path = "../tests/fixtures/game.rs"]
+mod fixture_game;
+
 /// The modifier fixtures, for unit tests.
 #[cfg(test)]
 #[path = "../tests/fixtures/mods.rs"]

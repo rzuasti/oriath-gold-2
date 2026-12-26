@@ -1,0 +1,28 @@
+Item Class: Belts
+Rarity: Unique
+Solerai's Radiance
+Plate Belt
+--------
+Requires: Level 45
+--------
+Item Level: 80
+--------
+{ Implicit Modifier — Armour }
++158(140-180) to Armour
+{ Implicit Modifier — Charm }
+Has 2(1-2) Charm Slots
+--------
+Grants Skill: Level 18 Blazing Glare
+--------
+{ Unique Modifier — Elemental, Fire, Resistance }
++45(30-50)% to Fire Resistance
+{ Unique Modifier }
+14(10-20)% increased Light Radius
+{ Unique Modifier — Damage, Elemental, Fire, Ailment }
+Ignites you inflict on Blinded targets deal Damage 97(80-100)% faster
+{ Unique Modifier }
+Targets Blinded by you cannot inflict Damaging Ailments — Unscalable Value
+--------
+"When we first saw the Sun, our eyes were not above,
+but on her. She was the burning heart of fury, and the
+dead turned to flee. We drove them beneath for all time."

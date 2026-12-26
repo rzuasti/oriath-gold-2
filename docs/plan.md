@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** M0 and PS done; M1 tasks done, its exit needs real items from the game. Next: M2 (trade search).
+**Status:** M0, PS and M1 done (a real logbook still to check, #9). Next: M2 (trade search).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -126,9 +126,11 @@ saved runes, the index builder, base percentile.
 
 Exit:
 
-- Every EE2 parser test for behaviour in scope is ported and passes.
-- The review after has no open findings.
-- `oriath-gold parse` handles one real item of each MVP kind copied from the game.
+- [x] Every EE2 parser test for behaviour in scope is ported and passes.
+- [x] The review after has no open findings.
+- [x] `oriath-gold parse` handles one real item of each MVP kind copied from the game (2026-12-26; kept as fixtures
+      in `crates/core/tests/fixtures/game/`). The Expedition Logbook waits for a real one
+      ([#9](https://github.com/rzuasti/oriath-gold-2/issues/9)).
 
 ## M2 — Trade search
 

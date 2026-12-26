@@ -412,6 +412,57 @@ mod tests {
         );
     }
 
+    /// Items copied from the game: modifier counts, stack size and trials (the rest is in `fixtures_parse`).
+    #[test]
+    fn game_items() {
+        use crate::fixture_game::*;
+        use crate::item::{Generation, StackSize};
+        let data = data();
+        for fixture in ALL {
+            let item = parse(fixture.text, &data, None).unwrap();
+            let count = |f: &dyn Fn(&crate::item::ModifierInfo) -> bool| {
+                Some(item.modifiers.iter().filter(|m| f(&m.info)).count() as u32).filter(|n| *n > 0)
+            };
+            let name = fixture.name;
+            assert_eq!(
+                count(&|i| i.generation == Some(Generation::Prefix)),
+                fixture.prefixes,
+                "{name}"
+            );
+            assert_eq!(
+                count(&|i| i.generation == Some(Generation::Suffix)),
+                fixture.suffixes,
+                "{name}"
+            );
+            assert_eq!(
+                count(&|i| i.mod_type == ModifierType::Implicit),
+                fixture.implicits,
+                "{name}"
+            );
+            assert_eq!(
+                count(&|i| i.mod_type == ModifierType::Skill),
+                fixture.skills,
+                "{name}"
+            );
+            if item.rarity == Some(crate::item::Rarity::Unique) {
+                assert_eq!(
+                    count(&|i| i.mod_type == ModifierType::Explicit),
+                    fixture.unique_affixes,
+                    "{name}"
+                );
+            }
+            assert_eq!(item.gem_level, fixture.gem_level, "{name}");
+            assert_eq!(item.unknown_modifiers, [], "{name}");
+        }
+        let currency = parse(CURRENCY.text, &data, None).unwrap();
+        assert_eq!(currency.stack_size, Some(StackSize { value: 27, max: 20 }));
+        let barya = parse(DJINN_BARYA.text, &data, None).unwrap();
+        assert_eq!(barya.area_level, Some(74));
+        assert_eq!(barya.trials.unwrap().number_of_trials, Some(3));
+        let tablet = parse(TABLET.text, &data, None).unwrap();
+        assert_eq!(tablet.modifiers[0].stats[0].roll.unwrap().value, 10.0);
+    }
+
     /// Clipboard text is untrusted: cut or mangled item text must parse or fail, never panic.
     #[test]
     fn mangled_text_never_panics() {
@@ -481,7 +532,7 @@ mod tests {
     fn fixtures_parse() {
         let (data, trade) = (data(), trade());
         let mut wrong = Vec::new();
-        for fixture in ALL {
+        for fixture in ALL.iter().chain(crate::fixture_game::ALL) {
             let item = parse(fixture.text, &data, Some(&trade))
                 .unwrap_or_else(|e| panic!("{}: {e}", fixture.name));
             let mut check = |field: &str, ok: bool| {
