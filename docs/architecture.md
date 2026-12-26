@@ -177,7 +177,7 @@ from a newer upstream commit starts by reading this list.
   its data layer. Stat groups are kept as the site's strings.
 
 **Parser** (`og-core::parser`, from EE2 `renderer/src/parser/`), so far: sections, name plate, magic names, lookup,
-single-line properties, modifiers, stat matching, stat sums:
+single-line properties, modifiers, stat matching, stat sums, defences, weapon stats, quality:
 
 - Text over 32 KiB or 400 lines is refused (`ParseError::TooLarge`); EE2 has no limit.
 - Errors are a typed `ParseError`; EE2 maps every failure, bugs included, to one "parse error". No language detector:
@@ -192,6 +192,12 @@ single-line properties, modifiers, stat matching, stat sums:
 - Numbers and ranges in stat lines are found by a hand-written scan (the pattern needs lookbehind); range bounds are
   read as plain decimals, where EE2's `Number()` also takes hex and `Infinity`.
 - Stat sums refer to their sources by index (modifier, stat) instead of holding them.
+- Quality outside the armour, weapon and gem sections is read by its own step from the first remaining section
+  with a quality line. EE2 reads it as a side effect of the flask step, which tests a string for truthiness and so
+  runs on every section; the last quality line wins there.
+- Catalyst kinds come from a constant table that a test checks against the data; EE2 finds catalysts by substring
+  search on the raw JSON.
+- A property value that does not parse leaves the field empty; EE2 stores `NaN`.
 - Not ported: eldritch implicits, `(scourge)` lines, the item editor's `(added rune)` modifiers, the Spanish second
   type group of the info line, and the resolver's unused roll argument.
 - Not ported: PoE 1 steps (influences, synthesised, talisman tier, heist, Atzoatl, Mirrored Tablet, coffin, sentinel,

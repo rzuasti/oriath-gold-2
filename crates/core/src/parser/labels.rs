@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 
+use crate::item::QualityType;
+
 pub const ITEM_CLASS: &str = "Item Class: ";
 pub const RARITY: &str = "Rarity: ";
 pub const RARITY_NORMAL: &str = "Normal";
@@ -29,6 +31,27 @@ pub const SANCTIFIED: &str = "Sanctified";
 pub const FOIL_UNIQUE: &str = "Foil Unique";
 pub const SUPERIOR: &str = "Superior ";
 pub const EXCEPTIONAL: &str = "Exceptional ";
+// Properties.
+pub const PHYSICAL_DAMAGE: &str = "Physical Damage: ";
+pub const ELEMENTAL_DAMAGE: &str = "Elemental Damage: ";
+pub const LIGHTNING_DAMAGE: &str = "Lightning Damage: ";
+pub const COLD_DAMAGE: &str = "Cold Damage: ";
+pub const FIRE_DAMAGE: &str = "Fire Damage: ";
+pub const CRIT_CHANCE: &str = "Critical Hit Chance: ";
+pub const ATTACK_SPEED: &str = "Attacks per Second: ";
+pub const RELOAD_SPEED: &str = "Reload Time: ";
+pub const ARMOUR: &str = "Armour: ";
+pub const EVASION: &str = "Evasion Rating: ";
+pub const ENERGY_SHIELD: &str = "Energy Shield: ";
+pub const RUNIC_WARD: &str = "Runic Ward: ";
+pub const BLOCK_CHANCE: &str = "Block chance: ";
+pub const BASE_SPIRIT: &str = "Spirit: ";
+pub const CHARM_SLOTS: &str = "Charm Slots: ";
+pub const TIMELESS_RADIUS: &str = "Radius: ";
+pub const HYPHEN: char = '-';
+/// `Currently has 3 Charges`.
+pub const FLASK_CHARGES: (&str, &str) = ("Currently has ", " Charges");
+
 pub const GRANTS_SKILL: &str = "Grants Skill: ";
 pub const UNSCALABLE_VALUE: &str = " — Unscalable Value";
 
@@ -66,6 +89,26 @@ pub static MARKUP_SET: LazyLock<Regex> =
 pub static MARKUP_CONDITION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"<(if:.+?|elif:.+?|else)>\{(.+?)\}").expect("valid pattern"));
 
+/// Catalyst kinds by the words of their quality line, in the data's order (the first match wins).
+pub const CATALYSTS: [(QualityType, &[&str]); 13] = [
+    (QualityType::Attribute, &["Attribute"]),
+    (
+        QualityType::Defences,
+        &["Armour", "Evasion", "Energy Shield"],
+    ),
+    (QualityType::Chaos, &["Chaos"]),
+    (QualityType::Lightning, &["Lightning"]),
+    (QualityType::Life, &["Life"]),
+    (QualityType::Minion, &["Minion"]),
+    (QualityType::Mana, &["Mana"]),
+    (QualityType::Attack, &["Attack"]),
+    (QualityType::Caster, &["Caster"]),
+    (QualityType::Speed, &["Speed"]),
+    (QualityType::Cold, &["Cold"]),
+    (QualityType::Physical, &["Physical"]),
+    (QualityType::Fire, &["Fire"]),
+];
+
 /// The `{ … }` line of a modifier, braces and tags removed: `Prefix Modifier "Name" (Tier: 1)`.
 pub static MODIFIER_LINE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -73,3 +116,35 @@ pub static MODIFIER_LINE: LazyLock<Regex> = LazyLock::new(|| {
     )
     .expect("valid pattern")
 });
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Normal and refined catalysts in the data carry the kinds of [`CATALYSTS`], in its order.
+    #[test]
+    fn catalysts_match_the_data() {
+        let expected: Vec<String> = CATALYSTS
+            .iter()
+            .map(|(kind, _)| {
+                serde_json::to_value(kind)
+                    .unwrap()
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
+            .collect();
+        for group in ["catalyst", "jewel_catalyst"] {
+            let found: Vec<String> = crate::data::ITEMS
+                .lines()
+                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .filter_map(|item| {
+                    let tags = item["tags"].as_array()?.clone();
+                    (tags.first()?.as_str()? == group)
+                        .then(|| tags.get(1)?.as_str().map(str::to_owned))?
+                })
+                .collect();
+            assert_eq!(found, expected, "{group}");
+        }
+    }
+}

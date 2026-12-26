@@ -25,6 +25,13 @@ pub struct Item<'d> {
     pub requires: Option<Requirements>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub quality: Option<u32>,
+    /// The modifiers a catalyst raised (rings, amulets, jewels).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality_type: Option<QualityType>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub armour: Option<ArmourProps>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weapon: Option<WeaponProps>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gem_level: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -62,6 +69,9 @@ impl<'d> Item<'d> {
             item_level: None,
             requires: None,
             quality: None,
+            quality_type: None,
+            armour: None,
+            weapon: None,
             gem_level: None,
             stack_size: None,
             unidentified: false,
@@ -107,6 +117,82 @@ pub struct Requirements {
     pub str: u32,
     pub dex: u32,
     pub int: u32,
+}
+
+/// Defences as the item shows them, quality and modifiers included.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub struct ArmourProps {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub armour: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub evasion: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub energy_shield: Option<u32>,
+    /// Block chance, percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub block: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ward: Option<u32>,
+}
+
+/// Weapon properties as the item shows them. Damage is the average of a hit.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize)]
+pub struct WeaponProps {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub physical: Option<f64>,
+    /// Fire, cold and lightning together.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub elemental: Option<f64>,
+    /// Fire, cold and lightning added by modifiers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fire: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cold: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lightning: Option<f64>,
+    /// Critical hit chance, percent.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crit: Option<f64>,
+    /// Attacks per second.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aps: Option<f64>,
+    /// Reload time, seconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reload: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spirit: Option<u32>,
+}
+
+/// The modifiers a catalyst's quality raises, named as the data tags catalysts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum QualityType {
+    #[serde(rename = "attribute_catalyst")]
+    Attribute,
+    #[serde(rename = "defences_catalyst")]
+    Defences,
+    #[serde(rename = "chaos_catalyst")]
+    Chaos,
+    #[serde(rename = "lightning_catalyst")]
+    Lightning,
+    #[serde(rename = "life_catalyst")]
+    Life,
+    #[serde(rename = "minion_catalyst")]
+    Minion,
+    #[serde(rename = "mana_catalyst")]
+    Mana,
+    #[serde(rename = "attack_catalyst")]
+    Attack,
+    #[serde(rename = "caster_catalyst")]
+    Caster,
+    #[serde(rename = "speed_catalyst")]
+    Speed,
+    #[serde(rename = "cold_catalyst")]
+    Cold,
+    #[serde(rename = "physical_catalyst")]
+    Physical,
+    #[serde(rename = "fire_catalyst")]
+    Fire,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

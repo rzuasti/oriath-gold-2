@@ -114,7 +114,7 @@ Exit:
   - [ ] Game labels as English constants (not synced data); added per part
   - [x] Sections, header, rarity, item class, names, flags, requirements
   - [x] Modifiers and stat matching, including advanced mod descriptions
-  - [ ] Base stats and quality calculations
+  - [x] Base stats and quality (q20 calculations moved to M2 with their consumers)
   - [ ] Gems, stack sizes, waystones, trials, Expedition Logbooks
   - [ ] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
 - [ ] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
@@ -144,7 +144,7 @@ end to end before starting the next.
 - [ ] Record-and-replay fixtures for the client; no live calls in tests
 - [ ] Filters from EE2's `price-check/filters/`: item filters, stat filters, pseudo stats, item properties, waystone
       properties, anointments, presets, Mageblood; with `statSourcesTotal` and `translateStatWithRoll` from
-      `parser/modifiers.ts` (their only consumers)
+      `parser/modifiers.ts` and `parser/calc-q20.ts` (their only consumers)
 - [ ] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`, with Kalandra's query tests
       and recorded cases
 - [ ] From Kalandra: value filters (smart defaults), mismatched damage, base resistance total, waystone bonuses

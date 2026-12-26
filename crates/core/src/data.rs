@@ -14,7 +14,7 @@ pub use trade::TradeData;
 
 use crate::item::ItemCategory;
 
-const ITEMS: &str = include_str!(concat!(
+pub(crate) const ITEMS: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../data/items.ndjson"
 ));

@@ -116,7 +116,16 @@ const STEPS: &[Step] = &[
     Step::Section(properties::item_level),
     Step::Section(properties::requirements),
     Step::Section(properties::gem),
+    Step::Section(properties::armour),
+    Step::Section(properties::weapon),
+    Step::Section(properties::caster),
+    Step::Section(properties::other_quality),
+    Step::Section(properties::flask),
+    Step::Section(properties::jewellery),
+    Step::Section(properties::charm_slots),
+    Step::Section(properties::spirit),
     Step::Section(properties::price_note),
+    Step::Section(properties::jewel_radius),
     Step::Section(properties::stack_size),
     Step::Section(properties::corrupted),
     Step::Section(properties::foil),
@@ -130,6 +139,7 @@ const STEPS: &[Step] = &[
     Step::Section(modifiers::modifiers),
     Step::Whole(sums::sum_stats),
     Step::Whole(modifiers::fractured),
+    Step::Whole(properties::elemental_added),
 ];
 
 #[cfg(test)]
@@ -207,6 +217,119 @@ mod tests {
                 fixture.name
             );
         }
+    }
+
+    // From EE2 specs/Parser/parsers.test.ts ("parseWeapon").
+    #[test]
+    fn weapon_sections() {
+        let data = GameData::from_ndjson("", "").unwrap();
+        for fixture in [
+            &MAGIC_ITEM,
+            &RARE_ITEM,
+            &HIGH_DAMAGE_RARE_ITEM,
+            &HIGH_CRIT_WEAPON,
+        ] {
+            let mut state = ParseState::new(&data);
+            let sections = sections::split(fixture.text);
+            assert_eq!(
+                properties::weapon(&sections[1], &mut state),
+                Outcome::Parsed
+            );
+            let weapon = state.item.weapon.unwrap();
+            assert_eq!(weapon.physical, fixture.physical, "{}", fixture.name);
+            assert_eq!(weapon.elemental, fixture.elemental, "{}", fixture.name);
+            assert_eq!(weapon.aps, fixture.aps, "{}", fixture.name);
+            assert_eq!(weapon.crit, fixture.crit, "{}", fixture.name);
+            assert_eq!(weapon.reload, fixture.reload, "{}", fixture.name);
+        }
+    }
+
+    // From EE2 specs/Parser/parsers.test.ts ("parseArmour"). The unique case runs without a rarity, as upstream.
+    #[test]
+    fn armour_sections() {
+        let data = GameData::from_ndjson("", "").unwrap();
+        for fixture in [&NORMAL_ITEM, &UNIQUE_ITEM, &ARMOUR_HIGH_VALUE_RARE_ITEM] {
+            let mut state = ParseState::new(&data);
+            let sections = sections::split(fixture.text);
+            assert_eq!(
+                properties::armour(&sections[1], &mut state),
+                Outcome::Parsed
+            );
+            let armour = state.item.armour.unwrap();
+            assert_eq!(armour.armour, fixture.armour, "{}", fixture.name);
+            assert_eq!(armour.evasion, fixture.evasion, "{}", fixture.name);
+            assert_eq!(
+                armour.energy_shield, fixture.energy_shield,
+                "{}",
+                fixture.name
+            );
+            assert_eq!(armour.block, fixture.block, "{}", fixture.name);
+            assert_eq!(state.item.quality, fixture.quality, "{}", fixture.name);
+        }
+    }
+
+    // From EE2 specs/Parser/integration.test.ts ("parses bow dps", "parses a spectre's spirit",
+    // "parses armour props", "parses charm quality").
+    #[test]
+    fn whole_item_properties() {
+        let (data, trade) = (data(), trade());
+        let bow = parse(RARE_ITEM.text, &data, Some(&trade)).unwrap();
+        let weapon = bow.weapon.unwrap();
+        assert_eq!(
+            (weapon.physical, weapon.elemental, weapon.aps, weapon.crit),
+            (
+                RARE_ITEM.physical,
+                RARE_ITEM.elemental,
+                RARE_ITEM.aps,
+                RARE_ITEM.crit
+            )
+        );
+        assert_eq!(
+            bow.requires.map(|r| [r.level, r.str, r.dex, r.int]),
+            RARE_ITEM.requires
+        );
+
+        let sceptre = parse(SPECTRE_INC_SPIRIT.text, &data, Some(&trade)).unwrap();
+        assert_eq!(sceptre.weapon.unwrap().spirit, SPECTRE_INC_SPIRIT.spirit);
+        assert_eq!(
+            sceptre.requires.map(|r| [r.level, r.str, r.dex, r.int]),
+            SPECTRE_INC_SPIRIT.requires
+        );
+
+        let helmet = parse(NORMAL_ITEM.text, &data, Some(&trade)).unwrap();
+        let armour = helmet.armour.unwrap();
+        assert_eq!(
+            (armour.armour, armour.evasion, armour.energy_shield),
+            (
+                NORMAL_ITEM.armour,
+                NORMAL_ITEM.evasion,
+                NORMAL_ITEM.energy_shield
+            )
+        );
+
+        let charm = parse(CHARM_QUALITY.text, &data, Some(&trade)).unwrap();
+        assert_eq!(charm.quality, CHARM_QUALITY.quality);
+    }
+
+    #[test]
+    fn catalyst_quality_on_jewellery() {
+        let data = data();
+        let text = "Item Class: Rings\nRarity: Rare\nX\nRuby Ring\n--------\nQuality: +20% (Life Modifiers)\n\
+                    --------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+20% to Fire Resistance\n";
+        let ring = parse(text, &data, None).unwrap();
+        assert_eq!(ring.quality, Some(20));
+        assert_eq!(ring.quality_type, Some(crate::item::QualityType::Life));
+        assert_eq!(ring.unknown_modifiers, []);
+    }
+
+    #[test]
+    fn unique_weapons_keep_no_properties() {
+        let data = data();
+        let text = "Item Class: Bows\nRarity: Unique\nDeath's Harp\nDualstring Bow\n--------\nQuality: +20%\n\
+                    Physical Damage: 10-20\n--------\nItem Level: 80\n";
+        let bow = parse(text, &data, None).unwrap();
+        assert_eq!(bow.weapon, None);
+        assert_eq!(bow.quality, Some(20));
     }
 
     // From EE2 specs/Parser/skillGem.test.ts ("isItemMissingItemClass").
@@ -287,12 +410,14 @@ mod tests {
         // Fractured by its text, without the flag; and flagged without a fractured modifier.
         ("HighDamageRareItem", "fractured"),
         ("FracturedItemNoModMarked", "fractured"),
+        // 381-705 averages to 543, as FracturedItemNoModMarked expects.
+        ("FracturedItem", "physical"),
         // The data renamed the base ("Delirium Tablet"); only the trade lists know it, without a category.
         ("TwoLineOneImplicitItem", "category"),
     ];
 
-    /// Every fixture parses, with the values read so far: category, rarity, item level, record, flags; and every
-    /// modifier line matches a stat.
+    /// Every fixture parses, with the values read so far: category, rarity, item level, record, flags, quality,
+    /// defences, weapon stats; and every modifier line matches a stat.
     #[test]
     fn fixtures_parse() {
         let (data, trade) = (data(), trade());
@@ -329,6 +454,36 @@ mod tests {
                 item.unidentified_tier == fixture.unidentified_tier,
             );
             check("note", item.note.as_deref() == fixture.note);
+            check(
+                "quality",
+                fixture.quality.is_none() || item.quality == fixture.quality,
+            );
+            // Uniques keep no defences or weapon stats.
+            if item.rarity != Some(crate::item::Rarity::Unique) {
+                let armour = item.armour.unwrap_or_default();
+                let weapon = item.weapon.unwrap_or_default();
+                for (field, actual, expected) in [
+                    ("armour", armour.armour, fixture.armour),
+                    ("evasion", armour.evasion, fixture.evasion),
+                    ("energy shield", armour.energy_shield, fixture.energy_shield),
+                    ("block", armour.block, fixture.block),
+                    ("spirit", weapon.spirit, fixture.spirit),
+                ] {
+                    check(field, expected.is_none() || actual == expected);
+                }
+                for (field, actual, expected) in [
+                    ("physical", weapon.physical, fixture.physical),
+                    ("elemental", weapon.elemental, fixture.elemental),
+                    ("fire", weapon.fire, fixture.fire),
+                    ("cold", weapon.cold, fixture.cold),
+                    ("lightning", weapon.lightning, fixture.lightning),
+                    ("crit", weapon.crit, fixture.crit),
+                    ("aps", weapon.aps, fixture.aps),
+                    ("reload", weapon.reload, fixture.reload),
+                ] {
+                    check(field, expected.is_none() || actual == expected);
+                }
+            }
             check("fractured", item.fractured == fixture.fractured);
             check("unrevealed", item.unrevealed == fixture.unrevealed);
             check("unknown modifiers", item.unknown_modifiers.is_empty());
