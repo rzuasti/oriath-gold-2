@@ -3,11 +3,15 @@
 
   inputs = {
     nixpkgs.url = "nixpkgs/nixos-unstable";
+
+    # Builds the dependencies once, so a code change rebuilds only the workspace.
+    crane.url = "github:ipetkov/crane";
   };
 
   outputs = {
     self,
     nixpkgs,
+    crane,
   }: let
     # System types to support.
     supportedSystems = ["x86_64-linux" "aarch64-linux"];
@@ -17,18 +21,44 @@
 
     # Nixpkgs instantiated for supported system types.
     pkgsBySystem = forEachSystem (system: import nixpkgs {inherit system;});
-  in {
-    # Development shell to build and test the app locally
-    devShells = forEachSystem (system: let
-      pkgs = pkgsBySystem.${system};
 
-      # Loaded at run time by the overlay (Wayland, keyboard maps, Vulkan/GL).
-      runtimeLibs = with pkgs; [
+    # Loaded at run time by the overlay (Wayland, keyboard maps, Vulkan/GL).
+    runtimeLibsFor = pkgs:
+      with pkgs; [
         wayland
         libxkbcommon
         vulkan-loader
         libGL
       ];
+  in {
+    packages = forEachSystem (system: let
+      pkgs = pkgsBySystem.${system};
+      craneLib = crane.mkLib pkgs;
+      commonArgs = {
+        pname = "oriath-gold";
+        src = craneLib.cleanCargoSource ./.;
+        strictDeps = true;
+        nativeBuildInputs = [pkgs.pkg-config];
+        # Tests run in scripts/check.sh; skipping them here keeps deploys fast.
+        doCheck = false;
+      };
+      cargoArtifacts = craneLib.buildDepsOnly commonArgs;
+    in {
+      default = craneLib.buildPackage (commonArgs
+        // {
+          inherit cargoArtifacts;
+          cargoExtraArgs = "-p oriath-gold";
+          # dlopen'd libraries are found through the RPATH.
+          postFixup = ''
+            patchelf --add-rpath ${pkgs.lib.makeLibraryPath (runtimeLibsFor pkgs)} $out/bin/oriath-gold
+          '';
+        });
+    });
+
+    # Development shell to build and test the app locally
+    devShells = forEachSystem (system: let
+      pkgs = pkgsBySystem.${system};
+      runtimeLibs = runtimeLibsFor pkgs;
     in {
       default = pkgs.mkShell {
         DEV_SHELL = "oriath-gold-2";

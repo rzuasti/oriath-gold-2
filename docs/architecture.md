@@ -87,6 +87,18 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - `scripts/check.sh` runs every check locally: format check, clippy on all targets and features with warnings as
   errors, tests. There is no CI for now ([decision 21](decisions.md)).
 
+## Testing in the game
+
+The game runs on another machine than the one developing. `scripts/deploy.sh [host]` (default `umbu`):
+
+1. builds the flake's `oriath-gold` package from the working tree (`path:`, so uncommitted files count);
+2. copies it with `nix copy` (the host lists the user in `nix.settings.trusted-users`);
+3. links it to `~/.local/state/oriath-gold/dev` there, a GC root;
+4. restarts the daemon as the transient user unit `oriath-gold-dev` (logs: `journalctl --user -u oriath-gold-dev`).
+
+The dotfiles bind Super+D to `~/.local/state/oriath-gold/dev/bin/oriath-gold check` on every host. M4 replaces this
+with a package and a user service.
+
 ## Provenance
 
 The project is AGPL-3.0-only and contains ported code under two licenses.

@@ -52,6 +52,8 @@ Review criteria:
 
 Goal: prove the platform layer. Throwaway code is fine; the findings are the deliverable.
 
+- [x] Deploy a working-tree build to the gaming host: `scripts/deploy.sh` ([decision 24](decisions.md))
+  - [x] Tried end to end on umbu
 - [ ] Layer-shell surface on the overlay layer drawing an egui panel
   - [ ] Try the `wayapp` crate first; write our own smithay-client-toolkit glue if it does not fit
   - [ ] Visible over the game in windowed-fullscreen and in fullscreen
