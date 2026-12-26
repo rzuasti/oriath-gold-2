@@ -27,3 +27,8 @@ mod fixture_game;
 #[cfg(test)]
 #[path = "../tests/fixtures/mods.rs"]
 mod fixture_mods;
+
+/// Item texts from Kalandra's filter tests.
+#[cfg(test)]
+#[path = "../tests/fixtures/kalandra.rs"]
+mod fixture_kalandra;

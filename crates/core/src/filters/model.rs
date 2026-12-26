@@ -14,8 +14,12 @@ pub struct Presets {
 }
 
 impl Presets {
-    pub fn active(&self) -> Option<&Preset> {
-        self.presets.iter().find(|p| p.kind == self.active)
+    /// The preset the panel starts on. Presets are never empty.
+    pub fn active(&self) -> &Preset {
+        self.presets
+            .iter()
+            .find(|p| p.kind == self.active)
+            .unwrap_or(&self.presets[0])
     }
 }
 

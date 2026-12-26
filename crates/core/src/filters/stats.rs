@@ -5,11 +5,11 @@
 use super::anointments;
 use super::common::{explicit_modifier_count, max_useful_item_level};
 use super::model::{
-    Extra, FilterRoll, FilterTag, HideReason, InternalId, Range, Slot, SlotCounts, StatFilter,
-    StatSearch, StatView, Target,
+    Extra, FilterOptions, FilterRoll, FilterTag, HideReason, InternalId, Range, Slot, SlotCounts,
+    StatFilter, StatSearch, StatView, Target,
 };
 use super::roll::{RangeRule, ranged};
-use super::{properties, pseudo};
+use super::{properties, pseudo, value};
 use crate::data::{Better, Decimals, GameData, Stat};
 use crate::item::{
     Generation, Item, ItemCategory, ModifierType, Rarity, StatSource, stat_sources_total,
@@ -205,7 +205,12 @@ pub fn missing_fractured(filters: &mut Vec<StatFilter>, explicits: Vec<StatFilte
 }
 
 /// The default preset: item properties, pseudo totals and the remaining stats.
-pub fn default_stat_filters(item: &Item, data: &GameData, stat_range: u32) -> Vec<StatFilter> {
+pub fn default_stat_filters(
+    item: &Item,
+    data: &GameData,
+    options: &FilterOptions,
+) -> Vec<StatFilter> {
+    let stat_range = options.stat_range;
     let range = if item.rarity == Some(Rarity::Normal) {
         100
     } else {
@@ -270,6 +275,9 @@ pub fn default_stat_filters(item: &Item, data: &GameData, stat_range: u32) -> Ve
     }
 
     final_tweaks(&mut ctx);
+    if options.smart_defaults {
+        value::enable_valuable_filters(&mut ctx.filters, item);
+    }
 
     if item.category == Some(ItemCategory::Crossbow) {
         crossbow_rule(&mut ctx, false);
@@ -738,7 +746,7 @@ pub fn max_modifiers_by_slot<'s>(
 mod tests {
     use super::*;
     use crate::filters::model::{Flag, PresetKind};
-    use crate::filters::test_support::{DATA, add_stat, find, item, parse, preset};
+    use crate::filters::test_support::{DATA, OPTIONS, add_stat, find, item, parse, preset};
 
     // Ported from Exiled Exchange 2 renderer/specs/web/price-check/filters/create-stat-filters.test.ts @ a025aebe (MIT).
     #[test]
@@ -866,7 +874,7 @@ mod tests {
     #[test]
     fn default_filters_total_the_stats_and_keep_the_rest() {
         let item = parse(crate::fixture_game::RARE_HELMET.text);
-        let stats = default_stat_filters(&item, &DATA, 10);
+        let stats = default_stat_filters(&item, &DATA, &OPTIONS);
         let refs: Vec<_> = stats.iter().map(|f| f.view.stat_ref.as_str()).collect();
         assert_eq!(
             refs,
@@ -916,7 +924,7 @@ mod tests {
             })
         ));
         assert!(empty.search.enabled);
-        let stats = default_stat_filters(&item, &DATA, 10);
+        let stats = default_stat_filters(&item, &DATA, &OPTIONS);
         let empty = find(&stats, "# Empty Modifier");
         assert!(!empty.search.enabled);
         assert_eq!(empty.view.hidden, Some(HideReason::EmptyModifier));
@@ -928,7 +936,7 @@ mod tests {
         let exact = exact_stat_filters(&item, &DATA, 10);
         let not = find(&exact, NOT_CANNON);
         assert!(not.search.not && not.search.enabled && not.view.hidden.is_none());
-        let default = default_stat_filters(&item, &DATA, 10);
+        let default = default_stat_filters(&item, &DATA, &OPTIONS);
         assert_eq!(
             find(&default, NOT_CANNON).view.hidden,
             Some(HideReason::NotCannon)
@@ -938,7 +946,7 @@ mod tests {
     #[test]
     fn low_level_magic_items_offer_magic_rarity() {
         let item = parse(crate::fixture_game::MAGIC_CROSSBOW.text);
-        let stats = default_stat_filters(&item, &DATA, 10);
+        let stats = default_stat_filters(&item, &DATA, &OPTIONS);
         let magic = find(&stats, "Rarity: Magic");
         assert_eq!(magic.view.hidden, Some(HideReason::LowItemLevel));
         assert!(!magic.search.enabled);
@@ -967,7 +975,7 @@ mod tests {
     #[test]
     fn uniques_hide_stats_every_copy_has() {
         let item = parse(crate::fixture_game::UNIQUE_BELT.text);
-        let stats = default_stat_filters(&item, &DATA, 10);
+        let stats = default_stat_filters(&item, &DATA, &OPTIONS);
         for filter in &stats {
             let roll = filter.view.roll;
             let constant = roll.is_none_or(|r| r.bounds.is_none());

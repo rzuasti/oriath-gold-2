@@ -1,0 +1,168 @@
+{
+  "request": {
+    "body": {
+      "query": {
+        "filters": {
+          "equipment_filters": {
+            "filters": {
+              "dps": {
+                "min": 100.0
+              },
+              "edps": {
+                "min": 31.0
+              },
+              "pdps": {
+                "min": 69.0
+              }
+            }
+          },
+          "misc_filters": {
+            "filters": {
+              "corrupted": {
+                "option": "false"
+              },
+              "mirrored": {
+                "option": "false"
+              },
+              "sanctified": {
+                "option": "false"
+              }
+            }
+          },
+          "trade_filters": {
+            "filters": {
+              "collapse": {
+                "option": "true"
+              }
+            }
+          },
+          "type_filters": {
+            "filters": {
+              "category": {
+                "option": "weapon.crossbow"
+              },
+              "rarity": {
+                "option": "nonunique"
+              }
+            }
+          }
+        },
+        "stats": [
+          {
+            "filters": [
+              {
+                "disabled": true,
+                "id": "pseudo.pseudo_total_dexterity",
+                "value": {
+                  "min": 31.0
+                }
+              },
+              {
+                "disabled": true,
+                "id": "implicit.stat_586872261",
+                "value": {
+                  "min": 20.0
+                }
+              },
+              {
+                "disabled": true,
+                "id": "explicit.stat_387439868",
+                "value": {
+                  "min": 107.0
+                }
+              }
+            ],
+            "type": "and"
+          },
+          {
+            "disabled": false,
+            "filters": [
+              {
+                "disabled": false,
+                "id": "implicit.stat_3663551379",
+                "value": {}
+              }
+            ],
+            "type": "not"
+          }
+        ],
+        "status": {
+          "option": "securable"
+        }
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "method": "POST",
+    "url": "https://www.pathofexile.com/api/trade2/search/Conquerors%20of%20Wraeclast"
+  },
+  "response": {
+    "body": {
+      "complexity": 20,
+      "id": "H4sIAAAAAAAAA3WS3Y6CMBCF36XXhIgsoL6KMaTSupmkdGo7XTWGd98pmt0a5QqYM_Od-eEuAkmKQezuAh0BWrETQQ_Ry6PRYipmneX9XdDNaValVaIQJzCk_UMAxWEXdFRYPh49IUnTK33lJKAbF_xIE3WyGYE96orRCkJy4WryUU_FkwSjMzAAlcm6bzbtpluv2-qNsV4tM_Q1Z9Sb7qveMuiNUa26d8ghYZ7TWqRP0772WLdt3TRV3W3_DfaHnHuSJjD4Y-gP_jDts-_sdZCkv9HfXi510dKhLQePIRzxku7l5bzwPMuijRbO3NU0cYY-R3CjtrTgpFzI9pOW7PJQu02MPMLHTNwRwrDUPHofHaWxs77mDYi50nv0S2qQdiA4wWc9OZOXanFvaIzkv_KlNp05lU7TLxRy0skBAwAA",
+      "inexact": true,
+      "result": [
+        "1f601f126cdeed9e17ac153cbb38a6f28d8ad8b27e526141773fa89a3f7f049f",
+        "bc98046190ec7339c8571adeed24749ce653e6a89d31dfa5655805ac8d0a5b8c",
+        "0b9f2fc69fe0f50af8b091642004183481a16d5f8ad47ca426592cf192a3d44b",
+        "b81aead4bca43069b61510e609aa530a3acd1f549936b615ad972eac94cfd833",
+        "e24cea3f8b3bb365f87e376d96a5e7829cfc821cd3a35d918d2c588255f52927",
+        "d478f308472d68e3c70f7fcb73a87c9b67af5752afa4840b5203d587b75be012",
+        "271a7d0b39c352d352eba689379a536382807da285c6068b2d3b355038ca53ab",
+        "16711276132d7e0bf228170f70001d25836a926d1fc534587b23c7402b6732c7",
+        "27435165f9840c873b2c3445f98769df81b49aeb5607914d3552dc47e4c6274a",
+        "a90ce08aba1c38e3afc77b57c4af02331327cb23cf8034a807fd6563369b22ef",
+        "57f59968bc5b1ba30534d88883d899638c1686b8c6adf580134dd7749f63c435",
+        "fe06ac515ea0b3f61169518ccbcab0eeccd3e39f533257618b17b9365fce1282",
+        "62d9c9d1fe888b84c0912dc53eef68ebe37201e5fa1eab5658871314f3d3aea9",
+        "a7a856f2faa0be4383f80603fb5b981893a2bb202e60e3192308aa5731d6430d",
+        "8893b9849f5e41eb8f85b01f433b181ed91c21ab7c9e58830eb53d95ba1715ec",
+        "dcd54304280f6ce2e624ad5a4950689f3aed6c65b2179375ea1de0d5e5c471d2",
+        "994648c213d84ce19088bec77eb95bd51e2a74ec87dad43ddd28acd06a126d82",
+        "fa07002d77cc30f34a25fb357e0668f884ea2e0230741f797476b5b60c52e4a5",
+        "f650ab043e23ad45a9954fdd4223fc63138fd5e431b8081c1b21f02450807812",
+        "021e6ad3ffc6f708893a375a842b30fa774b7123aec0e9c73f234b8946317fb5",
+        "0cc6d01deaed687bd07ac5b83f0a700b3a9e78e15c4c755bbf289c9c718c34ca",
+        "c75831255e08d0b39e42b3c7f12103c99691a8cf43f1a88c737de949af72ddb8",
+        "16b50d7b8ef975dd56fc419f54deb6d502c0d808791156d799860c2e002ef37f",
+        "944d214c123d36f32174ccbda37c01ac5123992c72a79b6125246bd9b3c97347",
+        "da0bb6f1261a4bacbe7a9dae6a9acf867cc00d99b8a6f4ea0f4c513eff637f91",
+        "9b9969156d3e77a019a9edf27c73ea0b993f394a53a2b9665a90cf57278bdc42",
+        "d69438b4cdc5205bd93456c122a367e60bb0c3f78de3e92e3e23b74ac2d9dc81",
+        "981d093ae96ef9ba67862f1e0fdd6e8cbbde9433a42e0ddbea1e6ebae431ce23",
+        "75dff5f1164404fa12de5d22eff2d1bbb75fc941bbeee47b36dcba685e4a1873",
+        "f1aeb279091aa4de50b70d02a1271cf3e2329b54d8dee26d4791b534d32962a6",
+        "7e2a763e4cf0b83ee3db9fa33cd9ce79af923fbec0cc0dd264d48692eaacf593",
+        "1a69d5e0e2e03a0923377441e0ae8103098fe9bc60dd33b18112c524bd3bca77",
+        "32c9c8cf74c19d1d758784aa7fad6a86d0a916badc61220af0a28d2fc50e7d3d",
+        "9424506a60b976a4fd98f9ef78dcd936c0385a01066b44594a521b3e25e53cae",
+        "7b61e3324e335508cf0961ac02acf7d877e34b1062bd913a2082f80a53be1829",
+        "7634c711bf26a3536ee856aab25b03e633c014a505c26d02622ab26188a07038",
+        "37ea19d652f59673d250c4597b59e7334ef77b40d926d3fb5d79a0e5a793b16a",
+        "c3a69c7453cdafd450ff19ee03c087a41018dd0ab24d912aa656a0ffe14eaab1",
+        "9a59fa6f04513ff6aeb6b25ed5a90a84c6107f582f7860a47966218378cd541b",
+        "332e96c00a217667892fd3c4d775fb809324f2926962168d060664b9dacd31b8",
+        "b1a0742252e01931dd6af3ed28a9358338127caa9aec8d0d3b83092dced93de7",
+        "33843b80d1ab1e560631c7185fdb84aa8c124ff758b24de59bcb05f0e7e341cd",
+        "1d390f7555521f0e484d68acf682b0d86b3f797d3eb2658d6339323fc47f9a2f",
+        "0598fbd7171096bd6fddbef0c64f2174eecbefffd79617a9c6cb7b070aae6395",
+        "30d630231b733586b448ca25dcc7f7e5ce7e6e1764983b23d51389cd86b69eaf",
+        "0ab9f01b84968bf0d14da911a1280bf24f94bbaa49fe19b0e334eb1bd713e305",
+        "cbe6413643fce5c5ec91c8417766c900eaec3b424d09a8285c35a033716aa5a7",
+        "13b860188df1e4cbf6eb5aff98f9cd81fd504428884d067f2f5f6ac8b967a830",
+        "0d5af74105290731904de53688d4c543d62a23efe4358fb04d26535a9d9b5d8e",
+        "b51165d129691b13e675fd10b6270ba5914f58f4c177ca07c275660f7a456b7f"
+      ],
+      "total": 10000
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-rate-limit-ip": "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+      "x-rate-limit-ip-state": "1:10:0,2:60:0,2:300:0,3:21600:0",
+      "x-rate-limit-policy": "trade-search-request-limit",
+      "x-rate-limit-rules": "Ip"
+    },
+    "status": 200
+  }
+}

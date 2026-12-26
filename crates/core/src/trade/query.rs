@@ -1,0 +1,552 @@
+// Ported from Exiled Exchange 2 renderer/src/web/price-check/trade/pathofexile-trade.ts (createTradeRequest,
+// getMinMax, tradeIdToQuery) @ a025aebe (MIT).
+//! The search request for a preset's filters: a pure function of the item, the filters and the options.
+
+use super::api::{
+    EquipmentFilters, Filters, GroupType, OptionValue, Query, Range, SearchRequest, Sort,
+    StatEntry, StatGroup,
+};
+use crate::data::{GameData, Stat};
+use crate::filters::model::{
+    Element, Extra, Flag, InternalId, ItemFilters, RarityFilter, Slot, StatFilter, StatSearch,
+    Target,
+};
+use crate::item::{ItemCategory, ModifierType};
+
+const UNREVEALED_COUNT: &str = "pseudo.pseudo_number_of_unrevealed_mods";
+const RING_PASSIVES: &str = "Only affects Passives in # Ring";
+
+#[derive(Debug, Clone, PartialEq, thiserror::Error)]
+pub enum QueryError {
+    #[error("no trade category for {0:?}")]
+    UnknownCategory(ItemCategory),
+    #[error("a value of filter {0} is not a number")]
+    NotFinite(String),
+    #[error("stat missing from the data: {0}")]
+    MissingStat(&'static str),
+}
+
+/// Search options the config sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TradeOptions {
+    /// One listing per seller.
+    pub collapse: bool,
+}
+
+/// Trade ids the builder needs from the data, looked up once.
+#[derive(Debug, Clone)]
+pub struct QueryRefs {
+    /// `# Empty Modifiers`, `# Empty Prefix Modifiers`, `# Empty Suffix Modifiers`.
+    empty: [String; 3],
+    /// Every id of added fire, cold and lightning damage.
+    fire: Vec<String>,
+    cold: Vec<String>,
+    lightning: Vec<String>,
+}
+
+impl QueryRefs {
+    pub fn new(data: &GameData) -> Result<Self, QueryError> {
+        let pseudo = |stat_ref: &'static str| {
+            data.pseudo_stat(stat_ref)
+                .and_then(|s| s.trade.ids.get(&ModifierType::Pseudo)?.first().cloned())
+                .ok_or(QueryError::MissingStat(stat_ref))
+        };
+        let all_ids = |stat_ref: &'static str| -> Result<Vec<String>, QueryError> {
+            let stat: &Stat = data
+                .stat_entry_by_ref(stat_ref)
+                .and_then(|e| e.stats().iter().find(|s| s.stat_ref == stat_ref))
+                .ok_or(QueryError::MissingStat(stat_ref))?;
+            Ok(stat.trade.ids.values().flatten().cloned().collect())
+        };
+        Ok(Self {
+            empty: [
+                pseudo("# Empty Modifiers")?,
+                pseudo("# Empty Prefix Modifiers")?,
+                pseudo("# Empty Suffix Modifiers")?,
+            ],
+            fire: all_ids("Adds # to # Fire Damage")?,
+            cold: all_ids("Adds # to # Cold Damage")?,
+            lightning: all_ids("Adds # to # Lightning Damage")?,
+        })
+    }
+}
+
+/// The search request for these filters.
+pub fn build_search(
+    filters: &ItemFilters,
+    stats: &[StatFilter],
+    options: &TradeOptions,
+    refs: &QueryRefs,
+) -> Result<SearchRequest, QueryError> {
+    let mut query = Query {
+        status: OptionValue::new("securable"),
+        name: None,
+        item_type: None,
+        stats: vec![StatGroup::and()],
+        filters: Filters::default(),
+    };
+    let f = &mut query.filters;
+    if options.collapse {
+        f.trade_filters.filters.collapse = Some(OptionValue::flag(true));
+    }
+
+    match filters.relaxed.filter(|r| r.enabled) {
+        Some(relaxed) => {
+            let id = relaxed
+                .value
+                .trade_id()
+                .ok_or(QueryError::UnknownCategory(relaxed.value))?;
+            f.type_filters.filters.category = Some(OptionValue::new(id));
+        }
+        None => {
+            query.name = filters.search.name.clone();
+            query.item_type = filters.search.base_type.clone();
+        }
+    }
+
+    let types = &mut f.type_filters.filters;
+    if filters.foil == Some(true) {
+        types.rarity = Some(OptionValue::new("uniquefoil"));
+    } else if let Some(rarity) = filters.rarity {
+        let value = match (rarity.enabled, rarity.value) {
+            (true, RarityFilter::Normal) => "normal",
+            (true, RarityFilter::Magic) => "magic",
+            _ => "nonunique",
+        };
+        types.rarity = Some(OptionValue::new(value));
+    }
+    if let Some(level) = filters.item_level.filter(|n| n.enabled) {
+        types.ilvl = Some(Range {
+            min: Some(level.value.into()),
+            max: level.max.map(f64::from),
+        });
+    }
+    if let Some(quality) = filters.quality.filter(|n| n.enabled) {
+        types.quality = Some(Range::min(quality.value.into()));
+    }
+    if let Some(level) = filters.requires_level.filter(|n| n.enabled) {
+        f.req_filters.filters.lvl = Some(Range {
+            min: None,
+            max: Some(level.value.into()),
+        });
+    }
+    if let Some(sockets) = filters.rune_sockets.filter(|n| n.enabled) {
+        f.equipment_filters.filters.rune_sockets = Some(Range::min(sockets.value.into()));
+    }
+
+    let misc = &mut f.misc_filters.filters;
+    if let Some(unidentified) = filters.unidentified.filter(|t| t.enabled) {
+        match unidentified.value {
+            Some(tier) => misc.unidentified_tier = Some(Range::min(tier.into())),
+            None => misc.identified = Some(OptionValue::flag(false)),
+        }
+    }
+    misc.corrupted = flag(filters.corrupted);
+    misc.twice_corrupted = flag(filters.twice_corrupted);
+    misc.fractured_item = flag(filters.fractured);
+    misc.mirrored = flag(filters.mirrored);
+    misc.sanctified = flag(filters.sanctified);
+
+    for stat in stats {
+        internal_filter(stat, &mut query, refs)?;
+    }
+
+    let mut not: Option<usize> = None;
+    for stat in stats {
+        let Target::Stat(ids) = &stat.search.target else {
+            continue;
+        };
+        if ids.is_empty() {
+            continue;
+        }
+        let search = &stat.search;
+        let disabled = Some(!search.enabled);
+        if search.not {
+            let index = *not.get_or_insert_with(|| {
+                query.stats.push(StatGroup {
+                    disabled: Some(false),
+                    ..group(GroupType::Not)
+                });
+                query.stats.len() - 1
+            });
+            query.stats[index].filters.push(entry(&ids[0], stat)?);
+        } else if stat.view.stat_ref == RING_PASSIVES {
+            // One choice per ring the jewel can name; the item's own is on.
+            let rings = stat
+                .view
+                .roll
+                .and_then(|r| r.bounds)
+                .map_or(0, |b| b.max as u32);
+            let current = search.min.unwrap_or(0.0) as u32;
+            query.stats.push(StatGroup {
+                value: Some(Range::min(1.0)),
+                disabled,
+                filters: (1..=rings)
+                    .map(|ring| StatEntry {
+                        id: format!("{}|{ring}", ids[0]),
+                        value: None,
+                        disabled: Some(ring != current),
+                    })
+                    .collect(),
+                ..group(GroupType::Count)
+            });
+        } else if let [id] = ids.as_slice() {
+            query.stats[0].filters.push(entry(id, stat)?);
+        } else {
+            query.stats.push(StatGroup {
+                value: Some(Range::min(1.0)),
+                disabled,
+                filters: ids
+                    .iter()
+                    .map(|id| entry(id, stat))
+                    .collect::<Result<_, _>>()?,
+                ..group(GroupType::Count)
+            });
+        }
+    }
+
+    if let Some(unrevealed) = filters.unrevealed.filter(|n| n.enabled) {
+        query.filters.misc_filters.filters.veiled = Some(OptionValue::flag(true));
+        if unrevealed.value > 0 {
+            query.stats[0].filters.push(StatEntry {
+                id: UNREVEALED_COUNT.into(),
+                value: Some(Range::min(unrevealed.value.into())),
+                disabled: Some(false),
+            });
+        }
+    }
+
+    Ok(SearchRequest {
+        query,
+        sort: Sort::default(),
+    })
+}
+
+fn flag(flag: Flag) -> Option<OptionValue> {
+    match flag {
+        Flag::Any => None,
+        Flag::No => Some(OptionValue::flag(false)),
+        Flag::Yes => Some(OptionValue::flag(true)),
+    }
+}
+
+fn group(group_type: GroupType) -> StatGroup {
+    StatGroup {
+        group_type,
+        ..StatGroup::and()
+    }
+}
+
+/// The search range, in the trade site's sign for inverted stats.
+fn range(search: &StatSearch, name: &str) -> Result<Range, QueryError> {
+    let finite = |v: Option<f64>| match v {
+        Some(v) if !v.is_finite() => Err(QueryError::NotFinite(name.to_owned())),
+        v => Ok(v),
+    };
+    let (min, max) = (finite(search.min)?, finite(search.max)?);
+    Ok(if search.invert {
+        Range {
+            min: max.map(|v| -v),
+            max: min.map(|v| -v),
+        }
+    } else {
+        Range { min, max }
+    })
+}
+
+/// A stat entry: the id with its option, the range, and whether it is off.
+fn entry(id: &str, stat: &StatFilter) -> Result<StatEntry, QueryError> {
+    let id = match stat.search.option {
+        Some(option) => format!("{id}|{option}"),
+        None => id.to_owned(),
+    };
+    Ok(StatEntry {
+        id,
+        value: Some(range(&stat.search, &stat.view.stat_ref)?),
+        disabled: Some(!stat.search.enabled),
+    })
+}
+
+/// The filters of item properties, empty slots and the like, which are not trade stats.
+fn internal_filter(
+    stat: &StatFilter,
+    query: &mut Query,
+    refs: &QueryRefs,
+) -> Result<(), QueryError> {
+    let search = &stat.search;
+    let disabled = Some(!search.enabled);
+    if let Some(Extra::EmptyModifier { slot, .. }) = &search.extra {
+        let id = match slot {
+            Slot::Any => &refs.empty[0],
+            Slot::Prefix => &refs.empty[1],
+            Slot::Suffix => &refs.empty[2],
+        };
+        query.stats.push(StatGroup {
+            value: Some(Range {
+                min: Some(1.0),
+                max: Some(1.0),
+            }),
+            disabled,
+            filters: vec![StatEntry {
+                id: id.clone(),
+                value: Some(range(search, &stat.view.stat_ref)?),
+                disabled,
+            }],
+            ..group(GroupType::Count)
+        });
+    }
+
+    let Target::Internal(id) = search.target else {
+        return Ok(());
+    };
+    if !search.enabled {
+        return Ok(());
+    }
+    let value = || range(search, &stat.view.stat_ref);
+    let equipment = &mut query.filters.equipment_filters.filters;
+    let slot: Option<fn(&mut EquipmentFilters) -> &mut Option<Range>> = match id {
+        InternalId::Armour => Some(|e| &mut e.ar),
+        InternalId::Evasion => Some(|e| &mut e.ev),
+        InternalId::EnergyShield => Some(|e| &mut e.es),
+        InternalId::Ward => Some(|e| &mut e.ward),
+        InternalId::Block => Some(|e| &mut e.block),
+        InternalId::TotalDps => Some(|e| &mut e.dps),
+        InternalId::PhysicalDps => Some(|e| &mut e.pdps),
+        InternalId::ElementalDps => Some(|e| &mut e.edps),
+        InternalId::Crit => Some(|e| &mut e.crit),
+        InternalId::Aps => Some(|e| &mut e.aps),
+        InternalId::Spirit => Some(|e| &mut e.spirit),
+        InternalId::ReloadTime => Some(|e| &mut e.reload_time),
+        InternalId::EmptyModifier | InternalId::MagicRarity => None,
+    };
+    if let Some(slot) = slot {
+        *slot(equipment) = Some(value()?);
+    }
+    match id {
+        InternalId::ElementalDps => {
+            if let Some(Extra::Elemental(elemental)) = &search.extra {
+                let others: Vec<&String> = match elemental.choice {
+                    Element::Any => Vec::new(),
+                    Element::Fire => refs.cold.iter().chain(&refs.lightning).collect(),
+                    Element::Cold => refs.fire.iter().chain(&refs.lightning).collect(),
+                    Element::Lightning => refs.fire.iter().chain(&refs.cold).collect(),
+                };
+                if !others.is_empty() {
+                    query.stats.push(StatGroup {
+                        filters: others
+                            .into_iter()
+                            .map(|id| StatEntry {
+                                id: id.clone(),
+                                value: None,
+                                disabled: None,
+                            })
+                            .collect(),
+                        ..group(GroupType::Not)
+                    });
+                }
+            }
+        }
+        InternalId::MagicRarity => {
+            query.filters.type_filters.filters.rarity = Some(OptionValue::new("magic"));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::filters::item::item_filters;
+    use crate::filters::model::PresetKind;
+    use crate::filters::test_support::{DATA, parse, preset};
+    use crate::item::Item;
+    use serde_json::{Value, json};
+
+    const OPTIONS: TradeOptions = TradeOptions { collapse: true };
+
+    fn refs() -> QueryRefs {
+        QueryRefs::new(&DATA).unwrap()
+    }
+
+    fn body(item: &Item, kind: PresetKind) -> Value {
+        let preset = preset(item, kind);
+        let request = build_search(&preset.item, &preset.stats, &OPTIONS, &refs()).unwrap();
+        serde_json::to_value(request).unwrap()
+    }
+
+    /// The default preset of a game item, as the live check built it.
+    fn recorded_body(fixture: &str, text: &str) {
+        let recorded: Value = serde_json::from_str(
+            &std::fs::read_to_string(format!("tests/fixtures/trade/recorded/{fixture}.json"))
+                .unwrap(),
+        )
+        .unwrap();
+        let item = parse(text);
+        let options = crate::filters::FilterOptions {
+            stat_range: 10,
+            smart_defaults: true,
+        };
+        let presets = crate::filters::presets(&item, &DATA, &options);
+        let preset = presets.active();
+        let request = build_search(&preset.item, &preset.stats, &OPTIONS, &refs()).unwrap();
+        assert_eq!(
+            serde_json::to_value(request).unwrap(),
+            recorded["request"]["body"]
+        );
+    }
+
+    #[test]
+    fn builds_the_recorded_searches() {
+        recorded_body(
+            "search-rare-helmet-filters",
+            crate::fixture_game::RARE_HELMET.text,
+        );
+        recorded_body(
+            "search-magic-crossbow",
+            crate::fixture_game::MAGIC_CROSSBOW.text,
+        );
+    }
+
+    #[test]
+    fn every_ref_is_in_the_data() {
+        let refs = refs();
+        assert!(refs.empty.iter().all(|id| id.starts_with("pseudo.")));
+        assert!(!refs.fire.is_empty() && !refs.cold.is_empty() && !refs.lightning.is_empty());
+    }
+
+    #[test]
+    fn a_rare_searches_its_category_and_the_stats_that_are_on() {
+        let item = parse(crate::fixture_game::RARE_HELMET.text);
+        let body = body(&item, PresetKind::Default);
+        assert_eq!(
+            body["query"]["filters"],
+            json!({
+                "type_filters": { "filters": {
+                    "category": { "option": "armour.helmet" },
+                    "rarity": { "option": "nonunique" },
+                } },
+                "equipment_filters": { "filters": { "es": { "min": 222.0 } } },
+                "misc_filters": { "filters": {
+                    "corrupted": { "option": "false" },
+                    "mirrored": { "option": "false" },
+                    "sanctified": { "option": "false" },
+                } },
+                "trade_filters": { "filters": { "collapse": { "option": "true" } } },
+            })
+        );
+        assert_eq!(body["query"].get("type"), None);
+        let and = &body["query"]["stats"][0];
+        assert_eq!(and["type"], "and");
+        let on: Vec<&str> = and["filters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["disabled"] == false)
+            .map(|f| f["id"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            on,
+            [
+                "pseudo.pseudo_total_elemental_resistance",
+                "pseudo.pseudo_total_life"
+            ]
+        );
+        assert_eq!(body["sort"], json!({ "price": "asc" }));
+    }
+
+    #[test]
+    fn the_base_item_preset_searches_the_base_type() {
+        let item = parse(crate::fixture_game::RARE_HELMET.text);
+        let body = body(&item, PresetKind::BaseItem);
+        assert_eq!(body["query"]["type"], "Kamasan Tiara");
+        assert_eq!(
+            body["query"]["filters"]["type_filters"]["filters"]["ilvl"],
+            json!({ "min": 78.0 })
+        );
+        assert_eq!(
+            body["query"]["filters"]["misc_filters"]["filters"]["fractured_item"],
+            json!({ "option": "false" })
+        );
+    }
+
+    #[test]
+    fn a_magic_crossbow_searches_no_cannons_and_its_damage() {
+        let item = parse(crate::fixture_game::MAGIC_CROSSBOW.text);
+        let body = body(&item, PresetKind::Default);
+        let equipment = &body["query"]["filters"]["equipment_filters"]["filters"];
+        assert_eq!(equipment["dps"], json!({ "min": 100.0 }));
+        assert_eq!(equipment["edps"], json!({ "min": 31.0 }));
+        assert_eq!(equipment["pdps"], json!({ "min": 69.0 }));
+        let not = &body["query"]["stats"][1];
+        assert_eq!(
+            not,
+            &json!({ "type": "not", "filters": [
+                { "id": "implicit.stat_3663551379", "value": {}, "disabled": false }
+            ], "disabled": false })
+        );
+    }
+
+    #[test]
+    fn inverted_stats_swap_and_negate_their_range() {
+        let item = parse(crate::fixture_game::RARE_HELMET.text);
+        let mut stat = preset(&item, PresetKind::Default).stats.remove(1);
+        stat.search.min = Some(10.0);
+        stat.search.max = None;
+        stat.search.invert = true;
+        stat.search.option = Some(2.0);
+        let entry = entry("explicit.stat_1", &stat).unwrap();
+        assert_eq!(entry.id, "explicit.stat_1|2");
+        assert_eq!(
+            entry.value,
+            Some(Range {
+                min: None,
+                max: Some(-10.0)
+            })
+        );
+    }
+
+    #[test]
+    fn a_value_that_is_not_a_number_fails_the_query() {
+        let item = parse(crate::fixture_game::RARE_HELMET.text);
+        let mut preset = preset(&item, PresetKind::Default);
+        preset.stats[1].search.min = Some(f64::NAN);
+        let result = build_search(&preset.item, &preset.stats, &OPTIONS, &refs());
+        assert!(matches!(result, Err(QueryError::NotFinite(_))));
+    }
+
+    // Ported from Exiled Exchange 2 renderer/specs/web/price-check/trade/pathofexile-trade.test.ts
+    // ("unrevealed mods count") @ a025aebe (MIT).
+    fn unrevealed(count: u32) -> Value {
+        let item = parse(crate::fixture_items::HEART_OF_THE_WELL.text);
+        let mut filters = item_filters(&item, false);
+        let unrevealed = filters.unrevealed.as_mut().unwrap();
+        assert_eq!((unrevealed.value, unrevealed.enabled), (5, true));
+        unrevealed.value = count;
+        let request = build_search(&filters, &[], &OPTIONS, &refs()).unwrap();
+        serde_json::to_value(request).unwrap()
+    }
+
+    #[test]
+    fn unrevealed_modifiers_search_the_count_shown() {
+        let body = unrevealed(2);
+        assert_eq!(
+            body["query"]["stats"][0]["filters"][0],
+            json!({ "id": UNREVEALED_COUNT, "value": { "min": 2.0 }, "disabled": false })
+        );
+        assert_eq!(
+            body["query"]["filters"]["misc_filters"]["filters"]["veiled"],
+            json!({ "option": "true" })
+        );
+    }
+
+    #[test]
+    fn unrevealed_modifiers_drop_a_count_of_0() {
+        let body = unrevealed(0);
+        assert_eq!(body["query"]["stats"][0]["filters"], json!([]));
+        assert_eq!(
+            body["query"]["filters"]["misc_filters"]["filters"]["veiled"],
+            json!({ "option": "true" })
+        );
+    }
+}

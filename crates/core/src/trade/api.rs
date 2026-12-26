@@ -21,6 +21,8 @@ pub struct Query {
     #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
     pub item_type: Option<String>,
     pub stats: Vec<StatGroup>,
+    #[serde(skip_serializing_if = "Filters::is_empty")]
+    pub filters: Filters,
 }
 
 /// `{"option": "…"}`, the site's shape for a choice.
@@ -35,13 +37,51 @@ impl OptionValue {
             option: option.to_owned(),
         }
     }
+
+    /// The site's yes/no choice: `"true"` or `"false"`.
+    pub fn flag(value: bool) -> Self {
+        Self::new(if value { "true" } else { "false" })
+    }
+}
+
+/// A minimum and a maximum; either may be left out.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct Range {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+}
+
+impl Range {
+    pub fn min(min: f64) -> Self {
+        Self {
+            min: Some(min),
+            max: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct StatGroup {
     #[serde(rename = "type")]
     pub group_type: GroupType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Range>,
     pub filters: Vec<StatEntry>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+}
+
+impl StatGroup {
+    pub fn and() -> Self {
+        Self {
+            group_type: GroupType::And,
+            value: None,
+            filters: Vec::new(),
+            disabled: None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -55,6 +95,124 @@ pub enum GroupType {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct StatEntry {
     pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub value: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub disabled: Option<bool>,
+}
+
+/// The search's filter groups; each is sent only when it has a filter.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Filters {
+    #[serde(skip_serializing_if = "Group::is_empty")]
+    pub type_filters: Group<TypeFilters>,
+    #[serde(skip_serializing_if = "Group::is_empty")]
+    pub equipment_filters: Group<EquipmentFilters>,
+    #[serde(skip_serializing_if = "Group::is_empty")]
+    pub req_filters: Group<ReqFilters>,
+    #[serde(skip_serializing_if = "Group::is_empty")]
+    pub map_filters: Group<MapFilters>,
+    #[serde(skip_serializing_if = "Group::is_empty")]
+    pub misc_filters: Group<MiscFilters>,
+    #[serde(skip_serializing_if = "Group::is_empty")]
+    pub trade_filters: Group<TradeFilters>,
+}
+
+impl Filters {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct Group<T> {
+    pub filters: T,
+}
+
+impl<T: Default + PartialEq> Group<T> {
+    pub fn is_empty(&self) -> bool {
+        self.filters == T::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct TypeFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rarity: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ilvl: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quality: Option<Range>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct EquipmentFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ar: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ev: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub es: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ward: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub block: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dps: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdps: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edps: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crit: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aps: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub spirit: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reload_time: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rune_sockets: Option<Range>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ReqFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lvl: Option<Range>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct MapFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_tier: Option<Range>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct MiscFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identified: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unidentified_tier: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub corrupted: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub twice_corrupted: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fractured_item: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mirrored: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sanctified: Option<OptionValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub veiled: Option<OptionValue>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct TradeFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collapse: Option<OptionValue>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

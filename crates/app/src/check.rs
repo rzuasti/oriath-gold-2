@@ -1,19 +1,17 @@
 //! `oriath-gold check --json`: a headless price check against the live trade site, run by hand.
 //!
-//! For now it searches by name and base (or the exchange for stackables) without filters; the filters land per item
-//! kind (M2).
+//! The active preset's filters are searched as built: what the panel would search before any edit.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use og_core::data::{DataError, GameData, TradeData};
-use og_core::item::{Item, Rarity};
+use og_core::filters::{self, FilterOptions, StatFilter, Target};
 use og_core::parser::{self, ParseError};
-use og_core::trade::api::{
-    ExchangeRequest, GroupType, OptionValue, Query, SearchRequest, Sort, StatGroup,
-};
-use og_core::trade::client::{Client, DataList, FETCH_PAGE, SEARCH_WAIT_LIMIT, TradeError};
+use og_core::trade::api::ExchangeRequest;
+use og_core::trade::client::{Client, DataList, TradeError};
 use og_core::trade::limiter::{Limiter, LimiterState};
+use og_core::trade::query::{self, QueryError, QueryRefs, TradeOptions};
 use og_core::trade::transport::{HttpTransport, Transport};
 use serde_json::{Value, json};
 
@@ -22,8 +20,6 @@ use crate::record::Recorder;
 
 /// The trade lists are downloaded again when older than this (owner answer 16).
 const TRADE_DATA_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
-/// Pages fetched by this first version of the check.
-const PAGES: usize = 2;
 /// Currencies a buyer pays with on the exchange, most valuable first.
 const PAY_WITH: [&str; 3] = ["divine", "exalted", "chaos"];
 
@@ -37,6 +33,8 @@ pub enum CheckError {
     Data(#[from] DataError),
     #[error(transparent)]
     Parse(#[from] ParseError),
+    #[error(transparent)]
+    Query(#[from] QueryError),
     #[error(transparent)]
     Trade(#[from] TradeError),
 }
@@ -94,7 +92,19 @@ async fn check_with<T: Transport>(
         "rarity": item.rarity,
     });
 
-    if let Some(tag) = &item.base.trade_tag {
+    let options = FilterOptions {
+        stat_range: config.stat_range,
+        smart_defaults: config.smart_defaults,
+    };
+    let presets = filters::presets(&item, &data, &options);
+    let preset = presets.active();
+    let stats: Vec<_> = preset.stats.iter().map(stat_summary).collect();
+    let searched = json!({ "preset": preset.kind, "item": preset.item, "stats": stats });
+
+    // Stackables with nothing to filter go to the exchange.
+    if let Some(tag) = &item.base.trade_tag
+        && !preset.stats.iter().any(|f| f.search.enabled)
+    {
         let have = PAY_WITH
             .iter()
             .filter(|c| **c != tag.as_str())
@@ -107,57 +117,42 @@ async fn check_with<T: Transport>(
         );
     }
 
-    let request = search_by_name(&item);
-    let search = client.search(league, &request).await?;
-    let mut listings = Vec::new();
-    let mut partial = false;
-    for page in search.result.chunks(FETCH_PAGE).take(PAGES) {
-        match client
-            .fetch(&search.id, page, Some(SEARCH_WAIT_LIMIT))
-            .await
-        {
-            Ok(found) => listings.extend(found),
-            // A page that would wait too long ends the check with what it has.
-            Err(TradeError::RateLimited { .. }) => {
-                partial = true;
-                break;
-            }
-            Err(error) => return Err(error.into()),
-        }
-    }
+    let refs = QueryRefs::new(&data)?;
+    let trade = TradeOptions {
+        collapse: config.collapse_by_account,
+    };
+    let request = query::build_search(&preset.item, &preset.stats, &trade, &refs)?;
+    let outcome = og_core::trade::check::search(client, league, &request).await?;
     Ok(json!({
         "league": league,
         "item": summary,
+        "filters": searched,
         "search": request,
         "outcome": {
-            "query_id": search.id,
-            "total": search.total,
-            "inexact": search.inexact,
-            "partial": partial,
-            "listings": listings,
+            "query_id": outcome.query_id,
+            "total": outcome.total,
+            "inexact": outcome.inexact,
+            "partial": outcome.partial,
+            "rows": outcome.rows,
         },
     }))
 }
 
-/// A search by the item's name (uniques) and base, with no filters yet.
-fn search_by_name(item: &Item) -> SearchRequest {
-    let unique = item.rarity == Some(Rarity::Unique);
-    let base = match &item.base.unique {
-        Some(unique) => unique.base.clone(),
-        None => item.base.ref_name.clone(),
+/// A stat filter in one line: what it is, whether it is on, and its range.
+fn stat_summary(filter: &StatFilter) -> serde_json::Value {
+    let target = match &filter.search.target {
+        Target::Stat(ids) => json!(ids),
+        Target::Internal(id) => json!(id),
     };
-    SearchRequest {
-        query: Query {
-            status: OptionValue::new("securable"),
-            name: unique.then(|| item.base.ref_name.clone()),
-            item_type: Some(base),
-            stats: vec![StatGroup {
-                group_type: GroupType::And,
-                filters: Vec::new(),
-            }],
-        },
-        sort: Sort::default(),
-    }
+    json!({
+        "on": filter.search.enabled,
+        "text": filter.view.text,
+        "tag": filter.view.tag,
+        "target": target,
+        "min": filter.search.min,
+        "max": filter.search.max,
+        "hidden": filter.view.hidden,
+    })
 }
 
 /// Private leagues are not in the public list: `Name (PL123)`.

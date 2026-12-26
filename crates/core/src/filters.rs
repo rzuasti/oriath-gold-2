@@ -1,7 +1,9 @@
-// Ported from Exiled Exchange 2 renderer/src/web/price-check/filters/create-presets.ts @ a025aebe (MIT).
+// Ported from Exiled Exchange 2 renderer/src/web/price-check/filters/create-presets.ts @ a025aebe (MIT), with the
+// hooks of Kalandra renderer/src/web/price-check/filters/create-presets.ts @ 32381f70 (AGPL-3.0).
 //! Builds trade-search filters and their default selection from a parsed item.
 
 pub mod anointments;
+pub mod base_resistance;
 pub mod common;
 pub mod item;
 pub mod model;
@@ -11,7 +13,8 @@ pub mod q20;
 pub mod roll;
 pub mod stats;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
+pub mod value;
 
 pub use model::*;
 
@@ -27,20 +30,32 @@ pub fn presets(item: &Item, data: &GameData, options: &FilterOptions) -> Presets
         item: item::item_filters(item, true),
         stats: stats::exact_stat_filters(item, data, options.stat_range),
     };
+    let base_item = || Preset {
+        stats: base_resistance::total_resistance_of_base(
+            exact(PresetKind::BaseItem).stats,
+            item,
+            data,
+            options.stat_range,
+        ),
+        ..exact(PresetKind::BaseItem)
+    };
     if exact_only(item) {
         return Presets {
             active: PresetKind::Exact,
             presets: vec![exact(PresetKind::Exact)],
         };
     }
-    let default = Preset {
+    let mut default = Preset {
         kind: PresetKind::Default,
         item: item::item_filters(item, false),
-        stats: stats::default_stat_filters(item, data, options.stat_range),
+        stats: stats::default_stat_filters(item, data, options),
     };
+    if options.smart_defaults {
+        value::enable_base_item_level(&mut default.item, &default.stats, item);
+    }
     let mut presets = vec![default];
     if !likely_finished(item) && has_crafting_value(item) {
-        presets.push(exact(PresetKind::BaseItem));
+        presets.push(base_item());
     }
     Presets {
         active: PresetKind::Default,

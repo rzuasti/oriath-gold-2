@@ -285,66 +285,9 @@ fn valid_id(id: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::VecDeque;
-    use std::sync::Mutex;
-
     use super::*;
-    use crate::trade::api::{GroupType, OptionValue, Query, Sort, StatGroup};
-    use crate::trade::transport::Response;
-
-    /// Answers with queued responses and keeps the requests it got.
-    #[derive(Default)]
-    struct Replay {
-        responses: Mutex<VecDeque<Result<Response, TransportError>>>,
-        requests: Mutex<Vec<Request>>,
-    }
-
-    impl Replay {
-        fn answer(self, status: u16, headers: &[(&str, &str)], body: &str) -> Self {
-            self.responses.lock().unwrap().push_back(Ok(Response {
-                status,
-                headers: headers
-                    .iter()
-                    .map(|(n, v)| ((*n).to_owned(), (*v).to_owned()))
-                    .collect(),
-                body: body.as_bytes().to_vec(),
-            }));
-            self
-        }
-
-        fn fail(self) -> Self {
-            self.responses
-                .lock()
-                .unwrap()
-                .push_back(Err(TransportError::Failed("connection refused".into())));
-            self
-        }
-    }
-
-    impl Transport for Replay {
-        async fn send(&self, request: Request, _: usize) -> Result<Response, TransportError> {
-            self.requests.lock().unwrap().push(request);
-            self.responses
-                .lock()
-                .unwrap()
-                .pop_front()
-                .expect("a queued response")
-        }
-    }
-
-    /// Queues a response recorded with `oriath-gold check --record`.
-    fn recorded(replay: Replay, fixture: &str) -> Replay {
-        let recorded: serde_json::Value = serde_json::from_str(fixture).unwrap();
-        let response = &recorded["response"];
-        let headers: Vec<(&str, &str)> = response["headers"]
-            .as_object()
-            .unwrap()
-            .iter()
-            .map(|(n, v)| (n.as_str(), v.as_str().unwrap()))
-            .collect();
-        let status = response["status"].as_u64().unwrap() as u16;
-        replay.answer(status, &headers, &response["body"].to_string())
-    }
+    use crate::trade::api::{Filters, OptionValue, Query, Sort, StatGroup};
+    use crate::trade::replay::{Replay, recorded};
 
     fn client(replay: Replay) -> Client<Replay> {
         Client::new(replay, Limiter::new())
@@ -356,10 +299,8 @@ mod tests {
                 status: OptionValue::new("securable"),
                 name: None,
                 item_type: Some("Rider Bow".into()),
-                stats: vec![StatGroup {
-                    group_type: GroupType::And,
-                    filters: Vec::new(),
-                }],
+                stats: vec![StatGroup::and()],
+                filters: Filters::default(),
             },
             sort: Sort::default(),
         }

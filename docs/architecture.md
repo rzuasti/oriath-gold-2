@@ -249,3 +249,12 @@ Filters (M2):
   anointments, talisman tiers, base percentile, `metaNotFilter`, the `percent-merge` and `flag-merge` hints.
 - EE2's `filterPseudoSources` tests (a private helper, through mocks) are not ported; its three tautological
   missing-fractured tests are ported with real assertions.
+- Smart defaults (Kalandra's value filters) are a config key; Kalandra ties them to its price estimate.
+- The base resistance total reuses the pseudo totals of the whole item; Kalandra does the same through its context.
+- The flask rule that searches charge recovery without "reduced effect" is not ported: neither stat is in PoE 2.
+
+Query and search (M2):
+
+- The request is typed; a value that is not a finite number fails the query instead of being sent as `null`.
+- Search pages: the first two at once, then one at a time while too few rows came back, as EE2; a page that would
+  wait more than 1.5 s for the rate limits ends the search with what it has (`partial`). EE2 queues it.
