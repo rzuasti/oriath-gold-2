@@ -163,4 +163,13 @@ The project is AGPL-3.0-only and contains ported code under two licenses.
 Deliberate differences per ported unit: features dropped, bugs not carried over, behaviour changed. A later port
 from a newer upstream commit starts by reading this list.
 
-None yet.
+**Game data** (`og-core::data`, from EE2 `renderer/src/assets/data/`; [design](ports/m1-data-and-parser.md)):
+
+- Parsed once at start into maps; EE2 keeps the ndjson text and parses a line per lookup through hash index files.
+- Only the fields the parser uses are read; categories are an enum (unknown ones read as `Unknown`, which a test
+  rejects).
+- A match string or ref in two records, or a unique whose records are not next to each other, fails the load.
+- Rune effects: `TowerShield` applies to tower shields (the data's "Shield"); categories no item has (`Claw`) are
+  dropped. EE2 matches neither.
+- Not ported: the variant pick by `disc` (no record has it; a test guards), rune tables grouped by name, language
+  loading, name iterators, drop table, patrons, the index builder.

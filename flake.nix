@@ -36,7 +36,11 @@
       craneLib = crane.mkLib pkgs;
       commonArgs = {
         pname = "oriath-gold";
-        src = craneLib.cleanCargoSource ./.;
+        # The game data is embedded in the binary.
+        src = pkgs.lib.fileset.toSource {
+          root = ./.;
+          fileset = pkgs.lib.fileset.unions [(craneLib.fileset.commonCargoSources ./.) ./data];
+        };
         strictDeps = true;
         nativeBuildInputs = [pkgs.pkg-config];
         buildInputs = runtimeLibsFor pkgs; # smithay-client-toolkit links libxkbcommon

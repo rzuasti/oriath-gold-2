@@ -103,11 +103,12 @@ Exit:
 
 ## M1 — Data and parser
 
-- [ ] `scripts/sync-data.sh`: copy EE2's English `items.ndjson` and `stats.ndjson` at a pinned commit into `data/`,
+- [x] `scripts/sync-data.sh`: copy EE2's English `items.ndjson` and `stats.ndjson` at a pinned commit into `data/`,
       write `data/PROVENANCE`
-- [ ] Review before and design for the data shape, item model and parser ([porting process](#porting-process));
-      findings and design presented to the owner
-- [ ] Data loading and lookup tables (`og-core::data`)
+- [x] Review before and design for the data shape, item model and parser ([porting process](#porting-process));
+      findings and design presented to the owner ([design](ports/m1-data-and-parser.md),
+      [decision 31](decisions.md))
+- [x] Data loading and lookup tables (`og-core::data`)
 - [ ] Item model (`og-core::item`), from EE2's `ParsedItem.ts`
 - [ ] Parser (`og-core::parser`), from EE2's `renderer/src/parser/`
   - [ ] Game labels as English constants (not synced data)

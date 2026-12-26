@@ -1,0 +1,8 @@
+# Written by scripts/sync-data.sh. Do not edit data/ by hand.
+source: https://github.com/Kvan7/Exiled-Exchange-2 (MIT)
+commit: a025aebee21c7cda8076186806df482bba791204
+path: renderer/public/data/en
+synced: 2026-12-26
+sha256:
+  9dd37d4d8358d5e24f1ef544e58cd15d591470b825f700ba2eb89fdee3ea54c4  items.ndjson
+  8235fab5262ae4776603af279c0eb688ba0826d4bfc4772a456b12d55201a542  stats.ndjson

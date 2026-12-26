@@ -1,1 +1,1 @@
-//! Turns the text the game copies (Ctrl+Alt+C) into an `item`.
+//! Turns the text the game copies (Ctrl+C) into an `item`.

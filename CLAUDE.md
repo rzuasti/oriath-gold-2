@@ -24,8 +24,8 @@ are done.
 | `crates/ui` (`og-ui`) | egui views |
 | `crates/app` (`oriath-gold`) | The binary: daemon, socket commands, headless commands |
 | `crates/prices` (`og-prices`) | Price service that runs on the homelab |
-| `data/` | Game data synced from EE2 (created in milestone 1) |
-| `scripts/` | `check.sh`, `deploy.sh` and, later, the data sync |
+| `data/` | Game data synced from EE2 by `scripts/sync-data.sh` |
+| `scripts/` | `check.sh`, `deploy.sh`, `sync-data.sh` |
 
 ## Commands
 
@@ -38,6 +38,7 @@ Run inside `nix develop` (clippy and rustfmt are only in the dev shell).
 | `cargo test --workspace` | Test |
 | `scripts/check.sh` | Format check, lint and tests, in one go |
 | `cargo run -p oriath-gold -- --help` | Run the app |
+| `scripts/sync-data.sh [commit]` | Copy EE2's English data at the pinned (or given) commit into `data/` |
 | `scripts/deploy.sh [host]` | Build this working tree, copy it to a host (default `umbu`) and restart its dev daemon |
 
 ## Rules

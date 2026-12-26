@@ -160,6 +160,15 @@ Test helpers: `specs/helper.ts` (151) port; `specs/vitest.setup.ts` (172, Electr
 | Price service categories | `renderer/public/data/namespaceMap.json` (2.5 KB) | — | in price service tests | — | poe.ninja categories to fetch and their price-file sections | none | port | As a Rust table in `og-prices` (Q10) |
 | Query tests | `renderer/specs/.../pathofexile-trade.test.ts`, `property-filters.test.ts` | — | 436 | query building | Cases for EE2-derived query building | none | port | EE2 has none (Q11); plus cases from requests recorded by hand |
 
+## Changes from the M1 design review (2026-12-26)
+
+From [ports/m1-data-and-parser](ports/m1-data-and-parser.md), approved by the owner:
+
+- Drop `pickCorrectVariant` (no synced item has `disc`), the rune tables grouped by name (`augmentsToLookup`,
+  `groupAugments`; only the trade-id index is used), `isArmourOrWeaponOrCaster` and `replaceHashWithValues`.
+- The catalyst table becomes a constant instead of being read from the data.
+- The trade-data fallback in base lookup is ported (as answer 2 says; the "Base lookup" row predates it).
+
 ## Owner answers (2026-12-26)
 
 | # | Question | Answer |
