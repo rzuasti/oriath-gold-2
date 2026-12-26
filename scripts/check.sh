@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Everything CI checks: format, lints, tests.
+# All checks: format, lints, tests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

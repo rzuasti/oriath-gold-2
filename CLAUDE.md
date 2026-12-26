@@ -35,7 +35,7 @@ Run inside `nix develop` (clippy and rustfmt are only in the dev shell).
 | `cargo fmt --all` | Format |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Lint |
 | `cargo test --workspace` | Test |
-| `scripts/check.sh` | Format check, lint and tests; what CI runs |
+| `scripts/check.sh` | Format check, lint and tests, in one go |
 | `cargo run -p oriath-gold -- --help` | Run the app |
 
 ## Rules
@@ -103,5 +103,5 @@ Run inside `nix develop` (clippy and rustfmt are only in the dev shell).
 - Milestone tasks live in `docs/plan.md`; tick them as they are done.
 - Track follow-ups outside the plan (upstream PRs to check, things to revisit later) as GitHub issues with a due date
   in the body, never as memories: work spans multiple workstations.
-- After updating `flake.lock`, keep `RUST_VERSION` in `.github/workflows/ci.yml` in step with the dev shell's rustc.
+- There is no CI for now: checks run locally. Add GitHub workflows only when a task needs them.
 - Never add or commit `.env` files or any file containing secrets (the trade-site session cookie included).

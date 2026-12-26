@@ -32,7 +32,7 @@ Each is cheap to change before the milestone named.
 
 ## Conventions taken from the owner's other Rust projects (2026-12-25)
 
-Rows 17–19 were decided with the owner; row 20 was chosen without asking.
+Rows 17–19 and 21 were decided with the owner; row 20 was chosen without asking.
 
 | # | Decision | Choice | Consequence |
 | --- | --- | --- | --- |
@@ -40,3 +40,4 @@ Rows 17–19 were decided with the owner; row 20 was chosen without asking.
 | 18 | Follow-ups | Milestone tasks in [plan](plan.md); anything outside it as a GitHub issue with a due date. Never agent memories. | Work can move between workstations. GitHub issues have no due-date field, so the date goes in the body. |
 | 19 | Errors and logs | Typed error enums derived with `thiserror`; `tracing` for logs. | `thiserror` is a workspace dependency from the skeleton on. |
 | 20 | CI toolchain | CI installs the rustc version the Nix dev shell has (`RUST_VERSION` in `ci.yml`). Refines 16. | Bump it with `flake.lock`. A new stable clippy cannot fail CI on its own. |
+| 21 | CI | None for now: `scripts/check.sh` runs locally, which is faster. Replaces 20 and the Actions part of 8. | GitHub Actions comes back when something needs it (plan M5, M6); pin its Rust to the dev shell's then. |

@@ -83,8 +83,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - Every other new or changed component gets tests in the same change.
 - Exempt: the M0 prototype and the platform backends. They are tested by hand against the checklist in the plan; keep
   them thin so there is little to test.
-- `scripts/check.sh` is what CI runs: format check, clippy on all targets and features with warnings as errors, tests.
-  CI installs the rustc version of the Nix dev shell.
+- `scripts/check.sh` runs every check locally: format check, clippy on all targets and features with warnings as
+  errors, tests. There is no CI for now ([decision 21](decisions.md)).
 
 ## Provenance
 
