@@ -1,0 +1,753 @@
+//! Rate limiter driven by the trade site's `X-Rate-Limit-*` and `Retry-After` headers.
+//!
+//! Limits are kept per policy (`X-Rate-Limit-Policy`); each endpoint uses the policy its last response named. An
+//! endpoint with no known policy sends one request at a time until headers arrive. Nothing is retried: a request that
+//! would break a limit waits, or is refused when the caller does not want to wait.
+
+use std::collections::{HashMap, VecDeque};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde::{Deserialize, Serialize};
+use tokio::sync::Notify;
+
+/// Added to every window: our clock and the site's do not start a window at the same moment.
+const WINDOW_MARGIN: Duration = Duration::from_secs(2);
+/// Bounds for a saved state; anything outside is not trusted.
+const MAX_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
+const MAX_SAVED_HITS: usize = 1000;
+
+/// The trade site's endpoints, each limited by a policy the site names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Endpoint {
+    Search,
+    Fetch,
+    Exchange,
+    Leagues,
+    Data,
+}
+
+/// When a request may be sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wait {
+    Now,
+    Until(SystemTime),
+    /// The endpoint's policy is unknown and a request is in flight: wait for its response.
+    ForResponse,
+}
+
+/// The limits the site reported, and the requests sent under them.
+#[derive(Debug, Default)]
+struct Limits {
+    policies: HashMap<String, Policy>,
+    endpoint_policy: HashMap<Endpoint, String>,
+    in_flight: HashMap<Endpoint, u32>,
+}
+
+#[derive(Debug, Default)]
+struct Policy {
+    rules: Vec<Rule>,
+    restricted_until: Option<SystemTime>,
+}
+
+#[derive(Debug)]
+struct Rule {
+    name: String,
+    max: u32,
+    window: Duration,
+    penalty: Duration,
+    /// Send times, oldest first.
+    hits: VecDeque<SystemTime>,
+}
+
+impl Rule {
+    fn prune(&mut self, now: SystemTime) {
+        while self
+            .hits
+            .front()
+            .is_some_and(|hit| *hit + self.window + WINDOW_MARGIN <= now)
+        {
+            self.hits.pop_front();
+        }
+    }
+
+    /// When the rule allows one more hit.
+    fn earliest(&mut self, now: SystemTime) -> SystemTime {
+        self.prune(now);
+        let count = self.hits.len();
+        if count < self.max as usize {
+            return now;
+        }
+        // The hit that must leave the window for the count to drop below the maximum.
+        self.hits[count - self.max as usize] + self.window + WINDOW_MARGIN
+    }
+}
+
+impl Limits {
+    fn wait(&mut self, endpoint: Endpoint, now: SystemTime) -> Wait {
+        let Some(policy) = self
+            .endpoint_policy
+            .get(&endpoint)
+            .and_then(|name| self.policies.get_mut(name))
+        else {
+            return if self.in_flight.get(&endpoint).copied().unwrap_or(0) > 0 {
+                Wait::ForResponse
+            } else {
+                Wait::Now
+            };
+        };
+        let mut earliest = now;
+        if let Some(until) = policy.restricted_until {
+            earliest = earliest.max(until);
+        }
+        for rule in &mut policy.rules {
+            earliest = earliest.max(rule.earliest(now));
+        }
+        if earliest > now {
+            Wait::Until(earliest)
+        } else {
+            Wait::Now
+        }
+    }
+
+    fn send(&mut self, endpoint: Endpoint, now: SystemTime) {
+        *self.in_flight.entry(endpoint).or_default() += 1;
+        if let Some(policy) = self
+            .endpoint_policy
+            .get(&endpoint)
+            .and_then(|name| self.policies.get_mut(name))
+        {
+            for rule in &mut policy.rules {
+                rule.hits.push_back(now);
+            }
+        }
+    }
+
+    fn release(&mut self, endpoint: Endpoint) {
+        if let Some(count) = self.in_flight.get_mut(&endpoint) {
+            *count = count.saturating_sub(1);
+        }
+    }
+
+    /// Reads a response's headers. Returns the time the site restricts the policy until, if it does.
+    fn update(
+        &mut self,
+        endpoint: Endpoint,
+        headers: &Headers,
+        now: SystemTime,
+    ) -> Option<SystemTime> {
+        let retry_after = headers
+            .get("retry-after")
+            .and_then(|v| v.trim().parse::<u64>().ok())
+            .map(Duration::from_secs);
+        let Some(name) = headers.get("x-rate-limit-policy").map(str::trim) else {
+            // No policy named: only `Retry-After` applies, to the policy the endpoint had.
+            let policy = self
+                .endpoint_policy
+                .get(&endpoint)
+                .and_then(|name| self.policies.get_mut(name))?;
+            return restrict(policy, retry_after, now);
+        };
+        if !valid_name(name) {
+            tracing::warn!(policy = name, "unreadable rate-limit policy name");
+            return None;
+        }
+        self.endpoint_policy.insert(endpoint, name.to_owned());
+        let policy = self.policies.entry(name.to_owned()).or_default();
+
+        let mut all_readable = true;
+        let mut seen: Vec<(String, Duration)> = Vec::new();
+        let mut restriction = retry_after;
+        let rule_names = headers.get("x-rate-limit-rules").unwrap_or_default();
+        for rule_name in rule_names
+            .split(',')
+            .map(str::trim)
+            .filter(|n| !n.is_empty())
+        {
+            let parsed = valid_name(rule_name)
+                .then(|| {
+                    let lower = rule_name.to_ascii_lowercase();
+                    let limits = parse_entries(headers.get(&format!("x-rate-limit-{lower}"))?)?;
+                    let states =
+                        parse_entries(headers.get(&format!("x-rate-limit-{lower}-state"))?)?;
+                    (limits.len() == states.len()).then_some((limits, states))
+                })
+                .flatten();
+            let Some((limits, states)) = parsed else {
+                tracing::warn!(rule = rule_name, "unreadable rate-limit rule");
+                all_readable = false;
+                continue;
+            };
+            for ([max, window, penalty], [hits, _, restricted]) in limits.into_iter().zip(states) {
+                if max == 0 || window == 0 {
+                    all_readable = false;
+                    continue;
+                }
+                let window = Duration::from_secs(window.into());
+                seen.push((rule_name.to_owned(), window));
+                let rule = match policy
+                    .rules
+                    .iter_mut()
+                    .position(|r| r.name == rule_name && r.window == window)
+                {
+                    Some(index) => &mut policy.rules[index],
+                    None => {
+                        policy.rules.push(Rule {
+                            name: rule_name.to_owned(),
+                            max,
+                            window,
+                            penalty: Duration::ZERO,
+                            hits: VecDeque::new(),
+                        });
+                        policy.rules.last_mut().expect("just pushed")
+                    }
+                };
+                rule.max = max;
+                rule.penalty = Duration::from_secs(penalty.into());
+                rule.prune(now);
+                // The site counts hits we did not see (another client, a restart): count them as now.
+                for _ in rule.hits.len()..hits as usize {
+                    rule.hits.push_back(now);
+                }
+                if restricted > 0 {
+                    let seconds = Duration::from_secs(restricted.into());
+                    restriction = Some(restriction.map_or(seconds, |r| r.max(seconds)));
+                }
+            }
+        }
+        if all_readable {
+            policy.rules.retain(|rule| {
+                seen.iter()
+                    .any(|(n, w)| *n == rule.name && *w == rule.window)
+            });
+        }
+        restrict(policy, restriction, now)
+    }
+}
+
+/// Restricts a policy for `duration` from now, never shortening a restriction already in place.
+fn restrict(
+    policy: &mut Policy,
+    duration: Option<Duration>,
+    now: SystemTime,
+) -> Option<SystemTime> {
+    if let Some(duration) = duration {
+        let until = now + duration;
+        policy.restricted_until = Some(policy.restricted_until.map_or(until, |t| t.max(until)));
+    }
+    policy.restricted_until.filter(|until| *until > now)
+}
+
+/// `max:window:penalty` (or `hits:window:restricted`) entries, comma separated; `None` if any entry is unreadable.
+fn parse_entries(value: &str) -> Option<Vec<[u32; 3]>> {
+    value
+        .split(',')
+        .map(|entry| {
+            let mut parts = entry.trim().split(':').map(|n| n.parse::<u32>().ok());
+            let entry = [parts.next()??, parts.next()??, parts.next()??];
+            parts.next().is_none().then_some(entry)
+        })
+        .collect()
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Response headers, names lower-cased.
+pub struct Headers(Vec<(String, String)>);
+
+impl Headers {
+    pub fn new<'a>(headers: impl IntoIterator<Item = (&'a str, &'a str)>) -> Self {
+        Self(
+            headers
+                .into_iter()
+                .map(|(name, value)| (name.to_ascii_lowercase(), value.to_owned()))
+                .collect(),
+        )
+    }
+
+    fn get(&self, name: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+    }
+}
+
+/// A request would wait past what the caller accepts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("rate limited until {until:?}")]
+pub struct RateLimited {
+    pub until: SystemTime,
+}
+
+/// The rate limiter shared by every request to the trade site.
+pub struct Limiter {
+    limits: Mutex<Limits>,
+    changed: Notify,
+    clock: Clock,
+}
+
+impl Default for Limiter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Limiter {
+    pub fn new() -> Self {
+        Self {
+            limits: Mutex::default(),
+            changed: Notify::new(),
+            clock: Clock::new(),
+        }
+    }
+
+    /// Waits until `endpoint` may send. A wait longer than `refuse_after` is refused instead.
+    pub async fn acquire(
+        &self,
+        endpoint: Endpoint,
+        refuse_after: Option<Duration>,
+    ) -> Result<Permit<'_>, RateLimited> {
+        loop {
+            let changed = self.changed.notified();
+            let now = self.clock.now();
+            let wait = {
+                let mut limits = self.lock();
+                let wait = limits.wait(endpoint, now);
+                if wait == Wait::Now {
+                    limits.send(endpoint, now);
+                }
+                wait
+            };
+            match wait {
+                Wait::Now => {
+                    return Ok(Permit {
+                        limiter: self,
+                        endpoint,
+                        done: false,
+                    });
+                }
+                Wait::Until(until) => {
+                    let delay = until.duration_since(now).unwrap_or_default();
+                    if refuse_after.is_some_and(|limit| delay >= limit) {
+                        return Err(RateLimited { until });
+                    }
+                    // Wake at the time, or earlier when a response changes the limits.
+                    let _ = tokio::time::timeout(delay, changed).await;
+                }
+                Wait::ForResponse => changed.await,
+            }
+        }
+    }
+
+    /// The state to save across restarts.
+    pub fn state(&self) -> LimiterState {
+        let limits = self.lock();
+        LimiterState {
+            policies: limits
+                .policies
+                .iter()
+                .map(|(name, policy)| PolicyState {
+                    name: name.clone(),
+                    restricted_until: policy.restricted_until.map(millis),
+                    rules: policy
+                        .rules
+                        .iter()
+                        .map(|rule| RuleState {
+                            name: rule.name.clone(),
+                            max: rule.max,
+                            window: rule.window.as_secs(),
+                            penalty: rule.penalty.as_secs(),
+                            hits: rule.hits.iter().copied().map(millis).collect(),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            endpoints: limits
+                .endpoint_policy
+                .iter()
+                .map(|(endpoint, policy)| (*endpoint, policy.clone()))
+                .collect(),
+        }
+    }
+
+    /// Restores a saved state. It is untrusted input: parts that are not plausible are left out.
+    pub fn restore(&self, state: LimiterState) {
+        let now = self.clock.now();
+        let mut limits = self.lock();
+        for saved in state.policies {
+            if !valid_name(&saved.name) {
+                tracing::warn!("saved rate-limit policy with an unreadable name");
+                continue;
+            }
+            let rules: Option<Vec<Rule>> = saved
+                .rules
+                .into_iter()
+                .map(|rule| {
+                    let window = Duration::from_secs(rule.window);
+                    let plausible = valid_name(&rule.name)
+                        && rule.max > 0
+                        && !window.is_zero()
+                        && window <= MAX_WINDOW
+                        && rule.hits.len() <= MAX_SAVED_HITS;
+                    plausible.then(|| {
+                        let mut hits: Vec<SystemTime> = rule.hits.into_iter().map(time).collect();
+                        hits.sort();
+                        let mut rule = Rule {
+                            name: rule.name,
+                            max: rule.max,
+                            window,
+                            penalty: Duration::from_secs(rule.penalty).min(MAX_WINDOW),
+                            hits: hits.into(),
+                        };
+                        rule.prune(now);
+                        rule
+                    })
+                })
+                .collect();
+            let Some(rules) = rules else {
+                tracing::warn!(policy = saved.name, "saved rate-limit rules left out");
+                continue;
+            };
+            let restricted_until = saved
+                .restricted_until
+                .map(time)
+                .filter(|until| *until > now && *until <= now + MAX_WINDOW);
+            limits.policies.insert(
+                saved.name,
+                Policy {
+                    rules,
+                    restricted_until,
+                },
+            );
+        }
+        for (endpoint, policy) in state.endpoints {
+            if limits.policies.contains_key(&policy) {
+                limits.endpoint_policy.insert(endpoint, policy);
+            }
+        }
+    }
+
+    fn lock(&self) -> MutexGuard<'_, Limits> {
+        // The state stays consistent even if a holder panicked: every update is a few plain assignments.
+        self.limits.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// Leave to send one request. Hand it the response's headers with [`Permit::finish`]; dropped unfinished (no
+/// response), it only frees the endpoint.
+pub struct Permit<'l> {
+    limiter: &'l Limiter,
+    endpoint: Endpoint,
+    done: bool,
+}
+
+impl Permit<'_> {
+    /// Reads the response's rate-limit headers. Returns the time the site restricts requests until, if it does.
+    pub fn finish(mut self, headers: &Headers) -> Option<SystemTime> {
+        self.done = true;
+        let now = self.limiter.clock.now();
+        let restricted = {
+            let mut limits = self.limiter.lock();
+            limits.release(self.endpoint);
+            limits.update(self.endpoint, headers, now)
+        };
+        self.limiter.changed.notify_waiters();
+        restricted
+    }
+}
+
+impl Drop for Permit<'_> {
+    fn drop(&mut self) {
+        if !self.done {
+            self.limiter.lock().release(self.endpoint);
+            self.limiter.changed.notify_waiters();
+        }
+    }
+}
+
+/// Wall-clock time that follows tokio's clock, so tests run on paused time.
+struct Clock {
+    start: SystemTime,
+    started: tokio::time::Instant,
+}
+
+impl Clock {
+    fn new() -> Self {
+        Self {
+            start: SystemTime::now(),
+            started: tokio::time::Instant::now(),
+        }
+    }
+
+    fn now(&self) -> SystemTime {
+        self.start + self.started.elapsed()
+    }
+}
+
+/// The limiter's state as saved to disk. Times are milliseconds since the Unix epoch.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct LimiterState {
+    pub policies: Vec<PolicyState>,
+    pub endpoints: Vec<(Endpoint, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PolicyState {
+    pub name: String,
+    pub restricted_until: Option<u64>,
+    pub rules: Vec<RuleState>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RuleState {
+    pub name: String,
+    pub max: u32,
+    /// Seconds.
+    pub window: u64,
+    /// Seconds.
+    pub penalty: u64,
+    pub hits: Vec<u64>,
+}
+
+fn millis(time: SystemTime) -> u64 {
+    time.duration_since(UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
+}
+
+fn time(millis: u64) -> SystemTime {
+    UNIX_EPOCH + Duration::from_millis(millis)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SECOND: Duration = Duration::from_secs(1);
+
+    fn headers(pairs: &[(&str, &str)]) -> Headers {
+        Headers::new(pairs.iter().copied())
+    }
+
+    /// One `Ip` rule of `max` hits per `window` seconds, with the site's count of hits.
+    fn ip_rule(max: u32, window: u32, hits: u32) -> Headers {
+        let limit = format!("{max}:{window}:60");
+        let state = format!("{hits}:{window}:0");
+        headers(&[
+            ("X-Rate-Limit-Policy", "trade-search-request-limit"),
+            ("X-Rate-Limit-Rules", "Ip"),
+            ("X-Rate-Limit-Ip", &limit),
+            ("X-Rate-Limit-Ip-State", &state),
+        ])
+    }
+
+    #[test]
+    fn entries_parse_strictly() {
+        assert_eq!(
+            parse_entries("8:10:60,15:60:300"),
+            Some(vec![[8, 10, 60], [15, 60, 300]])
+        );
+        for bad in ["", "8:10", "8:10:60:1", "8:x:60", "-1:10:60", "8:10:60,"] {
+            assert_eq!(parse_entries(bad), None, "{bad}");
+        }
+        assert!(valid_name("trade-search-request-limit"));
+        assert!(!valid_name("a b") && !valid_name("") && !valid_name("x/y"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn one_request_at_a_time_before_headers() {
+        let limiter = Limiter::new();
+        let first = limiter.acquire(Endpoint::Search, None).await.unwrap();
+        let second = tokio::time::timeout(60 * SECOND, limiter.acquire(Endpoint::Search, None));
+        assert!(second.await.is_err(), "waits for the first response");
+        // Another endpoint is not held up.
+        drop(limiter.acquire(Endpoint::Fetch, None).await.unwrap());
+        first.finish(&headers(&[]));
+        drop(limiter.acquire(Endpoint::Search, None).await.unwrap());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_full_rule_waits_or_refuses() {
+        let limiter = Limiter::new();
+        let refuse = Some(Duration::from_millis(1500));
+        let permit = limiter.acquire(Endpoint::Search, refuse).await.unwrap();
+        permit.finish(&ip_rule(2, 10, 1));
+        let start = limiter.clock.now();
+        limiter
+            .acquire(Endpoint::Search, refuse)
+            .await
+            .unwrap()
+            .finish(&ip_rule(2, 10, 2));
+        // Two hits in the window: the next is refused, until the first leaves it (10 s + margin).
+        let refused = limiter
+            .acquire(Endpoint::Search, refuse)
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(refused.until, start + 10 * SECOND + WINDOW_MARGIN);
+        // Without a limit it waits that long.
+        limiter.acquire(Endpoint::Search, None).await.unwrap();
+        assert!(limiter.clock.now() >= refused.until);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn retry_after_and_restrictions_hold_requests_back() {
+        let limiter = Limiter::new();
+        let permit = limiter.acquire(Endpoint::Search, None).await.unwrap();
+        let now = limiter.clock.now();
+        let mut too_many = vec![("Retry-After", "30")];
+        let rule = ip_rule(8, 10, 9);
+        too_many.extend(rule.0.iter().map(|(n, v)| (n.as_str(), v.as_str())));
+        let until = permit.finish(&headers(&too_many)).unwrap();
+        assert_eq!(until, now + 30 * SECOND);
+        let refused = limiter
+            .acquire(Endpoint::Search, Some(SECOND))
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(refused.until, until);
+
+        // A restriction in the state header counts too, and is never shortened.
+        let restricted = headers(&[
+            ("X-Rate-Limit-Policy", "trade-search-request-limit"),
+            ("X-Rate-Limit-Rules", "Ip"),
+            ("X-Rate-Limit-Ip", "8:10:60"),
+            ("X-Rate-Limit-Ip-State", "9:10:60"),
+        ]);
+        let mut limits = limiter.lock();
+        assert_eq!(
+            limits.update(Endpoint::Search, &restricted, now),
+            Some(now + 60 * SECOND)
+        );
+        assert_eq!(
+            limits.update(Endpoint::Search, &ip_rule(8, 10, 1), now),
+            Some(now + 60 * SECOND)
+        );
+    }
+
+    #[test]
+    fn site_hits_we_did_not_send_count() {
+        let mut limits = Limits::default();
+        let now = SystemTime::now();
+        limits.update(Endpoint::Search, &ip_rule(3, 10, 3), now);
+        assert_eq!(
+            limits.wait(Endpoint::Search, now),
+            Wait::Until(now + 10 * SECOND + WINDOW_MARGIN)
+        );
+    }
+
+    #[test]
+    fn an_unreadable_rule_keeps_the_known_ones() {
+        let mut limits = Limits::default();
+        let now = SystemTime::now();
+        limits.update(Endpoint::Search, &ip_rule(3, 10, 0), now);
+        let broken = headers(&[
+            ("X-Rate-Limit-Policy", "trade-search-request-limit"),
+            ("X-Rate-Limit-Rules", "Ip"),
+            ("X-Rate-Limit-Ip", "3:10"),
+            ("X-Rate-Limit-Ip-State", "1:10:0"),
+        ]);
+        limits.update(Endpoint::Search, &broken, now);
+        assert_eq!(limits.policies["trade-search-request-limit"].rules.len(), 1);
+        // A readable answer without the rule removes it.
+        let none = headers(&[
+            ("X-Rate-Limit-Policy", "trade-search-request-limit"),
+            ("X-Rate-Limit-Rules", ""),
+        ]);
+        limits.update(Endpoint::Search, &none, now);
+        assert!(
+            limits.policies["trade-search-request-limit"]
+                .rules
+                .is_empty()
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn state_survives_a_restart() {
+        let limiter = Limiter::new();
+        let permit = limiter.acquire(Endpoint::Search, None).await.unwrap();
+        permit.finish(&ip_rule(1, 60, 1));
+        let saved = serde_json::to_string(&limiter.state()).unwrap();
+
+        let restarted = Limiter::new();
+        restarted.restore(serde_json::from_str(&saved).unwrap());
+        let refused = restarted
+            .acquire(Endpoint::Search, Some(SECOND))
+            .await
+            .err();
+        assert!(refused.is_some(), "the hit before the restart still counts");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn implausible_saved_state_is_left_out() {
+        let limiter = Limiter::new();
+        let rule = |max, window, hits: usize| RuleState {
+            name: "Ip".into(),
+            max,
+            window,
+            penalty: 0,
+            hits: vec![millis(limiter.clock.now()); hits],
+        };
+        let policy = |name: &str, rules| PolicyState {
+            name: name.into(),
+            restricted_until: None,
+            rules,
+        };
+        limiter.restore(LimiterState {
+            policies: vec![
+                policy("zero-max", vec![rule(0, 10, 0)]),
+                policy("huge-window", vec![rule(5, 10_000_000, 0)]),
+                policy("too-many-hits", vec![rule(5, 10, 5000)]),
+                policy("bad name", vec![rule(5, 10, 0)]),
+                policy("good", vec![rule(5, 10, 1)]),
+            ],
+            endpoints: vec![
+                (Endpoint::Search, "good".into()),
+                (Endpoint::Fetch, "missing".into()),
+            ],
+        });
+        let limits = limiter.lock();
+        assert_eq!(limits.policies.keys().collect::<Vec<_>>(), ["good"]);
+        assert_eq!(limits.endpoint_policy.len(), 1);
+    }
+
+    /// The site's side of a rule: counts requests in its window and answers 429 past the maximum.
+    struct FakeSite {
+        max: u32,
+        window: Duration,
+        hits: Vec<SystemTime>,
+    }
+
+    impl FakeSite {
+        fn answer(&mut self, now: SystemTime) -> (bool, Headers) {
+            self.hits.retain(|hit| *hit + self.window > now);
+            self.hits.push(now);
+            let over = self.hits.len() > self.max as usize;
+            let window = self.window.as_secs() as u32;
+            (over, ip_rule(self.max, window, self.hits.len() as u32))
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_burst_of_checks_draws_no_penalty() {
+        let limiter = Limiter::new();
+        let mut site = FakeSite {
+            max: 5,
+            window: 10 * SECOND,
+            hits: Vec::new(),
+        };
+        for _ in 0..40 {
+            let permit = limiter.acquire(Endpoint::Search, None).await.unwrap();
+            let (over, headers) = site.answer(limiter.clock.now());
+            assert!(!over, "the site would have answered 429");
+            permit.finish(&headers);
+        }
+    }
+}
