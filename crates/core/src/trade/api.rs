@@ -1,0 +1,312 @@
+// Ported from Exiled Exchange 2 renderer/src/web/price-check/trade/pathofexile-trade.ts and pathofexile-bulk.ts
+// (request and response types) @ a025aebe (MIT).
+//! The trade site's request and response bodies: typed, only the fields used, unknown fields ignored.
+
+use std::collections::HashMap;
+
+use serde::{Deserialize, Serialize};
+
+/// `POST /api/trade2/search/{league}`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SearchRequest {
+    pub query: Query,
+    pub sort: Sort,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Query {
+    pub status: OptionValue,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub item_type: Option<String>,
+    pub stats: Vec<StatGroup>,
+}
+
+/// `{"option": "…"}`, the site's shape for a choice.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct OptionValue {
+    pub option: String,
+}
+
+impl OptionValue {
+    pub fn new(option: &str) -> Self {
+        Self {
+            option: option.to_owned(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StatGroup {
+    #[serde(rename = "type")]
+    pub group_type: GroupType,
+    pub filters: Vec<StatEntry>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GroupType {
+    And,
+    Not,
+    Count,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StatEntry {
+    pub id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Sort {
+    pub price: &'static str,
+}
+
+impl Default for Sort {
+    fn default() -> Self {
+        Self { price: "asc" }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SearchResponse {
+    /// The query id, needed to fetch its listings.
+    pub id: String,
+    /// Listing ids, cheapest first.
+    pub result: Vec<String>,
+    pub total: u32,
+    /// The site gave up matching exactly (too broad a search).
+    #[serde(default)]
+    pub inexact: bool,
+}
+
+/// `GET /api/trade2/fetch/{ids}?query={id}`. A listing gone since the search is `null`.
+#[derive(Debug, Deserialize)]
+pub(crate) struct FetchResponse {
+    pub result: Vec<Option<RawListing>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawListing {
+    id: String,
+    listing: ListingInfo,
+    item: ListedItem,
+}
+
+#[derive(Debug, Deserialize)]
+struct ListingInfo {
+    indexed: String,
+    account: RawAccount,
+    price: Option<Price>,
+    /// Present when the listing can be bought at once (an instant buyout).
+    fee: Option<serde_json::Value>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawAccount {
+    name: String,
+    online: Option<RawOnline>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawOnline {
+    status: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ListedItem {
+    stack_size: Option<u32>,
+    ilvl: Option<u32>,
+    #[serde(default)]
+    corrupted: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct Price {
+    pub amount: f64,
+    /// The currency's trade tag (`"divine"`).
+    pub currency: String,
+}
+
+/// A listing, with what the estimate and the panel need.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Listing {
+    pub id: String,
+    pub price: Option<Price>,
+    /// When it was listed (RFC 3339).
+    pub indexed: String,
+    pub account: String,
+    pub online: Online,
+    pub instant_buyout: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stack_size: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_level: Option<u32>,
+    pub corrupted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Online {
+    Offline,
+    Online,
+    Afk,
+}
+
+impl From<RawListing> for Listing {
+    fn from(raw: RawListing) -> Self {
+        let info = raw.listing;
+        let online = match info.account.online {
+            None => Online::Offline,
+            Some(RawOnline {
+                status: Some(status),
+            }) if status == "afk" => Online::Afk,
+            Some(_) => Online::Online,
+        };
+        Self {
+            id: raw.id,
+            price: info
+                .price
+                .filter(|price| price.amount.is_finite() && price.amount > 0.0),
+            indexed: info.indexed,
+            account: info.account.name,
+            online,
+            instant_buyout: info.fee.is_some(),
+            stack_size: raw.item.stack_size,
+            item_level: raw.item.ilvl,
+            corrupted: raw.item.corrupted,
+        }
+    }
+}
+
+/// `POST /api/trade2/exchange/{league}`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExchangeRequest {
+    pub engine: &'static str,
+    pub query: ExchangeQuery,
+    pub sort: ExchangeSort,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExchangeQuery {
+    pub status: OptionValue,
+    /// Currencies the buyer pays with.
+    pub have: Vec<String>,
+    /// What the buyer wants: the item's trade tag.
+    pub want: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub minimum: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ExchangeSort {
+    pub have: &'static str,
+}
+
+impl ExchangeRequest {
+    pub fn new(have: Vec<String>, want: Vec<String>, minimum: Option<u32>) -> Self {
+        Self {
+            engine: "new",
+            query: ExchangeQuery {
+                status: OptionValue::new("online"),
+                have,
+                want,
+                minimum,
+            },
+            sort: ExchangeSort { have: "asc" },
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct ExchangeResponse {
+    pub id: String,
+    pub total: u32,
+    #[serde(default)]
+    pub result: HashMap<String, RawExchangeListing>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawExchangeListing {
+    listing: RawExchangeInfo,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawExchangeInfo {
+    indexed: String,
+    account: RawAccount,
+    offers: Vec<RawOffer>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawOffer {
+    exchange: RawAmount,
+    item: RawOfferItem,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawAmount {
+    currency: String,
+    amount: f64,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawOfferItem {
+    amount: f64,
+    stock: u32,
+}
+
+/// One seller's offer: `pays` of `currency` for `items` of the item, with `stock` in hand.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Offer {
+    pub currency: String,
+    pub pays: f64,
+    pub items: f64,
+    pub stock: u32,
+    pub account: String,
+    pub indexed: String,
+}
+
+impl RawExchangeListing {
+    /// The offer, if the listing has exactly one and its amounts make sense.
+    pub(crate) fn offer(self) -> Option<Offer> {
+        let info = self.listing;
+        let [offer] = <[RawOffer; 1]>::try_from(info.offers).ok()?;
+        let valid = |n: f64| n.is_finite() && n > 0.0;
+        (valid(offer.exchange.amount) && valid(offer.item.amount)).then_some(Offer {
+            currency: offer.exchange.currency,
+            pays: offer.exchange.amount,
+            items: offer.item.amount,
+            stock: offer.item.stock,
+            account: info.account.name,
+            indexed: info.indexed,
+        })
+    }
+}
+
+/// `GET /api/trade2/data/leagues`.
+#[derive(Debug, Deserialize)]
+pub(crate) struct LeaguesResponse {
+    pub result: Vec<League>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+pub struct League {
+    pub id: String,
+    pub realm: Option<String>,
+}
+
+/// `{"error": {"code": …, "message": "…"}}`.
+#[derive(Debug, Deserialize)]
+pub(crate) struct ErrorBody {
+    pub error: SiteError,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct SiteError {
+    #[serde(default)]
+    pub code: u32,
+    #[serde(default)]
+    pub message: String,
+}

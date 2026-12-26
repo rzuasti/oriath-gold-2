@@ -6,9 +6,12 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 
+mod check;
+mod config;
 mod daemon;
 mod parse;
 mod placement;
+mod record;
 mod socket;
 
 use socket::Request;
@@ -24,8 +27,17 @@ struct Cli {
 enum Command {
     /// Run the overlay and wait for commands.
     Daemon,
-    /// Price-check the item under the cursor (sent to the running daemon).
-    Check,
+    /// Price-check the item under the cursor (sent to the running daemon). With `--json`, price-check item text
+    /// against the trade site and print the result instead (reads stdin when no file is given).
+    Check {
+        #[arg(long)]
+        json: bool,
+        #[arg(requires = "json")]
+        file: Option<PathBuf>,
+        /// Save each trade request and response, scrubbed, as test fixtures in this folder.
+        #[arg(long, requires = "json")]
+        record: Option<PathBuf>,
+    },
     /// Hide the overlay (sent to the running daemon).
     Hide,
     /// Parse copied item text and print the item as JSON. Reads stdin when no file is given.
@@ -43,7 +55,12 @@ fn main() -> ExitCode {
 
     let result: Result<(), Box<dyn std::error::Error>> = match Cli::parse().command {
         Command::Daemon => daemon::run().map_err(Into::into),
-        Command::Check => send(Request::Check),
+        Command::Check {
+            json: true,
+            file,
+            record,
+        } => check::run(file.as_deref(), record).map_err(Into::into),
+        Command::Check { .. } => send(Request::Check),
         Command::Hide => send(Request::Hide),
         Command::Parse { file } => parse::run(file.as_deref()).map_err(Into::into),
     };

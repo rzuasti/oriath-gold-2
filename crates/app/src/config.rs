@@ -1,0 +1,122 @@
+//! The config file (`$XDG_CONFIG_HOME/oriath-gold/config.toml`) and the app's other files.
+
+use std::path::{Path, PathBuf};
+
+use serde::Deserialize;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("{0} and HOME are not set")]
+    NoHome(&'static str),
+    #[error("no config file at {path}: create it with at least `league = \"<league>\"`")]
+    Missing { path: PathBuf },
+    #[error("cannot read {path}: {source}")]
+    Read {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("{path}: {source}")]
+    Invalid {
+        path: PathBuf,
+        source: toml::de::Error,
+    },
+}
+
+/// Settings of the trade search (owner Q8: the rest is fixed to upstream defaults).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    /// Trade league, as the trade site names it.
+    pub league: String,
+    /// Turn on the valuable stats of an item (Kalandra's value filters).
+    #[serde(default = "yes")]
+    pub smart_defaults: bool,
+    /// Percent below an item's roll that a stat search starts from.
+    #[serde(default = "default_stat_range")]
+    pub stat_range: u32,
+    /// One listing per seller.
+    #[serde(default = "yes")]
+    pub collapse_by_account: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn default_stat_range() -> u32 {
+    10
+}
+
+impl Config {
+    pub fn load() -> Result<Self, ConfigError> {
+        let path = dir("XDG_CONFIG_HOME", ".config")?.join("config.toml");
+        let text = match std::fs::read_to_string(&path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return Err(ConfigError::Missing { path });
+            }
+            Err(source) => return Err(ConfigError::Read { path, source }),
+        };
+        Self::parse(&text).map_err(|source| ConfigError::Invalid { path, source })
+    }
+
+    fn parse(text: &str) -> Result<Self, toml::de::Error> {
+        toml::from_str(text)
+    }
+}
+
+/// `$XDG_CACHE_HOME/oriath-gold`: files the app can download again.
+pub fn cache_dir() -> Result<PathBuf, ConfigError> {
+    dir("XDG_CACHE_HOME", ".cache")
+}
+
+/// `$XDG_STATE_HOME/oriath-gold`: state kept across restarts.
+pub fn state_dir() -> Result<PathBuf, ConfigError> {
+    dir("XDG_STATE_HOME", ".local/state")
+}
+
+/// `$<var>/oriath-gold`, or `$HOME/<fallback>/oriath-gold`.
+fn dir(var: &'static str, fallback: &str) -> Result<PathBuf, ConfigError> {
+    let base = match std::env::var_os(var).filter(|v| !v.is_empty()) {
+        Some(dir) => PathBuf::from(dir),
+        None => {
+            PathBuf::from(std::env::var_os("HOME").ok_or(ConfigError::NoHome(var))?).join(fallback)
+        }
+    };
+    Ok(base.join("oriath-gold"))
+}
+
+/// Writes a file whole or not at all: readers never see half of it.
+pub fn write_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let temp = path.with_extension("tmp");
+    std::fs::write(&temp, contents)?;
+    std::fs::rename(&temp, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defaults_fill_the_rest() {
+        let config = Config::parse(r#"league = "Fate of the Vaal""#).unwrap();
+        assert_eq!(
+            config,
+            Config {
+                league: "Fate of the Vaal".into(),
+                smart_defaults: true,
+                stat_range: 10,
+                collapse_by_account: true,
+            }
+        );
+    }
+
+    #[test]
+    fn unknown_keys_and_a_missing_league_are_errors() {
+        assert!(Config::parse("league = \"Standard\"\nhotkey = \"x\"").is_err());
+        assert!(Config::parse("smart_defaults = false").is_err());
+    }
+}

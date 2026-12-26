@@ -21,6 +21,13 @@ pub enum ParseCommandError {
 
 /// Reads the item text from `file`, or stdin without one, and prints the item.
 pub fn run(file: Option<&Path>) -> Result<(), ParseCommandError> {
+    let text = read_input(file)?;
+    println!("{}", to_json(&text)?);
+    Ok(())
+}
+
+/// Item text from `file`, or stdin without one; at most [`MAX_INPUT`] bytes.
+pub fn read_input(file: Option<&Path>) -> std::io::Result<String> {
     let mut text = String::new();
     match file {
         Some(file) => std::fs::File::open(file)?
@@ -28,8 +35,7 @@ pub fn run(file: Option<&Path>) -> Result<(), ParseCommandError> {
             .read_to_string(&mut text)?,
         None => std::io::stdin().take(MAX_INPUT).read_to_string(&mut text)?,
     };
-    println!("{}", to_json(&text)?);
-    Ok(())
+    Ok(text)
 }
 
 fn to_json(text: &str) -> Result<String, ParseCommandError> {
