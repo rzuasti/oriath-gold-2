@@ -109,15 +109,15 @@ Exit:
       findings and design presented to the owner ([design](ports/m1-data-and-parser.md),
       [decision 31](decisions.md))
 - [x] Data loading and lookup tables (`og-core::data`)
-- [ ] Item model (`og-core::item`), from EE2's `ParsedItem.ts`
-- [ ] Parser (`og-core::parser`), from EE2's `renderer/src/parser/`
-  - [ ] Game labels as English constants (not synced data); added per part
+- [x] Item model (`og-core::item`), from EE2's `ParsedItem.ts`
+- [x] Parser (`og-core::parser`), from EE2's `renderer/src/parser/`
+  - [x] Game labels as English constants (not synced data); added per part
   - [x] Sections, header, rarity, item class, names, flags, requirements
   - [x] Modifiers and stat matching, including advanced mod descriptions
   - [x] Base stats and quality (q20 calculations moved to M2 with their consumers)
   - [x] Gems, stack sizes, waystones, trials, Expedition Logbooks
-  - [ ] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
-- [ ] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
+  - [x] Rune sockets: counts and rune identification (rune tables in `og-core::data`)
+- [x] Port EE2's parser tests and fixtures (`renderer/specs/Parser/`) alongside each part
 - [x] `oriath-gold parse`: item text in, JSON out
 - [ ] Review after: findings fixed, differences from upstream recorded
 

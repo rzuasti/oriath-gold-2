@@ -48,6 +48,7 @@ pub const BLOCK_CHANCE: &str = "Block chance: ";
 pub const BASE_SPIRIT: &str = "Spirit: ";
 pub const CHARM_SLOTS: &str = "Charm Slots: ";
 pub const TIMELESS_RADIUS: &str = "Radius: ";
+pub const SOCKETS: &str = "Sockets: ";
 pub const HYPHEN: char = '-';
 
 // Waystones, trials, logbooks.

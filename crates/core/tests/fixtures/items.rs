@@ -1,11 +1,20 @@
 // Ported from Exiled Exchange 2 renderer/specs/Parser/items.ts @ a025aebe (MIT).
 //! Item texts copied from the game, with the values the parser must read from them.
 //!
-//! Generated from the upstream file; rune socket expectations come with the rune tests.
+//! Generated from the upstream file; rune socket expectations added with the rune tests.
 
 #![allow(dead_code)]
 
 use og_core::item::{ItemCategory, Rarity};
+
+/// Expected rune sockets: counts, and each socket's rune by ref name.
+pub struct Sockets {
+    pub empty: u32,
+    pub current: u32,
+    pub available: u32,
+    pub normal: u32,
+    pub runes: &'static [Option<&'static str>],
+}
 
 pub struct Fixture {
     pub name: &'static str,
@@ -15,6 +24,7 @@ pub struct Fixture {
     pub rarity: Option<Rarity>,
     pub requires: Option<[u32; 4]>,
     pub corrupted: Option<bool>,
+    pub rune_sockets: Option<Sockets>,
     pub armour: Option<u32>,
     pub block: Option<u32>,
     pub drop_chance: Option<u32>,
@@ -63,6 +73,7 @@ pub const EMPTY: Fixture = Fixture {
     rarity: None,
     requires: None,
     corrupted: None,
+    rune_sockets: None,
     armour: None,
     block: None,
     drop_chance: None,
@@ -241,6 +252,13 @@ pub const HIGH_DAMAGE_RARE_ITEM: Fixture = Fixture {
     suffixes: Some(3),
     implicits: Some(1),
     requires: Some([79, 89, 89, 0]),
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 2,
+        available: 2,
+        normal: 2,
+        runes: &[Some("Greater Iron Rune"), Some("Greater Iron Rune")],
+    }),
     ..EMPTY
 };
 
@@ -258,6 +276,17 @@ pub const ARMOUR_HIGH_VALUE_RARE_ITEM: Fixture = Fixture {
     prefixes: Some(3),
     suffixes: Some(3),
     note: Some("~b/o 10 divine"),
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 3,
+        available: 3,
+        normal: 2,
+        runes: &[
+            Some("Greater Iron Rune"),
+            Some("Greater Iron Rune"),
+            Some("Greater Iron Rune"),
+        ],
+    }),
     ..EMPTY
 };
 
@@ -392,6 +421,13 @@ pub const FRACTURED_ITEM: Fixture = Fixture {
     suffixes: Some(3),
     implicits: Some(1),
     section_count: Some(9),
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 2,
+        available: 2,
+        normal: 2,
+        runes: &[Some("Greater Iron Rune"), Some("Greater Iron Rune")],
+    }),
     ..EMPTY
 };
 
@@ -412,6 +448,13 @@ pub const FRACTURED_ITEM_NO_MOD_MARKED: Fixture = Fixture {
     suffixes: Some(3),
     implicits: Some(1),
     section_count: Some(9),
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 2,
+        available: 2,
+        normal: 2,
+        runes: &[Some("Greater Iron Rune"), Some("Greater Iron Rune")],
+    }),
     ..EMPTY
 };
 
@@ -469,6 +512,13 @@ pub const ITEM_ALL_THE_MODIFIER_TYPES: Fixture = Fixture {
     suffixes: Some(3),
     corrupted: Some(false),
     fractured: true,
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 2,
+        available: 2,
+        normal: 2,
+        runes: &[Some("Greater Iron Rune"), Some("Greater Inspiration Rune")],
+    }),
     ..EMPTY
 };
 
@@ -485,6 +535,13 @@ pub const SPECTRE_INC_SPIRIT: Fixture = Fixture {
     prefixes: Some(3),
     suffixes: Some(3),
     skills: Some(1),
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 1,
+        available: 1,
+        normal: 1,
+        runes: &[None],
+    }),
     ..EMPTY
 };
 
@@ -549,6 +606,17 @@ pub const BOW_THREE_AUGMENTS: Fixture = Fixture {
     prefixes: Some(3),
     suffixes: Some(3),
     implicits: Some(1),
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 3,
+        available: 3,
+        normal: 2,
+        runes: &[
+            Some("Perfect Iron Rune"),
+            Some("Greater Iron Rune"),
+            Some("Countess Seske's Rune of Archery"),
+        ],
+    }),
     ..EMPTY
 };
 
@@ -595,6 +663,13 @@ pub const BLOOD_MAGIC_HELMET: Fixture = Fixture {
     section_count: Some(8),
     unique_affixes: Some(5),
     rolling_unique_affixes: Some(5),
+    rune_sockets: Some(Sockets {
+        empty: 0,
+        current: 1,
+        available: 1,
+        normal: 1,
+        runes: &[Some("Greater Iron Rune")],
+    }),
     ..EMPTY
 };
 

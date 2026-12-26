@@ -15,7 +15,7 @@ pub fn sum_stats(state: &mut ParseState) -> Result<(), ParseError> {
     Ok(())
 }
 
-fn sum_by_type<'d>(modifiers: &[Modifier<'d>]) -> Vec<StatSum<'d>> {
+pub(crate) fn sum_by_type<'d>(modifiers: &[Modifier<'d>]) -> Vec<StatSum<'d>> {
     let mut sums: Vec<StatSum<'d>> = Vec::new();
     for modifier in modifiers {
         let mod_type = modifier.info.mod_type;

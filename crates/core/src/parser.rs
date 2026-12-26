@@ -9,6 +9,7 @@ mod labels;
 mod lookup;
 mod modifiers;
 mod properties;
+mod runes;
 mod sections;
 mod stats;
 mod sums;
@@ -132,6 +133,7 @@ const STEPS: &[Step] = &[
     Step::Section(properties::corrupted),
     Step::Section(properties::foil),
     Step::Section(waystones::waystone),
+    Step::Section(runes::sockets),
     Step::Section(trials::trials),
     Step::Section(trials::area_level),
     Step::Section(properties::mirrored),
@@ -147,6 +149,7 @@ const STEPS: &[Step] = &[
     Step::Section(modifiers::modifiers),
     Step::Whole(sums::sum_stats),
     Step::Whole(modifiers::fractured),
+    Step::Whole(runes::identify),
     Step::Whole(properties::elemental_added),
 ];
 
@@ -420,12 +423,14 @@ mod tests {
         ("FracturedItemNoModMarked", "fractured"),
         // 381-705 averages to 543, as FracturedItemNoModMarked expects.
         ("FracturedItem", "physical"),
+        // One empty socket, counted as none.
+        ("SpectreIncSpirit", "rune sockets"),
         // The data renamed the base ("Delirium Tablet"); only the trade lists know it, without a category.
         ("TwoLineOneImplicitItem", "category"),
     ];
 
     /// Every fixture parses, with the values read so far: category, rarity, item level, record, flags, quality,
-    /// defences, weapon stats, waystone properties; and every modifier line matches a stat.
+    /// defences, weapon stats, waystone properties, rune sockets; and every modifier line matches a stat.
     #[test]
     fn fixtures_parse() {
         let (data, trade) = (data(), trade());
@@ -491,6 +496,27 @@ mod tests {
                 ),
             ] {
                 check(field, expected.is_none() || actual == expected);
+            }
+            if let Some(expected) = &fixture.rune_sockets {
+                let ok = item.rune_sockets.as_ref().is_some_and(|actual| {
+                    let runes: Vec<_> = actual
+                        .runes
+                        .iter()
+                        .map(|rune| rune.as_ref().map(|r| r.ref_name.as_str()))
+                        .collect();
+                    (
+                        actual.empty,
+                        actual.current,
+                        actual.available,
+                        actual.normal,
+                    ) == (
+                        expected.empty,
+                        expected.current,
+                        expected.available,
+                        expected.normal,
+                    ) && runes == expected.runes
+                });
+                check("rune sockets", ok);
             }
             check(
                 "quality",

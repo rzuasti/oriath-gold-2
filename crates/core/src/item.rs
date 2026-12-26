@@ -38,6 +38,8 @@ pub struct Item<'d> {
     pub stack_size: Option<StackSize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waystone: Option<WaystoneProps>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rune_sockets: Option<RuneSockets>,
     /// Area level of trial items and logbooks.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub area_level: Option<u32>,
@@ -69,6 +71,16 @@ pub struct Item<'d> {
     pub unknown_modifiers: Vec<UnknownModifier>,
 }
 
+impl Item<'_> {
+    /// Currency can still change it: a craftable base, not corrupted, mirrored or sanctified.
+    pub fn is_modifiable(&self) -> bool {
+        self.base.craftable.is_some()
+            && self.corrupted.is_none()
+            && !self.mirrored
+            && !self.sanctified
+    }
+}
+
 impl<'d> Item<'d> {
     /// An item with nothing read yet.
     pub fn new(base: &'d BaseType) -> Self {
@@ -85,6 +97,7 @@ impl<'d> Item<'d> {
             gem_level: None,
             stack_size: None,
             waystone: None,
+            rune_sockets: None,
             area_level: None,
             trials: None,
             logbook_areas: Vec::new(),
@@ -229,6 +242,28 @@ pub struct WaystoneProps {
     pub monster_rarity: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effectiveness: Option<u32>,
+}
+
+/// Rune sockets: how many the item has, can have, and the runes found in them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuneSockets {
+    /// Sockets without a rune.
+    pub empty: u32,
+    /// Sockets the item has.
+    pub current: u32,
+    /// Sockets whose rune can be replaced: empty, or not bound to the socket.
+    pub available: u32,
+    /// Sockets the item's kind has without corruption.
+    pub normal: u32,
+    /// One entry per socket; `None` is empty.
+    pub runes: Vec<Option<SocketedRune>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SocketedRune {
+    pub ref_name: String,
+    /// Cannot be removed without destroying it.
+    pub socket_bound: bool,
 }
 
 /// Djinn Barya and Inscribed Ultimatum.
