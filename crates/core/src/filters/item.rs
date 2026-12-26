@@ -17,6 +17,10 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
         let value = item.stack_size.map_or(1, |s| s.value.max(1));
         filters.stack_size = Some(Numeric::new(value, false));
     }
+    // Currency: its base and stack, nothing else.
+    if category == Some(ItemCategory::Currency) {
+        return filters;
+    }
 
     if !(unique && item.base.unique.is_some()) && item.base.ref_name != CANNON {
         filters.relaxed = category.filter(|c| c.trade_id().is_some()).map(|c| Toggle {

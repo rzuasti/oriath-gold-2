@@ -193,7 +193,7 @@ impl<T: Transport> Client<T> {
             total: response.total,
             offers: response
                 .result
-                .into_values()
+                .into_iter()
                 .filter_map(|listing| listing.offer())
                 .collect(),
         })

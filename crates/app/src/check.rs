@@ -8,7 +8,6 @@ use std::time::{Duration, SystemTime};
 use og_core::data::{DataError, GameData, TradeData};
 use og_core::filters::{self, FilterOptions, StatFilter, Target};
 use og_core::parser::{self, ParseError};
-use og_core::trade::api::ExchangeRequest;
 use og_core::trade::client::{Client, DataList, TradeError};
 use og_core::trade::limiter::{Limiter, LimiterState};
 use og_core::trade::query::{self, QueryError, QueryRefs, TradeOptions};
@@ -20,8 +19,6 @@ use crate::record::Recorder;
 
 /// The trade lists are downloaded again when older than this (owner answer 16).
 const TRADE_DATA_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
-/// Currencies a buyer pays with on the exchange, most valuable first.
-const PAY_WITH: [&str; 3] = ["divine", "exalted", "chaos"];
 
 #[derive(Debug, thiserror::Error)]
 pub enum CheckError {
@@ -101,20 +98,17 @@ async fn check_with<T: Transport>(
     let stats: Vec<_> = preset.stats.iter().map(stat_summary).collect();
     let searched = json!({ "preset": preset.kind, "item": preset.item, "stats": stats });
 
-    // Stackables with nothing to filter go to the exchange.
-    if let Some(tag) = &item.base.trade_tag
-        && !preset.stats.iter().any(|f| f.search.enabled)
+    if query::uses_exchange(&item, &preset.stats)
+        && let Some(request) = query::build_exchange(&item, &preset.item)
     {
-        let have = PAY_WITH
-            .iter()
-            .filter(|c| **c != tag.as_str())
-            .map(|c| (*c).to_owned())
-            .collect();
-        let request = ExchangeRequest::new(have, vec![tag.clone()], None);
-        let outcome = client.exchange(league, &request).await?;
-        return Ok(
-            json!({ "league": league, "item": summary, "exchange": request, "outcome": outcome }),
-        );
+        let outcome = og_core::trade::check::exchange(client, league, &request).await?;
+        return Ok(json!({
+            "league": league,
+            "item": summary,
+            "filters": searched,
+            "exchange": request,
+            "outcome": outcome,
+        }));
     }
 
     let refs = QueryRefs::new(&data)?;

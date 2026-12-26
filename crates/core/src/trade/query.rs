@@ -3,8 +3,8 @@
 //! The search request for a preset's filters: a pure function of the item, the filters and the options.
 
 use super::api::{
-    EquipmentFilters, Filters, GroupType, OptionValue, Query, Range, SearchRequest, Sort,
-    StatEntry, StatGroup,
+    EquipmentFilters, ExchangeRequest, Filters, GroupType, OptionValue, Query, Range,
+    SearchRequest, Sort, StatEntry, StatGroup,
 };
 use crate::data::{GameData, Stat};
 use crate::filters::mageblood::{LEGACIES, LEGACY};
@@ -12,7 +12,7 @@ use crate::filters::model::{
     Element, Extra, Flag, InternalId, ItemFilters, RarityFilter, Slot, StatFilter, StatSearch,
     Target,
 };
-use crate::item::{ItemCategory, ModifierType};
+use crate::item::{Item, ItemCategory, ModifierType};
 
 const UNREVEALED_COUNT: &str = "pseudo.pseudo_number_of_unrevealed_mods";
 const RING_PASSIVES: &str = "Only affects Passives in # Ring";
@@ -94,6 +94,30 @@ impl QueryRefs {
                 .collect(),
         })
     }
+}
+
+/// The exchange request for a stackable: paid in the core currencies other than itself, at least the stack the
+/// filter asks for. `None` for items the exchange does not list.
+pub fn build_exchange(item: &Item, filters: &ItemFilters) -> Option<ExchangeRequest> {
+    let want = item.base.trade_tag.clone()?;
+    // By name: at league start many list the core currencies at wrong prices against each other.
+    let have: &[&str] = match item.base.ref_name.as_str() {
+        "Exalted Orb" => &["divine", "chaos"],
+        "Chaos Orb" => &["divine", "exalted"],
+        "Divine Orb" => &["exalted", "chaos"],
+        _ => &["divine", "exalted", "chaos"],
+    };
+    let minimum = filters.stack_size.filter(|n| n.enabled).map(|n| n.value);
+    Some(ExchangeRequest::new(
+        have.iter().map(|c| (*c).to_owned()).collect(),
+        vec![want],
+        minimum,
+    ))
+}
+
+/// Whether the exchange prices the item: a stackable with no stat filter on.
+pub fn uses_exchange(item: &Item, stats: &[StatFilter]) -> bool {
+    item.base.trade_tag.is_some() && !stats.iter().any(|f| f.search.enabled)
 }
 
 /// The search request for these filters.
@@ -512,7 +536,6 @@ mod tests {
     use crate::filters::item::item_filters;
     use crate::filters::model::PresetKind;
     use crate::filters::test_support::{DATA, parse, preset};
-    use crate::item::Item;
     use serde_json::{Value, json};
 
     const OPTIONS: TradeOptions = TradeOptions { collapse: true };
@@ -804,6 +827,66 @@ mod tests {
                 .iter()
                 .all(|g| g.group_type != GroupType::Count)
         );
+    }
+
+    #[test]
+    fn currency_goes_to_the_exchange_paid_in_the_other_core_currencies() {
+        let item = parse(crate::fixture_game::CURRENCY.text);
+        let preset = crate::filters::presets(&item, &DATA, &crate::filters::test_support::OPTIONS)
+            .active()
+            .clone();
+        assert!(uses_exchange(&item, &preset.stats));
+        assert_eq!(
+            preset.item.search.base_type.as_deref(),
+            Some("Artificer's Orb")
+        );
+        assert_eq!(preset.item.item_level, None);
+        let request = build_exchange(&item, &preset.item).unwrap();
+        let recorded: Value = serde_json::from_str(
+            &std::fs::read_to_string("tests/fixtures/trade/recorded/exchange-artificers-orb.json")
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&request).unwrap(),
+            recorded["request"]["body"]
+        );
+
+        for (name, have) in [
+            ("Exalted Orb", ["divine", "chaos"]),
+            ("Chaos Orb", ["divine", "exalted"]),
+            ("Divine Orb", ["exalted", "chaos"]),
+        ] {
+            let text = crate::fixture_game::CURRENCY
+                .text
+                .replace("Artificer's Orb", name);
+            let item = parse(&text);
+            assert_eq!(
+                build_exchange(&item, &preset.item).unwrap().query.have,
+                have,
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_enabled_stack_asks_a_minimum() {
+        let item = parse(crate::fixture_game::CURRENCY.text);
+        let mut filters = item_filters(&item, true);
+        let stack = filters.stack_size.as_mut().unwrap();
+        stack.value = 20;
+        stack.enabled = true;
+        assert_eq!(
+            build_exchange(&item, &filters).unwrap().query.minimum,
+            Some(20)
+        );
+    }
+
+    #[test]
+    fn items_without_a_trade_tag_are_searched() {
+        let item = parse(crate::fixture_game::RARE_HELMET.text);
+        assert!(!uses_exchange(&item, &[]));
+        assert_eq!(build_exchange(&item, &item_filters(&item, true)), None);
     }
 
     #[test]

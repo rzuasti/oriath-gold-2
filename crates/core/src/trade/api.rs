@@ -2,8 +2,6 @@
 // (request and response types) @ a025aebe (MIT).
 //! The trade site's request and response bodies: typed, only the fields used, unknown fields ignored.
 
-use std::collections::HashMap;
-
 use serde::{Deserialize, Serialize};
 
 /// `POST /api/trade2/search/{league}`.
@@ -381,24 +379,47 @@ impl ExchangeRequest {
 pub(crate) struct ExchangeResponse {
     pub id: String,
     pub total: u32,
-    /// An object by listing id; the site sends `[]` when there is none.
+    /// An object by listing id, in the site's order; the site sends `[]` when there is none.
     #[serde(default, deserialize_with = "map_or_empty_list")]
-    pub result: HashMap<String, RawExchangeListing>,
+    pub result: Vec<RawExchangeListing>,
 }
 
+/// The listings in the site's order; `[]` when there is none.
 fn map_or_empty_list<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
-) -> Result<HashMap<String, RawExchangeListing>, D::Error> {
-    #[derive(Deserialize)]
-    #[serde(untagged)]
-    enum MapOrList {
-        Map(HashMap<String, RawExchangeListing>),
-        List([(); 0]),
+) -> Result<Vec<RawExchangeListing>, D::Error> {
+    struct Listings;
+    impl<'de> serde::de::Visitor<'de> for Listings {
+        type Value = Vec<RawExchangeListing>;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("an object of listings or an empty list")
+        }
+
+        fn visit_map<A: serde::de::MapAccess<'de>>(
+            self,
+            mut map: A,
+        ) -> Result<Self::Value, A::Error> {
+            let mut listings = Vec::new();
+            while let Some((_, listing)) =
+                map.next_entry::<serde::de::IgnoredAny, RawExchangeListing>()?
+            {
+                listings.push(listing);
+            }
+            Ok(listings)
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(
+            self,
+            mut seq: A,
+        ) -> Result<Self::Value, A::Error> {
+            match seq.next_element::<serde::de::IgnoredAny>()? {
+                None => Ok(Vec::new()),
+                Some(_) => Err(serde::de::Error::custom("listings as a non-empty list")),
+            }
+        }
     }
-    Ok(match MapOrList::deserialize(deserializer)? {
-        MapOrList::Map(map) => map,
-        MapOrList::List(_) => HashMap::new(),
-    })
+    deserializer.deserialize_any(Listings)
 }
 
 #[derive(Debug, Deserialize)]

@@ -3,10 +3,12 @@
 
 use serde::Serialize;
 
-use super::api::{Listing, SearchRequest};
-use super::client::{Client, FETCH_PAGE, SEARCH_WAIT_LIMIT, TradeError};
+use super::api::{ExchangeRequest, Listing, Offer, SearchRequest};
+use super::client::{Client, ExchangeOutcome, FETCH_PAGE, SEARCH_WAIT_LIMIT, TradeError};
 use super::transport::Transport;
 
+/// Offers kept per currency.
+const SHOW_OFFERS: usize = 8;
 /// Listings fetched at most.
 const FETCH_LIMIT: usize = 100;
 /// Fetching goes on while fewer rows than this were listed at most twice…
@@ -89,6 +91,70 @@ async fn fetch<T: Transport>(
     }
 }
 
+/// The offers of an exchange, by the currency they ask.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ExchangeResult {
+    pub query_id: String,
+    pub total: u32,
+    pub currencies: Vec<CurrencyOffers>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CurrencyOffers {
+    pub currency: String,
+    /// A best guess: the site counts all currencies together.
+    pub total: u32,
+    /// The cheapest per item first.
+    pub offers: Vec<Offer>,
+}
+
+/// Asks the exchange and splits its offers by the currency they ask, in the order of the request's `have`.
+pub async fn exchange<T: Transport>(
+    client: &Client<T>,
+    league: &str,
+    request: &ExchangeRequest,
+) -> Result<ExchangeResult, TradeError> {
+    let outcome = client.exchange(league, request).await?;
+    Ok(split(&request.query.have, outcome))
+}
+
+fn split(have: &[String], outcome: ExchangeOutcome) -> ExchangeResult {
+    let all = outcome.offers.len() as u32;
+    let currencies = have
+        .iter()
+        .map(|currency| {
+            let mut offers: Vec<Offer> = outcome
+                .offers
+                .iter()
+                .filter(|o| o.currency == *currency)
+                .cloned()
+                .collect();
+            let count = offers.len() as u32;
+            offers.sort_by(|a, b| (a.pays / a.items).total_cmp(&(b.pays / b.items)));
+            offers.truncate(SHOW_OFFERS);
+            // The divine offers are all there when the others alone fill a page, or the site sent every listing.
+            let others = all - count;
+            let complete = currency == "divine"
+                && count < all
+                && (others as usize >= SHOW_OFFERS || outcome.total as usize <= FETCH_LIMIT);
+            CurrencyOffers {
+                currency: currency.clone(),
+                total: if complete {
+                    count
+                } else {
+                    outcome.total.saturating_sub(others)
+                },
+                offers,
+            }
+        })
+        .collect();
+    ExchangeResult {
+        query_id: outcome.query_id,
+        total: outcome.total,
+        currencies,
+    }
+}
+
 fn needs_more(rows: &[Row]) -> bool {
     let not_grouped = rows.iter().filter(|r| r.listed_times <= 2).count();
     not_grouped < MIN_NOT_GROUPED || rows.len() < MIN_GROUPED
@@ -139,6 +205,53 @@ mod tests {
             },
             sort: Sort::default(),
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn exchange_offers_split_by_currency_cheapest_first() {
+        let replay = recorded(Replay::default(), &fixture("exchange-artificers-orb"));
+        let client = Client::new(replay, Limiter::new());
+        let have = ["divine", "exalted", "chaos"].map(String::from).to_vec();
+        let request = ExchangeRequest::new(have, vec!["artificers".into()], None);
+        let result = exchange(&client, "Conquerors of Wraeclast", &request)
+            .await
+            .unwrap();
+        assert_eq!(result.total, 85);
+        let summary: Vec<_> = result
+            .currencies
+            .iter()
+            .map(|c| (c.currency.as_str(), c.total, c.offers.len()))
+            .collect();
+        // 80 single offers: 32 divine, 25 exalted, 23 chaos. The divine count is exact (the rest fill a page);
+        // the others are the site's total less the other currencies.
+        assert_eq!(
+            summary,
+            [("divine", 32, 8), ("exalted", 30, 8), ("chaos", 28, 8)]
+        );
+        for currency in &result.currencies {
+            let prices: Vec<f64> = currency.offers.iter().map(|o| o.pays / o.items).collect();
+            assert!(prices.is_sorted(), "{prices:?}");
+            assert!(
+                currency
+                    .offers
+                    .iter()
+                    .all(|o| o.currency == currency.currency)
+            );
+        }
+        assert_eq!(
+            result.currencies[1].offers[0].pays / result.currencies[1].offers[0].items,
+            3.0
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_exchange_without_offers_has_empty_currencies() {
+        let replay = recorded(Replay::default(), &fixture("exchange-none"));
+        let client = Client::new(replay, Limiter::new());
+        let request = ExchangeRequest::new(vec!["divine".into()], vec!["artificers".into()], None);
+        let result = exchange(&client, "Standard", &request).await.unwrap();
+        assert_eq!(result.currencies.len(), 1);
+        assert!(result.currencies[0].offers.is_empty());
     }
 
     #[tokio::test(start_paused = true)]

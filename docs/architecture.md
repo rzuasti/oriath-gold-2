@@ -275,3 +275,11 @@ Query and search (M2):
   preset, so the builder does not check the item's name as EE2 does; Kalandra's test of that check is not ported.
 - Kalandra's "no unique presets for a unique without them" case becomes "other uniques get the default preset": the
   Rust presets have no separate unique entry point.
+
+Exchange (M2):
+
+- One exchange request per check, paid in the core currencies other than the item; EE2 asks again lazily for a
+  currency tab with too few offers. Totals per currency are EE2's best guess.
+- Exchange listings keep the site's order (EE2's object order); ties in price stay in that order.
+- Not ported: the search-kind rule for waystones and divination cards with a stack filter (no waystone has a trade
+  tag in PoE 2 data; divination cards are PoE 1).
