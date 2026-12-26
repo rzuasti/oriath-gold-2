@@ -137,8 +137,9 @@ Exit:
 Order: rares and magic items, uniques, currency and stackables, then gems, waystones and tablets. Finish each kind
 end to end before starting the next.
 
-- [ ] Review before and design for the filters, query building and Kalandra's filter extras
+- [x] Review before and design for the filters, query building and Kalandra's filter extras
       ([porting process](#porting-process)); findings and design presented to the owner
+      ([design](ports/m2-trade-search.md), [decision 32](decisions.md))
 - [ ] Rate limiter driven by response headers, with state kept across restarts; with no known rules, one request at a
       time until headers arrive
 - [ ] Trade client: search, fetch, bulk exchange, static data (leagues)

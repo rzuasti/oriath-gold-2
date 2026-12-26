@@ -169,6 +169,18 @@ From [ports/m1-data-and-parser](ports/m1-data-and-parser.md), approved by the ow
 - The catalyst table becomes a constant instead of being read from the data.
 - The trade-data fallback in base lookup is ported (as answer 2 says; the "Base lookup" row predates it).
 
+## Changes from the M2 design review (2026-12-27)
+
+From [ports/m2-trade-search](ports/m2-trade-search.md), approved by the owner:
+
+- Kalandra's waystone flow is ported with the waystone bonuses: waystones get the default preset, the waystone
+  properties run with the item properties, and the bonus switch runs in the value filters (EE2's flow never reaches
+  it). The 8-modifier filter stays EE2's.
+- Kalandra's reload-speed fix in the reload-time range is ported, with its 2 tests.
+- The Vaal Beacons tablet line (missing in EE2) is added to the "uses remaining" rule, with Kalandra's data test.
+- Waystone properties are sent with min and max, as Kalandra's property-filter tests expect; no gold.
+- Dropped as unreachable: EE2's uncut-gem filters and logbook per-area preset.
+
 ## Owner answers (2026-12-26)
 
 | # | Question | Answer |

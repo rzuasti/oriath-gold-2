@@ -122,7 +122,7 @@ The `GameData` stat-by-ref index (kept in M1 for this) gets its consumers.
 | `filters::stats` | Stat to filter, exact and default stat filters, final tweaks, max modifiers by slot, empty modifier | `create-stat-filters.ts` |
 | `filters::pseudo` | Pseudo totals (resistances, attributes, life, mana, ES, movement speed, tablet uses) | `pseudo/index.ts` |
 | `filters::properties` | Defences and weapon properties at q20, elemental choice | `pseudo/item-property.ts` |
-| `filters::waystones` | Waystone properties, 8-modifier filter, bonus switch | `pseudo/maps.ts`; Kalandra `waystone-modifiers.ts` |
+| `filters::waystones` | Waystone properties, 8-modifier filter, bonus switch | `pseudo/maps.ts`; Kalandra `waystone-modifiers.ts` and its waystone flow (`create-presets.ts`, `pseudo/item-property.ts`, `create-stat-filters.ts`, answer 4) |
 | `filters::anointments` | Oils decode, high-value rule | `pseudo/anointments.ts` |
 | `filters::fractured` | Missing-fractured rule | `pseudo/missing-fractured-rules.ts` |
 | `filters::mageblood` | Mageblood preset | `create-unique-filters.ts` |
@@ -207,16 +207,17 @@ pub struct StatView {
 ### Pipeline (order kept from upstream; steps consume stats explicitly)
 
 1. Item filters by kind (a `match` instead of EE2's early-return chain).
-2. Exact preset: waystone properties (+ bonus switch when smart defaults are on, Q1); tablet pseudo; one filter per
+2. Exact preset: tablet pseudo; one filter per
    remaining stat; exact rules (tier ≤ 2 explicits on, desecrated and crafted off, fractured items, `# uses
    remaining` pinned); missing-fractured rule; empty modifier; category rules.
-3. Default preset: item properties (consume their stats) → pseudo totals (consume their sources) → one filter per
+3. Default preset: item properties, and waystone properties for waystones (Kalandra's flow, answer 4; consume their
+   stats) → pseudo totals (consume their sources) → one filter per
    remaining stat (fractured/desecrated/crafted searched as explicit when an explicit id exists) → unrevealed items
    off → final tweaks (flask enchants, runes on uniques, empty modifier, anointments, twins hidden, skill gem,
    waystones, tablets, low-ilvl `Rarity: Magic`, uniques with ≤ 3 visible filters on) → value filters (smart
-   defaults).
-4. Presets per kind: exact-only kinds (unidentified, normal, no craftable record, flask, relic, waystone, tablet,
-   wombgift, assassin coin, trials); Mageblood; default plus base-item preset (with `total_resistance_of_base`, Q6)
+   defaults; the waystone bonus switch for rare waystones).
+4. Presets per kind: exact-only kinds (unidentified, normal, no craftable record, flask, relic, tablet, wombgift,
+   assassin coin, trials; not waystones, answer 4); Mageblood; default plus base-item preset (with `total_resistance_of_base`, Q6)
    when the item has crafting value and is not likely finished.
 
 ## 6. Query building
@@ -309,8 +310,8 @@ pub enum TradeError {
   service URL). Unknown keys are an error.
 - **Trade data cache** `$XDG_CACHE_HOME/oriath-gold/trade-{items,stats}.json`: loaded at start; downloaded through
   the limiter when older than 24 h; kept if a download fails or a list shrinks (QQ10).
-- **Leagues**: fetched once per daemon start; a configured league not in the list is kept, logged and reported
-  (QQ9); private leagues (`(PL…)`) are never flagged.
+- **Leagues**: fetched once per daemon start; a configured league not in the list refuses to search
+  (`LeagueNotListed`, answer 15); private leagues (`(PL…)`) are searched.
 - **`oriath-gold check [file] --json`**: item text in; prints the parsed item summary, the active preset's filters,
   the request body, and the outcome (listings or offers, total, partial flag) or the error. Runs against the live
   site, by hand, one at a time.
@@ -350,24 +351,28 @@ Own tests:
   persistence round trip and untrusted files, the burst test.
 - Client: replayed search, fetch, exchange, leagues, 429, HTML answer, `{error}` answer, oversize body.
 
-## 10. Open questions
+## 10. Owner answers (2026-12-27)
 
-| # | Question | Proposal |
+Design approved with these answers.
+
+| # | Question | Answer |
 | --- | --- | --- |
-| 1 | Q-F3: `dp` is `true` or `2` in the data; `2` (crit) changes rounding and ranges. Change `Stat::dp` to an enum (touches M1 code)? | Yes |
-| 2 | Q-F1, Q-F2: drop the unreachable uncut-gem filters and the dead logbook preset (keep parsing logbook areas)? | Yes |
-| 3 | Q-F4, Q7: drop the options Q8 fixed (`defaultAllSelected`, `activateStockFilter`, previous currency, `useEn`, `apiLatencySeconds`, `listed`)? | Yes |
-| 4 | Q1: Kalandra's waystone bonus switch never runs in EE2's flow. Hook it into EE2's exact waystone preset (smart defaults on, rare, not unrevealed) instead of porting Kalandra's waystone flow? | Yes |
-| 5 | Q5: EE2's reload-time range ignores `#% increased Reload speed`; Kalandra fixed it (not in the listed scope, 2 tests). Port the fix? | Yes |
-| 6 | Q3: add the Vaal Beacons tablet line EE2 misses (Kalandra adds it, with a data-driven test)? | Yes |
-| 7 | Q2: some Kalandra value-filter expectations may rest on Kalandra edits outside scope. Port the tests and ask per diverging case? | Yes |
-| 8 | QQ1: Kalandra's property-filter tests expect waystone properties with `max` and its own waystone texts. Adopt (fixes EE2's FIXME), drop `map_gold`? | Yes |
-| 9 | QQ6: Kalandra's other trade specs (limiter, responses, leagues, bulk, Mageblood query) are outside decision 26. Use their case names as a checklist only, and port `mageblood.test.ts` with the Mageblood unit? | Checklist only; ask before porting `mageblood.test.ts` |
-| 10 | QQ7: EE2 searches at once only for some kinds; rares wait for a click. Search at once for every kind (the estimate needs listings)? | Yes; record as a decision; M4 may revisit |
-| 11 | QQ4: refuse a search that would wait ≥ 1.5 s (shown as a countdown) instead of queueing it? | Yes |
-| 12 | QQ3, QQ5: `twice_corrupted` and `map.waystone` — keep only if a hand check against the site confirms them? | Yes |
-| 13 | Q4, Q6, Q-F5, Q-F6, Q-F7, QQ8–QQ13: parity choices (missing-fractured ids, ungated base resistance, flask enchant rule, exact-only kinds, low-ilvl magic filter owner, collapse key, league not listed, trade-data refresh, paging, no cookie jar, fixed listing type) | As proposed in the appendices |
-| 14 | Config file now (§8) instead of CLI flags, with the four M2 keys; M4 extends it? | Yes |
+| 1 | `dp` is `true` or `2` in the data (Q-F3) | Enum in the data model (`Decimals`) |
+| 2 | Unreachable uncut-gem filters and logbook preset (Q-F1, Q-F2) | Drop both; keep parsing logbook areas |
+| 3 | Options Q8 fixed (Q-F4, Q7) | Remove their code paths |
+| 4 | Kalandra's waystone bonus switch (Q1) | **Port Kalandra's waystone flow**: waystones get the default preset (not exact-only), the waystone properties run with the item properties, and the bonus switch runs in the value filters. Recorded as a difference from EE2 |
+| 5 | Kalandra's reload-speed fix (Q5) | Port it, with its 2 tests |
+| 6 | Vaal Beacons tablet line (Q3) | Add it, with the data-driven test |
+| 7 | Kalandra value-filter cases that rest on out-of-scope edits (Q2) | Ask per case |
+| 8 | Kalandra's property-filter tests (QQ1) | Adopt: waystone min and max, Kalandra's two waystone texts as fixtures, no gold |
+| 9 | Kalandra's other trade specs (QQ6) | Case names as a checklist for our own tests; ask before porting `mageblood.test.ts` |
+| 10 | When to search (QQ7) | Every kind at once (decision 32); M4 may revisit for the panel |
+| 11 | A search that would wait ≥ 1.5 s (QQ4) | Refuse with a countdown; extra pages stop early |
+| 12 | `twice_corrupted`, `map.waystone` (QQ3, QQ5) | Verify each by hand against the site |
+| 13 | Parity choices (Q4, Q6, Q-F5–Q-F7, QQ8, QQ11–QQ13) | Accepted as proposed |
+| 14 | Where the M2 settings live | Config file now, four keys; M4 extends it |
+| 15 | Configured league not listed (QQ9) | **Refuse to search** (`TradeError::LeagueNotListed`) instead of warning; private leagues (`(PL…)`), which the public list omits, are searched |
+| 16 | Trade data refresh (QQ10) | Disk cache, downloaded when older than 24 h |
 
 ## 11. Order of work
 
