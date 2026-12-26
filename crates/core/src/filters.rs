@@ -30,14 +30,11 @@ pub fn presets(item: &Item, data: &GameData, options: &FilterOptions) -> Presets
         item: item::item_filters(item, true),
         stats: stats::exact_stat_filters(item, data, options.stat_range),
     };
-    let base_item = || Preset {
-        stats: base_resistance::total_resistance_of_base(
-            exact(PresetKind::BaseItem).stats,
-            item,
-            data,
-            options.stat_range,
-        ),
-        ..exact(PresetKind::BaseItem)
+    let base_item = || {
+        let mut preset = exact(PresetKind::BaseItem);
+        preset.stats =
+            base_resistance::total_resistance_of_base(preset.stats, item, data, options.stat_range);
+        preset
     };
     if exact_only(item) {
         return Presets {

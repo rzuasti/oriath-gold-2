@@ -119,8 +119,6 @@ pub fn group(listings: &[Listing]) -> Vec<Row> {
 
 #[cfg(test)]
 mod tests {
-    // Grouping and paging as Exiled Exchange 2 renderer/specs/web/price-check/trade/useTradeApi.test.ts @ a025aebe
-    // (MIT) checks them.
     use super::*;
     use crate::trade::api::{Filters, Online, OptionValue, Price, Query, Sort, StatGroup};
     use crate::trade::limiter::Limiter;
@@ -160,6 +158,38 @@ mod tests {
         assert_eq!(outcome.listings.len(), 20);
         assert!(!outcome.partial);
         assert!(outcome.rows.len() >= MIN_GROUPED);
+    }
+
+    /// A fetch answer of these listing ids, all from one seller at one price.
+    fn one_seller(ids: std::ops::Range<u32>) -> String {
+        let listings: Vec<String> = ids
+            .map(|i| {
+                format!(
+                    r#"{{"id":"l{i}","listing":{{"indexed":"2026-12-27T00:00:00Z","account":{{"name":"A#1"}},"price":{{"amount":1,"currency":"exalted"}}}},"item":{{}}}}"#
+                )
+            })
+            .collect();
+        format!(r#"{{"result":[{}]}}"#, listings.join(","))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn too_few_rows_fetch_another_page() {
+        let ids: Vec<String> = (0..30).map(|i| format!("\"l{i}\"")).collect();
+        let replay = Replay::default()
+            .answer(
+                200,
+                &[],
+                &format!(r#"{{"id":"q1","result":[{}],"total":30}}"#, ids.join(",")),
+            )
+            .answer(200, &[], &one_seller(0..10))
+            .answer(200, &[], &one_seller(10..20))
+            .answer(200, &[], &one_seller(20..30));
+        let client = Client::new(replay, Limiter::new());
+        let outcome = search(&client, "Standard", &request()).await.unwrap();
+        assert_eq!(outcome.listings.len(), 30);
+        assert_eq!(outcome.rows.len(), 1);
+        assert_eq!(outcome.rows[0].listed_times, 30);
+        assert!(!outcome.partial);
     }
 
     #[tokio::test(start_paused = true)]

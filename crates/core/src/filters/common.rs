@@ -29,7 +29,7 @@ pub fn likely_finished(item: &Item) -> bool {
 /// Worth searching as a crafting base.
 pub fn has_crafting_value(item: &Item) -> bool {
     let high_level = item.item_level.is_some_and(|level| {
-        max_useful_item_level(item.category).is_none_or(|cap| level + 15 >= cap)
+        max_useful_item_level(item.category).is_none_or(|cap| level >= cap.saturating_sub(15))
     });
     let exceptional = item
         .rune_sockets

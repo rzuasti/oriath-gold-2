@@ -237,17 +237,17 @@ mod tests {
 
     #[test]
     fn a_minus_100_percent_increase_drops_the_property() {
-        let data = crate::data::GameData::embedded().unwrap();
-        let item = crate::item::Item::new(
-            &data.items_by_ref(crate::data::Namespace::Item, "Iron Ring")[0],
+        use crate::filters::test_support::{add_stat, item};
+        use crate::item::ModifierType;
+        let mut item = item();
+        add_stat(
+            &mut item,
+            "#% increased Armour",
+            (-100.0, -100.0, -100.0),
+            ModifierType::Explicit,
+            None,
         );
-        assert!(at_20_quality(10.0, ARMOUR, &item).is_some());
-        let roll = StatRoll {
-            value: f64::INFINITY,
-            min: 0.0,
-            max: 0.0,
-            option: None,
-        };
-        assert!(!finite(roll));
+        assert_eq!(at_20_quality(100.0, ARMOUR, &item), None);
+        assert_eq!(bounds(100.0, ARMOUR, &item, false), None);
     }
 }

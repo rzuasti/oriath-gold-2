@@ -344,7 +344,7 @@ fn final_tweaks(ctx: &mut Context) {
 
     let low_level = max_useful_item_level(item.category)
         .zip(item.item_level)
-        .is_some_and(|(cap, level)| cap > level + 3);
+        .is_some_and(|(cap, level)| cap.saturating_sub(3) > level);
     if item.rarity == Some(Rarity::Magic) && item.is_modifiable() && low_level {
         ctx.filters
             .push(magic_rarity_filter(Some(HideReason::LowItemLevel)));
@@ -729,12 +729,14 @@ pub fn max_modifiers_by_slot<'s>(
     for (stat_ref, value) in stats {
         let value = value.unwrap_or(0.0) as i64;
         match stat_ref {
-            MORE_PREFIXES => prefix += value,
-            MORE_SUFFIXES => suffix += value,
+            MORE_PREFIXES => prefix = prefix.saturating_add(value),
+            MORE_SUFFIXES => suffix = suffix.saturating_add(value),
             _ => {}
         }
     }
-    let (prefix, suffix) = (prefix.max(0) as u32, suffix.max(0) as u32);
+    // Crafted text can claim any number of slots.
+    let slots = |n: i64| n.clamp(0, u16::MAX.into()) as u32;
+    let (prefix, suffix) = (slots(prefix), slots(suffix));
     SlotCounts {
         any: prefix + suffix,
         prefix,
@@ -950,6 +952,18 @@ mod tests {
         let magic = find(&stats, "Rarity: Magic");
         assert_eq!(magic.view.hidden, Some(HideReason::LowItemLevel));
         assert!(!magic.search.enabled);
+    }
+
+    #[test]
+    fn huge_item_levels_and_slot_counts_do_not_overflow() {
+        let mut item = parse(crate::fixture_game::RARE_HELMET.text);
+        item.item_level = Some(u32::MAX);
+        crate::filters::presets(&item, &DATA, &OPTIONS);
+        let max = max_modifiers_by_slot(
+            &item,
+            [(MORE_PREFIXES, Some(1e30)), (MORE_SUFFIXES, Some(1e30))],
+        );
+        assert_eq!((max.prefix, max.suffix), (65535, 65535));
     }
 
     #[test]

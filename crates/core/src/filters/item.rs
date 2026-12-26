@@ -14,7 +14,7 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
     let category = item.category;
 
     if item.stack_size.is_some() || item.base.trade_tag.is_some() {
-        let value = item.stack_size.map_or(1, |s| s.value);
+        let value = item.stack_size.map_or(1, |s| s.value.max(1));
         filters.stack_size = Some(Numeric::new(value, false));
     }
 

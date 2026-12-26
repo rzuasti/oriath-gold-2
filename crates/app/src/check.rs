@@ -77,14 +77,14 @@ async fn check_with<T: Transport>(
     text: &str,
 ) -> Result<Value, CheckError> {
     let trade_data = trade_data(client).await?;
+    let data = GameData::embedded()?;
+    let item = parser::parse(text, &data, trade_data.as_ref())?;
+    // After parsing: text that is no item costs no request.
     let league = &config.league;
     let listed = client.leagues().await?;
     if !listed.iter().any(|l| l.id == *league) && !is_private(league) {
         return Err(TradeError::LeagueNotListed(league.clone()).into());
     }
-
-    let data = GameData::embedded()?;
-    let item = parser::parse(text, &data, trade_data.as_ref())?;
     let summary = json!({
         "name": item.base.name,
         "ref_name": item.base.ref_name,

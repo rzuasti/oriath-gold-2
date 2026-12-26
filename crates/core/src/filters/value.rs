@@ -167,7 +167,7 @@ pub fn magic_crafting_base(item: &Item) -> bool {
     item.rarity == Some(Rarity::Magic)
         && item.is_modifiable()
         && max_useful_item_level(item.category)
-            .is_some_and(|cap| item.item_level.unwrap_or(0) + 3 >= cap)
+            .is_some_and(|cap| item.item_level.unwrap_or(0) >= cap.saturating_sub(3))
 }
 
 /// Turns on the shown filters of the stats that set most of the price of a rare item or a magic crafting base:

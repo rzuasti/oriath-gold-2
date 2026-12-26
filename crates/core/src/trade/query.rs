@@ -157,6 +157,12 @@ pub fn build_search(
             continue;
         };
         if ids.is_empty() {
+            if stat.search.enabled {
+                tracing::debug!(
+                    stat = stat.view.stat_ref,
+                    "no trade id; left out of the search"
+                );
+            }
             continue;
         }
         let search = &stat.search;
@@ -170,13 +176,8 @@ pub fn build_search(
                 query.stats.len() - 1
             });
             query.stats[index].filters.push(entry(&ids[0], stat)?);
-        } else if stat.view.stat_ref == RING_PASSIVES {
+        } else if let Some(rings) = ring_count(stat) {
             // One choice per ring the jewel can name; the item's own is on.
-            let rings = stat
-                .view
-                .roll
-                .and_then(|r| r.bounds)
-                .map_or(0, |b| b.max as u32);
             let current = search.min.unwrap_or(0.0) as u32;
             query.stats.push(StatGroup {
                 value: Some(Range::min(1.0)),
@@ -222,6 +223,16 @@ pub fn build_search(
     })
 }
 
+/// The rings a radius jewel's stat can name, from its roll's range; `None` when the filter has no range (an option
+/// stat), which is searched as `id|option`.
+fn ring_count(stat: &StatFilter) -> Option<u32> {
+    if stat.view.stat_ref != RING_PASSIVES {
+        return None;
+    }
+    let rings = stat.view.roll?.bounds?.max;
+    (rings.is_finite() && rings >= 1.0).then_some(rings as u32)
+}
+
 fn flag(flag: Flag) -> Option<OptionValue> {
     match flag {
         Flag::Any => None,
@@ -257,6 +268,9 @@ fn range(search: &StatSearch, name: &str) -> Result<Range, QueryError> {
 /// A stat entry: the id with its option, the range, and whether it is off.
 fn entry(id: &str, stat: &StatFilter) -> Result<StatEntry, QueryError> {
     let id = match stat.search.option {
+        Some(option) if !option.is_finite() => {
+            return Err(QueryError::NotFinite(stat.view.stat_ref.clone()));
+        }
         Some(option) => format!("{id}|{option}"),
         None => id.to_owned(),
     };
@@ -513,6 +527,214 @@ mod tests {
         preset.stats[1].search.min = Some(f64::NAN);
         let result = build_search(&preset.item, &preset.stats, &OPTIONS, &refs());
         assert!(matches!(result, Err(QueryError::NotFinite(_))));
+    }
+
+    fn misc(body: &Value) -> &Value {
+        &body["query"]["filters"]["misc_filters"]["filters"]
+    }
+
+    #[test]
+    fn a_corrupted_rare_excludes_twice_corrupted_only() {
+        let item = parse(&format!(
+            "{}--------\nCorrupted\n",
+            crate::fixture_game::RARE_HELMET.text
+        ));
+        let body = body(&item, PresetKind::Default);
+        assert_eq!(
+            misc(&body),
+            &json!({ "twice_corrupted": { "option": "false" }, "mirrored": { "option": "false" } })
+        );
+    }
+
+    #[test]
+    fn a_corrupted_magic_jewel_searches_corrupted_jewels() {
+        let item = parse(&format!(
+            "{}--------\nCorrupted\n",
+            crate::fixture_kalandra::MAGIC_EMERALD
+        ));
+        let body = body(&item, PresetKind::Default);
+        assert_eq!(
+            misc(&body),
+            &json!({
+                "corrupted": { "option": "true" },
+                "twice_corrupted": { "option": "false" },
+                "mirrored": { "option": "false" },
+                "sanctified": { "option": "false" },
+            })
+        );
+    }
+
+    #[test]
+    fn foil_and_magic_rarity_override_the_rarity() {
+        let item = parse(crate::fixture_game::MAGIC_CROSSBOW.text);
+        let mut preset = preset(&item, PresetKind::Default);
+        let rarity = |preset: &crate::filters::Preset| {
+            let request = build_search(&preset.item, &preset.stats, &OPTIONS, &refs()).unwrap();
+            serde_json::to_value(request).unwrap()["query"]["filters"]["type_filters"]["filters"]["rarity"]["option"]
+                .clone()
+        };
+        assert_eq!(rarity(&preset), "nonunique");
+        let magic = preset
+            .stats
+            .iter_mut()
+            .find(|f| f.view.stat_ref == "Rarity: Magic")
+            .unwrap();
+        magic.search.enabled = true;
+        assert_eq!(rarity(&preset), "magic");
+        preset.stats.retain(|f| f.view.stat_ref != "Rarity: Magic");
+        preset.item.foil = Some(true);
+        assert_eq!(rarity(&preset), "uniquefoil");
+    }
+
+    #[test]
+    fn one_element_excludes_the_others() {
+        use crate::filters::model::ElementalDps;
+        let item = parse(crate::fixture_game::MAGIC_CROSSBOW.text);
+        let mut preset = preset(&item, PresetKind::Default);
+        let edps = preset
+            .stats
+            .iter_mut()
+            .find(|f| f.search.target == Target::Internal(InternalId::ElementalDps))
+            .unwrap();
+        let any = edps.view.roll.unwrap();
+        edps.search.extra = Some(Extra::Elemental(Box::new(ElementalDps {
+            choice: Element::Cold,
+            any,
+            fire: None,
+            cold: Some(any),
+            lightning: None,
+        })));
+        let refs = refs();
+        let request = build_search(&preset.item, &preset.stats, &OPTIONS, &refs).unwrap();
+        let not = request
+            .query
+            .stats
+            .iter()
+            .find(|g| g.group_type == GroupType::Not && g.disabled.is_none())
+            .unwrap();
+        let ids: Vec<&String> = not.filters.iter().map(|e| &e.id).collect();
+        let expected: Vec<&String> = refs.fire.iter().chain(&refs.lightning).collect();
+        assert_eq!(ids, expected);
+    }
+
+    #[test]
+    fn empty_slots_search_a_count() {
+        let mut item = parse(crate::fixture_game::MAGIC_CROSSBOW.text);
+        item.modifiers
+            .retain(|m| m.info.generation != Some(crate::item::Generation::Suffix));
+        let body = body(&item, PresetKind::Default);
+        let group = body["query"]["stats"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|g| g["type"] == "count")
+            .unwrap()
+            .clone();
+        assert_eq!(
+            group,
+            json!({
+                "type": "count",
+                "value": { "min": 1.0, "max": 1.0 },
+                "filters": [{ "id": refs().empty[2], "value": { "min": 1.0 }, "disabled": true }],
+                "disabled": true,
+            })
+        );
+    }
+
+    #[test]
+    fn a_ring_jewel_without_a_range_searches_its_ring_as_an_option() {
+        let item = parse(crate::fixture_game::RARE_HELMET.text);
+        let mut preset = preset(&item, PresetKind::Default);
+        let ring = &mut preset.stats[0];
+        ring.view.stat_ref = RING_PASSIVES.into();
+        ring.view.roll = None;
+        ring.search.target = Target::Stat(vec!["explicit.stat_3642528642".into()]);
+        ring.search.option = Some(4.0);
+        ring.search.min = None;
+        let request = build_search(&preset.item, &preset.stats, &OPTIONS, &refs()).unwrap();
+        assert!(
+            request.query.stats[0]
+                .filters
+                .iter()
+                .any(|e| e.id == "explicit.stat_3642528642|4")
+        );
+        assert!(
+            request
+                .query
+                .stats
+                .iter()
+                .all(|g| g.group_type != GroupType::Count)
+        );
+    }
+
+    #[test]
+    fn every_category_has_a_trade_id_or_none_on_purpose() {
+        use ItemCategory::*;
+        let none = [
+            AssassinCoin,
+            Breachstone,
+            Wombgift,
+            Currency,
+            ExpeditionLogbook,
+            Incubator,
+            MiscMapItem,
+            Omen,
+            PinnacleKey,
+            QuestItem,
+            Relic,
+            SoulCore,
+            UncutGem,
+            VaultKey,
+            Gem,
+            Unknown,
+        ];
+        for category in none {
+            assert_eq!(category.trade_id(), None, "{category:?}");
+        }
+        let ids = [
+            (Map, "map"),
+            (Amulet, "accessory.amulet"),
+            (Belt, "accessory.belt"),
+            (Ring, "accessory.ring"),
+            (BodyArmour, "armour.chest"),
+            (Boots, "armour.boots"),
+            (Gloves, "armour.gloves"),
+            (Helmet, "armour.helmet"),
+            (Quiver, "armour.quiver"),
+            (TowerShield, "armour.towershield"),
+            (Targe, "armour.targe"),
+            (CrestShield, "armour.crestshield"),
+            (Focus, "armour.focus"),
+            (Buckler, "armour.buckler"),
+            (Bow, "weapon.bow"),
+            (Dagger, "weapon.dagger"),
+            (OneHandAxe, "weapon.oneaxe"),
+            (OneHandMace, "weapon.onemace"),
+            (OneHandSword, "weapon.onesword"),
+            (Sceptre, "weapon.sceptre"),
+            (Staff, "weapon.staff"),
+            (Trap, "weapon.trap"),
+            (TwoHandAxe, "weapon.twoaxe"),
+            (TwoHandMace, "weapon.twomace"),
+            (TwoHandSword, "weapon.twosword"),
+            (Wand, "weapon.wand"),
+            (Warstaff, "weapon.warstaff"),
+            (Crossbow, "weapon.crossbow"),
+            (Spear, "weapon.spear"),
+            (Flail, "weapon.flail"),
+            (Talisman, "weapon.talisman"),
+            (Flask, "flask"),
+            (Charm, "flask.charm"),
+            (Jewel, "jewel"),
+            (ActiveSkillGem, "gem.activegem"),
+            (SupportSkillGem, "gem.supportgem"),
+            (MetaSkillGem, "gem.metagem"),
+            (Tablet, "map.tablet"),
+            (MapFragment, "map.fragment"),
+        ];
+        for (category, id) in ids {
+            assert_eq!(category.trade_id(), Some(id), "{category:?}");
+        }
     }
 
     // Ported from Exiled Exchange 2 renderer/specs/web/price-check/trade/pathofexile-trade.test.ts

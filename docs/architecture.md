@@ -258,3 +258,12 @@ Query and search (M2):
 - The request is typed; a value that is not a finite number fails the query instead of being sent as `null`.
 - Search pages: the first two at once, then one at a time while too few rows came back, as EE2; a page that would
   wait more than 1.5 s for the rate limits ends the search with what it has (`partial`). EE2 queues it.
+- A filter whose stat has no trade id for its type is shown but left out of the search (logged at debug); EE2 reads
+  `tradeId[0]` of an empty list and throws.
+- A radius jewel's ring stat without a roll range is searched as `id|option`; EE2 asserts the range and throws.
+- Trarthan Cannon gets no relaxed search; EE2's relaxed search for it names the same base, so the request is the same.
+- The attribute rule that hides the smallest total skips a top total of 0; EE2 divides by it.
+- Anointment oils decode only as exactly three; every anointment in the data has three (a test checks).
+- The flask rule hides every enchant; EE2 first checks for a PoE 1 enkindling stat that PoE 2 data lacks.
+- One non-finite weapon roll (a −100% increase) drops all three DPS filters, which share it.
+- Slot counts from item text are capped at 65,535; huge item levels compare without overflow.
