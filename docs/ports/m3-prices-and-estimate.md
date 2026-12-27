@@ -67,7 +67,7 @@ tests.
 
 ### Scope
 
-- Dropped as agreed: the schedule loop, Docker files, history (deferred), poeprices, EE2's price file client, the
+- Dropped as agreed: the league list (one league, answer 14), the schedule loop, Docker files, history (deferred), poeprices, EE2's price file client, the
   unique variant table, the estimate text (M4).
 - New, not in Kalandra: a disk cache of the price file in the app (question 5).
 
@@ -75,29 +75,29 @@ tests.
 
 Behaviour kept from Kalandra (details in [review-price-service §3](m3/review-price-service.md#3-behaviour-to-keep)):
 
-- `GET https://poe.ninja/poe2/api/economy/leagues`, the first 12 league ids; then per league, per category in table
+- **One league**, named by `--league` (answer 14); poe.ninja's league list is not fetched. Per category in table
   order, the exchange overview (`exchange/current/overview?league=…&type=…`) or the stash overview
   (`stash/current/item/overview?…`). One request at a time, 1 s pause after each, 30 s timeout.
-- 429 stops the run; three 5xx in a row stop the run; any other failure fails its league, which keeps last hour's
-  file. A league whose file name is empty, `index`, or already taken is skipped.
+- 429 stops the run; three 5xx in a row stop the run; any other failure fails the run, and last hour's file stays.
+  A league whose file name is empty or `index` is refused before any request.
 - Transform: each response's `core` gives its divine factor; prices become divines; the `Currency` response gives the
   file's `core.rates` (units per divine). Lines missing a name or a number are skipped.
-- Output: `<league_file_name>.json` per league and `index.json` last (`generatedAt`, `leagues`, `failed`), each
-  written atomically (temp file, fsync, rename, fsync dir).
+- Output: `<league_file_name>.json` and `index.json` last (`generatedAt`, `leagues` with the one entry, `failed`),
+  each written atomically (temp file, fsync, rename, fsync dir).
 
 Shape:
 
 | Module | Holds |
 | --- | --- |
-| `main.rs` | clap `Args { output, state }`, `tracing-subscriber`, exit code |
-| `ninja.rs` | `NinjaClient<T: Transport>`: `leagues()`, `overview(league, category)`, pause, 5xx count, `Retry-After` |
+| `main.rs` | clap `Args { league, output }`, `tracing-subscriber`, exit code |
+| `ninja.rs` | `NinjaClient<T: Transport>`: `overview(league, category)`, pause, 5xx count, `Retry-After` |
 | `transform.rs` | pure: divine factor, `Core`, typed exchange and stash lines, `PriceFile` (serde types) |
 | `cycle.rs` | `run(client, output, now) -> Result<Index, StopError>`, per-league build |
 | `files.rs` | `write_atomic(dir, name, bytes)` |
 
 - Async on a current-thread tokio runtime, through `og-core`'s `Transport` (no `reqwest::blocking`, no second HTTP
   setup). `HttpTransport` gets a constructor taking the User-Agent and timeout.
-- Errors (`thiserror`): `FetchError`, `StopError { RateLimited, ServerErrors, Leagues, Write }`, `LeagueError`.
+- Errors (`thiserror`): `FetchError`, `StopError { RateLimited, ServerErrors, League, Write }`, `LeagueError`.
 - Price file types live in `og-core::prices` (serde, both directions), so the writer and the reader share them.
 - New dependencies: `httpdate` (the date form of `Retry-After`), `humantime` (`generatedAt`); `tempfile` for tests.
 - Tests: Kalandra's 40-odd cases over a fake `Transport` replaying the recorded fixtures
@@ -198,6 +198,7 @@ Design approved with these answers.
 | 2 | **No state file**: a 429 stops the run, and the hourly timer is the wait. A `Retry-After` longer than an hour is not honoured across runs; recorded as a difference |
 | 5, 6 | Disk cache in the app, fresh for 31 min, stale copy offline with its age; config key `price_service`, https only |
 | 3, 4, 7–13 | As recommended in §7 |
+| 14 | **One league only**: the current softcore trade league, set by `--league` in the NixOS module and changed by the owner each league. Kalandra's league list, its 12-league cap and the file-name clash rule are dropped, with their tests |
 
 ## 9. Order of work
 

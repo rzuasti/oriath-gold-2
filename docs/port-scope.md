@@ -194,6 +194,7 @@ From [ports/m3-prices-and-estimate](ports/m3-prices-and-estimate.md), approved b
 - Dropped as dead under run-once: the service's ETag cache and last-good-copy fallback.
 - Dropped as unreachable: EE2's lookup branches for waystones, non-unique bases, Filled Coffin, and unique flask and
   relic variants; uniques use their base as the variant.
+- Dropped: the service's league list and multi-league cycle; it prices one league set by `--league`.
 - New: a disk cache of the price file in the app.
 
 ## Owner answers (2026-12-26)
