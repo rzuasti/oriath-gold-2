@@ -52,6 +52,24 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - Windows backend (after the MVP): Win32 hooks, `SendInput`, a layered always-on-top window hosted by winit.
 - The game is matched by window class (`steam_app_2694490` under Proton; `POEWindowClass` on Windows), configurable.
 
+### Review against the Windows design (M4)
+
+- The trait's methods map one to one to Win32: `focused_game_window` (`GetForegroundWindow`, `GetClassNameW`,
+  `GetWindowRect`), `cursor_position` (`GetCursorPos`), `copy_item_text` (`SendInput` and the clipboard),
+  `watch_game_focus` (`SetWinEventHook` on `EVENT_SYSTEM_FOREGROUND`, on its own thread with a message loop),
+  `open_url` (`ShellExecuteW`). No change needed.
+- Missing for Windows: the hotkey. Hyprland's bind runs `oriath-gold check`, which reaches the daemon over a Unix
+  socket; on Windows the daemon registers the key itself (`RegisterHotKey`). M6 adds a `watch_hotkey` method and keeps
+  the socket for Linux only.
+- The daemon drives `hyprland::Overlay` directly and owns the event loop (`recv` on a channel). winit owns the main
+  thread instead and wakes through an `EventLoopProxy`. M6 extracts an overlay trait (`show`, `hide`, `redraw`,
+  `resize`, `is_visible`, `repaint_after`) and lets the host call the daemon's event handler; the handler itself
+  (`Daemon::handle`) does not depend on the loop.
+- Focus: the panel takes keyboard focus while shown, for Escape, Enter and the min/max fields. The M6 plan's "no
+  activation" window would lose those; it must activate on show or on a click in the panel.
+- Coordinates: `Rect` is relative to the game's output here; Win32 gives virtual-screen coordinates. Placement only
+  needs both rectangles in the same space, which each backend provides.
+
 ### M0 findings
 
 - **Overlay host:** our own, on smithay-client-toolkit and egui-wgpu ([decision 29](decisions.md)), in
