@@ -1,0 +1,558 @@
+//! Draws the price-check panel and turns clicks and keys into edits of its state and actions.
+
+use std::time::{Duration, SystemTime};
+
+use egui::{Color32, RichText, Ui};
+use og_core::estimate::{Estimate, Reliability, listed_at};
+use og_core::filters::{Element, Extra, Flag, ItemFilters, Numeric, PresetKind, Slot, StatFilter};
+use og_core::item::Rarity;
+use og_core::prices::{Rates, rounded, shown};
+use og_core::trade::api::Online;
+use og_core::trade::check::{ExchangeResult, Row};
+
+use crate::panel::{Action, Panel, Results, Status};
+
+const DIM: Color32 = Color32::from_gray(140);
+
+/// Draws the panel; returns what the user asked for. `now` dates listings and the rate-limit countdown. egui may run
+/// a frame twice: the caller keeps the actions of every pass.
+pub fn price_check(ui: &mut Ui, panel: &mut Panel, now: SystemTime) -> Vec<Action> {
+    let mut actions = Vec::new();
+    egui::CentralPanel::default().show(ui, |ui| {
+        header(ui, panel);
+        presets(ui, panel);
+        ui.separator();
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            let mut edited = item_filters(ui, &mut panel.preset_mut().item);
+            edited |= stat_filters(ui, panel);
+            if edited {
+                panel.edited();
+            }
+            ui.separator();
+            status(ui, panel, now, &mut actions);
+        });
+        ui.separator();
+        ui.horizontal(|ui| {
+            if let Some(url) = panel.trade_url()
+                && ui.button("Open on the trade site").clicked()
+            {
+                actions.push(Action::Open(url));
+            }
+            if ui.button("Close").clicked() {
+                actions.push(Action::Close);
+            }
+        });
+    });
+    ui.input(|input| {
+        if input.key_pressed(egui::Key::Escape) {
+            actions.push(Action::Close);
+        }
+    });
+    let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
+    if enter && matches!(panel.status, Status::Ready | Status::Failed(_)) {
+        actions.push(panel.search());
+    }
+    actions
+}
+
+fn rarity_colour(rarity: Option<Rarity>) -> Color32 {
+    match rarity {
+        Some(Rarity::Magic) => Color32::from_rgb(136, 136, 255),
+        Some(Rarity::Rare) => Color32::from_rgb(255, 255, 119),
+        Some(Rarity::Unique) => Color32::from_rgb(175, 96, 37),
+        _ => Color32::from_gray(200),
+    }
+}
+
+fn header(ui: &mut Ui, panel: &Panel) {
+    let header = &panel.header;
+    ui.horizontal(|ui| {
+        ui.heading(RichText::new(&header.name).color(rarity_colour(header.rarity)));
+        if header.base != header.name {
+            ui.label(RichText::new(&header.base).color(DIM));
+        }
+    });
+    if let Some(divines) = header.reference {
+        ui.label(format!("poe.ninja: {}", money(divines, panel.rates)));
+    }
+}
+
+fn presets(ui: &mut Ui, panel: &mut Panel) {
+    if panel.presets.presets.len() < 2 {
+        return;
+    }
+    let kinds: Vec<PresetKind> = panel.presets.presets.iter().map(|p| p.kind).collect();
+    ui.horizontal(|ui| {
+        for kind in kinds {
+            let label = match kind {
+                PresetKind::Default => "Default",
+                PresetKind::BaseItem => "Base item",
+                PresetKind::Exact => "Exact",
+            };
+            if ui.selectable_label(panel.active() == kind, label).clicked() {
+                panel.choose(kind);
+            }
+        }
+    });
+}
+
+/// A value in divines as the panel writes it; plain divines without the price file's rates.
+fn money(divines: f64, rates: Option<Rates>) -> String {
+    match rates {
+        Some(rates) => shown(divines, rates).text(),
+        None => format!("{} div", rounded(divines)),
+    }
+}
+
+fn item_filters(ui: &mut Ui, filters: &mut ItemFilters) -> bool {
+    let mut edited = false;
+    ui.horizontal_wrapped(|ui| {
+        if let Some(relaxed) = &mut filters.relaxed {
+            edited |= ui
+                .checkbox(&mut relaxed.enabled, "Any of the category")
+                .changed();
+        }
+        if let Some(rarity) = &mut filters.rarity {
+            let label = format!("{:?}", rarity.value).replace("NonUnique", "Non-unique");
+            edited |= ui.checkbox(&mut rarity.enabled, label).changed();
+        }
+        let numbers: [(&str, &mut Option<Numeric>); 9] = [
+            ("Item level", &mut filters.item_level),
+            ("Required level ≤", &mut filters.requires_level),
+            ("Quality", &mut filters.quality),
+            ("Rune sockets", &mut filters.rune_sockets),
+            ("Gem level", &mut filters.gem_level),
+            ("Tier", &mut filters.waystone_tier),
+            ("Area level", &mut filters.area_level),
+            ("Ascendancy points", &mut filters.ascendancy_points),
+            ("Stack", &mut filters.stack_size),
+        ];
+        for (label, number) in numbers {
+            if let Some(number) = number {
+                edited |= numeric(ui, label, number);
+            }
+        }
+        if let Some(hint) = &mut filters.ultimatum_hint {
+            edited |= ui
+                .checkbox(&mut hint.enabled, format!("{:?}", hint.value))
+                .changed();
+        }
+        if let Some(unidentified) = &mut filters.unidentified {
+            let label = match unidentified.value {
+                Some(tier) => format!("Unidentified tier {tier}+"),
+                None => "Unidentified".to_owned(),
+            };
+            edited |= ui.checkbox(&mut unidentified.enabled, label).changed();
+        }
+        if let Some(unrevealed) = &mut filters.unrevealed {
+            edited |= numeric(ui, "Unrevealed", unrevealed);
+        }
+        let flags: [(&str, &mut Flag); 5] = [
+            ("Corrupted", &mut filters.corrupted),
+            ("Twice corrupted", &mut filters.twice_corrupted),
+            ("Mirrored", &mut filters.mirrored),
+            ("Sanctified", &mut filters.sanctified),
+            ("Fractured", &mut filters.fractured),
+        ];
+        for (label, flag) in flags {
+            edited |= flag_button(ui, label, flag);
+        }
+    });
+    edited
+}
+
+/// A number filter: on or off, and its value.
+fn numeric(ui: &mut Ui, label: &str, number: &mut Numeric) -> bool {
+    let mut edited = ui.checkbox(&mut number.enabled, label).changed();
+    edited |= ui
+        .add(egui::DragValue::new(&mut number.value).speed(0.2))
+        .changed();
+    edited
+}
+
+/// A yes/no property: any, no or yes, in turn on each click.
+fn flag_button(ui: &mut Ui, label: &str, flag: &mut Flag) -> bool {
+    let text = match flag {
+        Flag::Any => format!("{label}: any"),
+        Flag::No => format!("Not {}", label.to_lowercase()),
+        Flag::Yes => label.to_owned(),
+    };
+    if ui.selectable_label(*flag != Flag::Any, text).clicked() {
+        *flag = match flag {
+            Flag::Any => Flag::No,
+            Flag::No => Flag::Yes,
+            Flag::Yes => Flag::Any,
+        };
+        return true;
+    }
+    false
+}
+
+fn stat_filters(ui: &mut Ui, panel: &mut Panel) -> bool {
+    let show_hidden = panel.show_hidden;
+    let stats = &mut panel.preset_mut().stats;
+    let hidden = stats.iter().filter(|f| f.view.hidden.is_some()).count();
+    let mut edited = false;
+    egui::Grid::new("stats")
+        .num_columns(3)
+        .striped(true)
+        .show(ui, |ui| {
+            for (index, filter) in stats.iter_mut().enumerate() {
+                if filter.view.hidden.is_some() && !show_hidden {
+                    continue;
+                }
+                edited |= stat_row(ui, index, filter);
+                ui.end_row();
+            }
+        });
+    if hidden > 0 {
+        let label = if show_hidden {
+            "Hide the filters hidden by default".to_owned()
+        } else {
+            format!("Show hidden filters ({hidden})")
+        };
+        if ui.small_button(label).clicked() {
+            panel.show_hidden = !show_hidden;
+        }
+    }
+    edited
+}
+
+fn stat_row(ui: &mut Ui, index: usize, filter: &mut StatFilter) -> bool {
+    let mut edited = false;
+    let text = match &filter.view.roll {
+        Some(roll) => filter.view.text.replacen('#', &rounded(roll.value), 1),
+        None => filter.view.text.clone(),
+    };
+    let colour = if filter.view.hidden.is_some() {
+        DIM
+    } else {
+        Color32::from_gray(220)
+    };
+    edited |= ui
+        .checkbox(
+            &mut filter.search.enabled,
+            RichText::new(text).color(colour),
+        )
+        .on_hover_text(format!(
+            "{:?}{}",
+            filter.view.tag,
+            filter
+                .view
+                .hidden
+                .map(|r| format!(", hidden: {r:?}"))
+                .unwrap_or_default()
+        ))
+        .changed();
+    ui.horizontal(|ui| {
+        let id = egui::Id::unique(("og-stat", index));
+        for (side, value) in [
+            ("min", &mut filter.search.min),
+            ("max", &mut filter.search.max),
+        ] {
+            let (changed, focused) = optional_number(ui, id.with(side), value);
+            if focused && !filter.search.enabled {
+                filter.search.enabled = true;
+                edited = true;
+            }
+            edited |= changed;
+        }
+    });
+    ui.horizontal(|ui| match &mut filter.search.extra {
+        Some(Extra::Elemental(elemental)) => {
+            let before = elemental.choice;
+            egui::ComboBox::from_id_salt(("element", index))
+                .selected_text(format!("{:?}", elemental.choice))
+                .show_ui(ui, |ui| {
+                    for element in [
+                        Element::Any,
+                        Element::Fire,
+                        Element::Cold,
+                        Element::Lightning,
+                    ] {
+                        ui.selectable_value(&mut elemental.choice, element, format!("{element:?}"));
+                    }
+                });
+            edited |= elemental.choice != before;
+        }
+        Some(Extra::EmptyModifier { slot, counts }) => {
+            let before = *slot;
+            egui::ComboBox::from_id_salt(("slot", index))
+                .selected_text(format!("{slot:?} ({})", counts.get(*slot)))
+                .show_ui(ui, |ui| {
+                    for choice in [Slot::Any, Slot::Prefix, Slot::Suffix] {
+                        ui.selectable_value(
+                            slot,
+                            choice,
+                            format!("{choice:?} ({})", counts.get(choice)),
+                        );
+                    }
+                });
+            edited |= *slot != before;
+        }
+        _ => {}
+    });
+    edited
+}
+
+/// A number field that may be empty; returns whether the value changed and whether the field got focus.
+fn optional_number(ui: &mut Ui, id: egui::Id, value: &mut Option<f64>) -> (bool, bool) {
+    let shown_text = value.map(rounded).unwrap_or_default();
+    let mut text = ui
+        .data_mut(|d| d.get_temp::<String>(id))
+        .unwrap_or(shown_text.clone());
+    let response = ui.add(
+        egui::TextEdit::singleline(&mut text)
+            .id(id)
+            .desired_width(44.0),
+    );
+    let mut changed = false;
+    if response.secondary_clicked() {
+        text.clear();
+    }
+    if response.changed() || response.secondary_clicked() {
+        let parsed = if text.trim().is_empty() {
+            Some(None)
+        } else {
+            text.trim()
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+                .map(Some)
+        };
+        if let Some(parsed) = parsed
+            && parsed != *value
+        {
+            *value = parsed;
+            changed = true;
+        }
+    }
+    if response.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, text));
+    } else {
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    (changed, response.gained_focus())
+}
+
+fn status(ui: &mut Ui, panel: &mut Panel, now: SystemTime, actions: &mut Vec<Action>) {
+    match &panel.status {
+        Status::Ready => {
+            if ui.button("Search").clicked() {
+                actions.push(panel.search());
+            }
+        }
+        Status::Searching => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Searching…");
+            });
+        }
+        Status::RateLimited { .. } => {
+            let left = panel.wait(now).unwrap_or(0);
+            if left == 0 {
+                panel.status = Status::Ready;
+            } else {
+                ui.label(format!("Rate limited: search again in {left} s"));
+                ui.ctx().request_repaint_after(Duration::from_secs(1));
+            }
+        }
+        Status::Failed(error) => {
+            ui.colored_label(Color32::from_rgb(230, 110, 90), error);
+            if ui.button("Search again").clicked() {
+                actions.push(panel.search());
+            }
+        }
+        Status::Done(Results::Listings {
+            total,
+            partial,
+            rows,
+            estimate,
+            ..
+        }) => {
+            if let Some(estimate) = estimate {
+                estimate_line(ui, estimate, panel.rates);
+            }
+            let more = if *partial {
+                ", more left out by the rate limits"
+            } else {
+                ""
+            };
+            ui.label(RichText::new(format!("{total} matched{more}")).color(DIM));
+            if rows.is_empty() {
+                ui.label("No listings match.");
+            } else {
+                listings(ui, rows, now);
+            }
+        }
+        Status::Done(Results::Offers(offers)) => exchange(ui, offers),
+    }
+}
+
+fn estimate_line(ui: &mut Ui, estimate: &Estimate, rates: Option<Rates>) {
+    let (word, colour) = match estimate.reliability {
+        Reliability::High => ("high", Color32::from_rgb(110, 200, 110)),
+        Reliability::Medium => ("medium", Color32::from_rgb(220, 200, 90)),
+        Reliability::Low => ("low", Color32::from_rgb(230, 150, 80)),
+    };
+    let low = money(estimate.low, rates);
+    let high = money(estimate.high, rates);
+    let range = if low == high {
+        low
+    } else {
+        format!("{low} – {high}")
+    };
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(format!("Estimate ~{}", money(estimate.price, rates))).strong());
+        ui.label(format!("({range})"));
+        ui.label(RichText::new(word).color(colour))
+            .on_hover_text(format!(
+                "{} sellers, {} left out as price fixing",
+                estimate.sellers, estimate.left_out
+            ));
+    });
+}
+
+fn listings(ui: &mut Ui, rows: &[Row], now: SystemTime) {
+    egui::Grid::new("listings")
+        .num_columns(5)
+        .striped(true)
+        .show(ui, |ui| {
+            for row in rows {
+                let listing = &row.listing;
+                let price = listing
+                    .price
+                    .as_ref()
+                    .map(|p| format!("{} {}", rounded(p.amount), p.currency))
+                    .unwrap_or_else(|| "no price".to_owned());
+                ui.label(price);
+                ui.label(
+                    listing
+                        .stack_size
+                        .map(|s| format!("×{s}"))
+                        .unwrap_or_default(),
+                );
+                ui.label(
+                    listing
+                        .item_level
+                        .map(|l| format!("ilvl {l}"))
+                        .unwrap_or_default(),
+                );
+                ui.label(age(&listing.indexed, now));
+                let (dot, colour) = match listing.online {
+                    Online::Online => ("●", Color32::from_rgb(110, 200, 110)),
+                    Online::Afk => ("●", Color32::from_rgb(220, 200, 90)),
+                    Online::Offline => ("○", DIM),
+                };
+                let times = if row.listed_times > 1 {
+                    format!(" ×{}", row.listed_times)
+                } else {
+                    String::new()
+                };
+                ui.label(RichText::new(format!("{dot}{times}")).color(colour));
+                ui.end_row();
+            }
+        });
+}
+
+/// How long ago a listing was listed: `5m`, `3h`, `2d`.
+fn age(indexed: &str, now: SystemTime) -> String {
+    let Some(age) = listed_at(indexed).and_then(|at| now.duration_since(at).ok()) else {
+        return String::new();
+    };
+    let minutes = age.as_secs() / 60;
+    match minutes {
+        0..60 => format!("{minutes}m"),
+        60..1440 => format!("{}h", minutes / 60),
+        _ => format!("{}d", minutes / 1440),
+    }
+}
+
+fn exchange(ui: &mut Ui, offers: &ExchangeResult) {
+    ui.label(RichText::new(format!("{} offers", offers.total)).color(DIM));
+    for currency in &offers.currencies {
+        ui.label(RichText::new(format!("In {} ({})", currency.currency, currency.total)).strong());
+        egui::Grid::new(("offers", &currency.currency))
+            .num_columns(3)
+            .striped(true)
+            .show(ui, |ui| {
+                for offer in &currency.offers {
+                    ui.label(format!("{} {}", rounded(offer.pays), offer.currency));
+                    ui.label(format!("for {}", rounded(offer.items)));
+                    ui.label(RichText::new(format!("stock {}", offer.stock)).color(DIM));
+                    ui.end_row();
+                }
+            });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::panel::tests::panel;
+
+    /// Runs one frame of the view headless, with these input events.
+    fn frame(panel: &mut Panel, events: Vec<egui::Event>) -> Vec<Action> {
+        let ctx = egui::Context::default();
+        let mut actions = Vec::new();
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(460.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            // egui may run a frame twice: keep the actions of every pass.
+            actions.extend(price_check(ui, panel, SystemTime::now()));
+        });
+        output.textures_delta.clear();
+        actions
+    }
+
+    fn key(key: egui::Key) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn draws_every_status_without_panicking() {
+        let mut panel = panel();
+        frame(&mut panel, Vec::new());
+        panel.search();
+        frame(&mut panel, Vec::new());
+        panel.status = Status::Failed("trade site answered HTTP 503".into());
+        frame(&mut panel, Vec::new());
+        panel.status = Status::RateLimited {
+            until: SystemTime::now() + Duration::from_secs(5),
+        };
+        frame(&mut panel, Vec::new());
+    }
+
+    #[test]
+    fn enter_searches_and_escape_closes() {
+        let mut panel = panel();
+        let actions = frame(&mut panel, vec![key(egui::Key::Enter)]);
+        assert!(matches!(
+            actions[..],
+            [Action::Search { generation: 1, .. }]
+        ));
+        let actions = frame(&mut panel, vec![key(egui::Key::Escape)]);
+        assert_eq!(actions, [Action::Close]);
+    }
+
+    #[test]
+    fn ages_read_in_the_largest_unit() {
+        let now = listed_at("2026-12-27T12:00:00Z").unwrap();
+        assert_eq!(age("2026-12-27T11:55:00Z", now), "5m");
+        assert_eq!(age("2026-12-27T09:00:00Z", now), "3h");
+        assert_eq!(age("2026-12-25T12:00:00Z", now), "2d");
+        assert_eq!(age("garbage", now), "");
+    }
+}

@@ -69,7 +69,7 @@ pub fn asks<'a>(
             if !divines.is_finite() || divines <= 0.0 {
                 return None;
             }
-            let age = parse_time(&listing.indexed)
+            let age = listed_at(&listing.indexed)
                 .and_then(|listed| now.duration_since(listed).ok())
                 .unwrap_or(Duration::ZERO);
             Some(Ask {
@@ -168,7 +168,7 @@ fn reliability(sellers: usize, spread: f64, matched: u32) -> Reliability {
 }
 
 /// The trade site's listing time, `2026-12-27T02:02:06Z`; `None` for any other form.
-fn parse_time(text: &str) -> Option<SystemTime> {
+pub fn listed_at(text: &str) -> Option<SystemTime> {
     let b = text.as_bytes();
     if b.len() != 20
         || b[4] != b'-'
@@ -307,7 +307,7 @@ mod tests {
 
     #[test]
     fn asks_are_in_divines_by_the_rate_of_their_currency() {
-        let now = parse_time("2026-12-23T12:00:00Z").unwrap();
+        let now = listed_at("2026-12-23T12:00:00Z").unwrap();
         let rate = |tag: &str| match tag {
             "divine" => Some(1.0),
             "alch" => Some(0.25),
@@ -330,7 +330,7 @@ mod tests {
 
     #[test]
     fn a_listing_time_that_cannot_be_read_or_is_ahead_counts_as_new() {
-        let now = parse_time("2026-12-23T12:00:00Z").unwrap();
+        let now = listed_at("2026-12-23T12:00:00Z").unwrap();
         for indexed in [
             "",
             "yesterday",
@@ -346,7 +346,7 @@ mod tests {
             );
         }
         assert_eq!(
-            parse_time("1970-01-02T00:00:01Z"),
+            listed_at("1970-01-02T00:00:01Z"),
             Some(UNIX_EPOCH + Duration::from_secs(86_401))
         );
     }

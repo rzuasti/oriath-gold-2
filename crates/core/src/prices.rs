@@ -2,6 +2,7 @@
 // @ 32381f70 (AGPL-3.0).
 //! Reference prices and currency rates read from the price service, all in divines.
 
+mod display;
 mod document;
 mod key;
 
@@ -9,6 +10,7 @@ use std::collections::hash_map::{self, HashMap};
 
 use url::Url;
 
+pub use display::{Orb, Rates, Shown, rounded, shown};
 pub use document::{Core, Document, Line, Overview, Sparkline};
 pub use key::{PriceKey, currency_key, price_key};
 
@@ -200,6 +202,14 @@ impl PriceFile {
     /// Units of a currency per divine (`exalted` → 541.6).
     pub fn rate(&self, currency: &str) -> Option<f64> {
         self.rates.get(currency).copied()
+    }
+
+    /// The Exalted and Chaos Orb rates, when the file has both.
+    pub fn orb_rates(&self) -> Option<Rates> {
+        Some(Rates {
+            exalted: self.rate("exalted")?,
+            chaos: self.rate("chaos")?,
+        })
     }
 
     /// Divines per unit of a currency, by its trade tag; a divine is 1.
