@@ -12,3 +12,5 @@ tokens are removed. Each file holds the request and the response (status, rate-l
 | `search-rare-helmet-filters.json` | The rare helmet's default preset (smart defaults on), 2026-12-27 |
 | `search-magic-crossbow.json` | The magic crossbow's default preset, 2026-12-27 |
 | `search-unique-belt.json` | The unique belt's default preset, 2026-12-27 |
+| `search-corrupted-gem.json` | The skill gem, corrupted, default preset, 2026-12-27: `twice_corrupted` |
+| `search-rare-waystone.json` | The rare waystone's default preset (smart defaults on), 2026-12-27: `map.waystone` |

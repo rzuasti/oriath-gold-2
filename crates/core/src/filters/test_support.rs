@@ -86,3 +86,13 @@ pub fn find<'f>(filters: &'f [StatFilter], stat_ref: &str) -> &'f StatFilter {
         .find(|f| f.view.stat_ref == stat_ref)
         .unwrap_or_else(|| panic!("no filter {stat_ref}"))
 }
+
+/// A waystone text copied from the trade site, as the game writes it: with its monster level first. Only Kalandra's
+/// parser reads the trade site's form.
+pub fn from_game(waystone: &str) -> String {
+    waystone.replacen(
+        "--------\nRevives",
+        "--------\nMonster Level: 78\nRevives",
+        1,
+    )
+}

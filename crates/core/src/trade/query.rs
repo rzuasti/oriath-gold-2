@@ -3,8 +3,8 @@
 //! The search request for a preset's filters: a pure function of the item, the filters and the options.
 
 use super::api::{
-    EquipmentFilters, ExchangeRequest, Filters, GroupType, OptionValue, Query, Range,
-    SearchRequest, Sort, StatEntry, StatGroup,
+    ExchangeRequest, Filters, GroupType, OptionValue, Query, Range, SearchRequest, Sort, StatEntry,
+    StatGroup,
 };
 use crate::data::{GameData, Stat};
 use crate::filters::mageblood::{LEGACIES, LEGACY};
@@ -182,8 +182,21 @@ pub fn build_search(
     if let Some(sockets) = filters.rune_sockets.filter(|n| n.enabled) {
         f.equipment_filters.filters.rune_sockets = Some(Range::min(sockets.value.into()));
     }
+    if let Some(tier) = filters.waystone_tier.filter(|n| n.enabled) {
+        let tier = f64::from(tier.value);
+        f.map_filters.filters.map_tier = Some(Range {
+            min: Some(tier),
+            max: Some(tier),
+        });
+    }
 
     let misc = &mut f.misc_filters.filters;
+    if let Some(level) = filters.gem_level.filter(|n| n.enabled) {
+        misc.gem_level = Some(Range {
+            min: Some(level.value.into()),
+            max: level.max.map(f64::from),
+        });
+    }
     if let Some(unidentified) = filters.unidentified.filter(|t| t.enabled) {
         match unidentified.value {
             Some(tier) => misc.unidentified_tier = Some(Range::min(tier.into())),
@@ -476,27 +489,33 @@ fn internal_filter(
     if !search.enabled {
         return Ok(());
     }
-    let value = || range(search, &stat.view.stat_ref);
-    let equipment = &mut query.filters.equipment_filters.filters;
-    let slot: Option<fn(&mut EquipmentFilters) -> &mut Option<Range>> = match id {
-        InternalId::Armour => Some(|e| &mut e.ar),
-        InternalId::Evasion => Some(|e| &mut e.ev),
-        InternalId::EnergyShield => Some(|e| &mut e.es),
-        InternalId::Ward => Some(|e| &mut e.ward),
-        InternalId::Block => Some(|e| &mut e.block),
-        InternalId::TotalDps => Some(|e| &mut e.dps),
-        InternalId::PhysicalDps => Some(|e| &mut e.pdps),
-        InternalId::ElementalDps => Some(|e| &mut e.edps),
-        InternalId::Crit => Some(|e| &mut e.crit),
-        InternalId::Aps => Some(|e| &mut e.aps),
-        InternalId::Spirit => Some(|e| &mut e.spirit),
-        InternalId::ReloadTime => Some(|e| &mut e.reload_time),
+    let e = &mut query.filters.equipment_filters.filters;
+    let m = &mut query.filters.map_filters.filters;
+    let slot = match id {
+        InternalId::Armour => Some(&mut e.ar),
+        InternalId::Evasion => Some(&mut e.ev),
+        InternalId::EnergyShield => Some(&mut e.es),
+        InternalId::Ward => Some(&mut e.ward),
+        InternalId::Block => Some(&mut e.block),
+        InternalId::TotalDps => Some(&mut e.dps),
+        InternalId::PhysicalDps => Some(&mut e.pdps),
+        InternalId::ElementalDps => Some(&mut e.edps),
+        InternalId::Crit => Some(&mut e.crit),
+        InternalId::Aps => Some(&mut e.aps),
+        InternalId::Spirit => Some(&mut e.spirit),
+        InternalId::ReloadTime => Some(&mut e.reload_time),
+        InternalId::WaystoneRevives => Some(&mut m.map_revives),
+        InternalId::WaystonePackSize => Some(&mut m.map_packsize),
+        InternalId::WaystoneMagicMonsters => Some(&mut m.map_magic_monsters),
+        InternalId::WaystoneRareMonsters => Some(&mut m.map_rare_monsters),
+        InternalId::WaystoneDropChance => Some(&mut m.map_bonus),
+        InternalId::WaystoneItemRarity => Some(&mut m.map_iir),
         InternalId::EmptyModifier | InternalId::MagicRarity | InternalId::MagebloodDuplicates => {
             None
         }
     };
     if let Some(slot) = slot {
-        *slot(equipment) = Some(value()?);
+        *slot = Some(range(search, &stat.view.stat_ref)?);
     }
     match id {
         InternalId::ElementalDps => {
@@ -582,6 +601,14 @@ mod tests {
             crate::fixture_game::MAGIC_CROSSBOW.text,
         );
         recorded_body("search-unique-belt", crate::fixture_game::UNIQUE_BELT.text);
+        recorded_body(
+            "search-corrupted-gem",
+            &format!(
+                "{}--------\nCorrupted\n",
+                crate::fixture_game::SKILL_GEM.text
+            ),
+        );
+        recorded_body("search-rare-waystone", crate::fixture_game::WAYSTONE.text);
     }
 
     #[test]
@@ -914,7 +941,7 @@ mod tests {
             assert_eq!(category.trade_id(), None, "{category:?}");
         }
         let ids = [
-            (Map, "map"),
+            (Map, "map.waystone"),
             (Amulet, "accessory.amulet"),
             (Belt, "accessory.belt"),
             (Ring, "accessory.ring"),

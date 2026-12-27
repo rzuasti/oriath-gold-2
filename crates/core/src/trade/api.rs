@@ -185,10 +185,26 @@ pub struct ReqFilters {
 pub struct MapFilters {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub map_tier: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_revives: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_packsize: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_magic_monsters: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_rare_monsters: Option<Range>,
+    /// Waystone drop chance.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_bonus: Option<Range>,
+    /// Item rarity.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_iir: Option<Range>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct MiscFilters {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gem_level: Option<Range>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identified: Option<OptionValue>,
     #[serde(skip_serializing_if = "Option::is_none")]

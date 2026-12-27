@@ -641,7 +641,7 @@ impl ItemCategory {
     pub fn trade_id(self) -> Option<&'static str> {
         use ItemCategory::*;
         Some(match self {
-            Map => "map",
+            Map => "map.waystone",
             Amulet => "accessory.amulet",
             Belt => "accessory.belt",
             Ring => "accessory.ring",

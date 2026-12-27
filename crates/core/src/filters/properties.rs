@@ -9,6 +9,7 @@ use super::model::{
 use super::q20::{self, PropRoll, PropStats};
 use super::roll::{RangeRule, ranged};
 use super::stats::{Context, hide_constant, roll_percent, search};
+use super::waystones;
 use crate::data::{Better, Decimals};
 use crate::item::{Item, ItemCategory, Rarity, StatRoll};
 
@@ -42,6 +43,9 @@ pub fn filter_item_props(ctx: &mut Context) {
     }
     if category.is_weapon() {
         weapon_props(ctx);
+    }
+    if category == ItemCategory::Map {
+        waystones::props(ctx);
     }
 }
 
@@ -280,19 +284,19 @@ fn element_roll(roll: StatRoll, percent: f64, item: &Item) -> FilterRoll {
 }
 
 /// A property filter before it is built.
-struct Prop {
-    id: InternalId,
-    label: &'static str,
-    prop: PropRoll,
-    enabled: bool,
-    hidden: Option<HideReason>,
-    dp: Decimals,
+pub(super) struct Prop {
+    pub id: InternalId,
+    pub label: &'static str,
+    pub prop: PropRoll,
+    pub enabled: bool,
+    pub hidden: Option<HideReason>,
+    pub dp: Decimals,
     /// Which side the search starts on.
-    better: Better,
+    pub better: Better,
 }
 
 impl Prop {
-    fn new(id: InternalId, label: &'static str, prop: PropRoll, enabled: bool) -> Self {
+    pub(super) fn new(id: InternalId, label: &'static str, prop: PropRoll, enabled: bool) -> Self {
         Self {
             id,
             label,
@@ -305,7 +309,7 @@ impl Prop {
     }
 
     /// The filter, with the ranges of a pseudo stat that is better higher.
-    fn filter(self, ctx: &Context) -> StatFilter {
+    pub(super) fn filter(self, ctx: &Context) -> StatFilter {
         let item = ctx.item;
         let roll = self.prop.roll;
         let unique = item.rarity == Some(Rarity::Unique);

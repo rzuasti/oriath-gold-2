@@ -9,7 +9,7 @@ use super::model::{
     StatFilter, StatSearch, StatView, Target,
 };
 use super::roll::{RangeRule, ranged};
-use super::{properties, pseudo, value};
+use super::{properties, pseudo, value, waystones};
 use crate::data::{Better, Decimals, GameData, Stat};
 use crate::item::{
     Generation, Item, ItemCategory, ModifierType, Rarity, StatSource, stat_sources_total,
@@ -277,6 +277,9 @@ pub fn default_stat_filters(
     final_tweaks(&mut ctx);
     if options.smart_defaults {
         value::enable_valuable_filters(&mut ctx.filters, item);
+    }
+    if let Some(filter) = waystones::many_modifiers_filter(item, data) {
+        ctx.filters.insert(0, filter);
     }
 
     if item.category == Some(ItemCategory::Crossbow) {

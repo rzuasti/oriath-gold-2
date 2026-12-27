@@ -4,6 +4,8 @@ pub mod api;
 pub mod check;
 pub mod client;
 pub mod limiter;
+#[cfg(test)]
+mod property_filters;
 pub mod query;
 #[cfg(test)]
 pub(crate) mod replay;

@@ -12,6 +12,9 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
     let mut filters = ItemFilters::new(search(item));
     let unique = item.rarity == Some(Rarity::Unique);
     let category = item.category;
+    if gem(item) {
+        return gem_filters(item, filters);
+    }
 
     if item.stack_size.is_some() || item.base.trade_tag.is_some() {
         let value = item.stack_size.map_or(1, |s| s.value.max(1));
@@ -25,8 +28,13 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
     if !(unique && item.base.unique.is_some()) && item.base.ref_name != CANNON {
         filters.relaxed = category.filter(|c| c.trade_id().is_some()).map(|c| Toggle {
             value: c,
-            enabled: !exact && c != ItemCategory::Charm,
+            enabled: (!exact || c == ItemCategory::Map) && c != ItemCategory::Charm,
         });
+    }
+    if category == Some(ItemCategory::Map)
+        && let Some(waystone) = &item.waystone
+    {
+        filters.waystone_tier = Some(Numeric::new(waystone.tier, true));
     }
 
     if let Some(quality) = item.quality.filter(|q| *q > 0) {
@@ -101,6 +109,31 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
         if !unique && let Some(level) = &mut filters.item_level {
             level.enabled = true;
         }
+    }
+    filters
+}
+
+/// Skill, support and meta gems; the exchange lists none.
+fn gem(item: &Item) -> bool {
+    use ItemCategory::*;
+    matches!(
+        item.category,
+        Some(Gem | ActiveSkillGem | SupportSkillGem | MetaSkillGem)
+    ) && item.base.trade_tag.is_none()
+}
+
+/// Gems: their corruption, and their quality and level once near the top.
+fn gem_filters(item: &Item, mut filters: ItemFilters) -> ItemFilters {
+    match item.corrupted {
+        None => filters.corrupted = Flag::No,
+        Some(c) if !c.twice => filters.twice_corrupted = Flag::No,
+        Some(_) => {}
+    }
+    if let Some(quality) = item.quality.filter(|q| *q > 0) {
+        filters.quality = Some(Numeric::new(quality, quality >= 16));
+    }
+    if let Some(level) = item.gem_level {
+        filters.gem_level = Some(Numeric::new(level, level >= 19));
     }
     filters
 }
@@ -188,7 +221,9 @@ fn rarity(item: &Item, exact: bool) -> Option<Toggle<RarityFilter>> {
 mod tests {
     // Ported from Exiled Exchange 2 renderer/specs/web/price-check/filters/create-item-filters.test.ts @ a025aebe (MIT).
     use super::*;
-    use crate::filters::test_support::item;
+    use crate::filters::test_support::{item, parse};
+    use crate::fixture_game::{SKILL_GEM, WAYSTONE};
+    use crate::fixture_items::{UNCUT_SKILL_GEM, UNCUT_SPIRIT_GEM, UNCUT_SUPPORT_GEM};
 
     fn unidentified(tier: Option<u32>, rarity: Option<Rarity>) -> Option<Toggle<Option<u32>>> {
         let mut item = item();
@@ -221,6 +256,75 @@ mod tests {
                 enabled,
                 "{rarity:?}"
             );
+        }
+    }
+
+    fn gem(text: &str) -> ItemFilters {
+        item_filters(&parse(text), false)
+    }
+
+    #[test]
+    fn gems_search_their_level_from_19_and_their_quality_from_16() {
+        let low = gem(SKILL_GEM.text);
+        assert_eq!(low.gem_level, Some(Numeric::new(14, false)));
+        assert_eq!(low.quality, None);
+        assert_eq!(low.relaxed, None);
+        assert_eq!(low.search.base_type.as_deref(), Some("Elemental Weakness"));
+
+        let high = SKILL_GEM
+            .text
+            .replace("Level: 14", "Level: 20\nQuality: +16% (augmented)");
+        let high = gem(&high);
+        assert_eq!(high.gem_level, Some(Numeric::new(20, true)));
+        assert_eq!(high.quality, Some(Numeric::new(16, true)));
+    }
+
+    #[test]
+    fn gems_search_their_corruption() {
+        let clean = gem(SKILL_GEM.text);
+        assert_eq!(
+            (clean.corrupted, clean.twice_corrupted),
+            (Flag::No, Flag::Any)
+        );
+        let once = gem(&format!("{}--------\nCorrupted\n", SKILL_GEM.text));
+        assert_eq!(
+            (once.corrupted, once.twice_corrupted),
+            (Flag::Any, Flag::No)
+        );
+        let mut twice = parse(SKILL_GEM.text);
+        twice.corrupted = Some(crate::item::Corruption { twice: true });
+        let twice = item_filters(&twice, false);
+        assert_eq!(
+            (twice.corrupted, twice.twice_corrupted),
+            (Flag::Any, Flag::Any)
+        );
+    }
+
+    // Ported from Exiled Exchange 2 renderer/specs/Parser/skillGem.test.ts ("Create Filter for uncut gems")
+    // @ a025aebe (MIT).
+    #[test]
+    fn uncut_gems_search_by_base_without_a_gem_level() {
+        for fixture in [&UNCUT_SKILL_GEM, &UNCUT_SPIRIT_GEM, &UNCUT_SUPPORT_GEM] {
+            let filters = item_filters(&parse(fixture.text), true);
+            assert!(filters.search.base_type.is_some(), "{}", fixture.name);
+            assert_eq!(filters.gem_level, None, "{}", fixture.name);
+        }
+    }
+
+    #[test]
+    fn waystones_search_their_tier_among_waystones() {
+        for exact in [false, true] {
+            let filters = item_filters(&parse(WAYSTONE.text), exact);
+            assert_eq!(filters.waystone_tier, Some(Numeric::new(11, true)));
+            assert_eq!(
+                filters.relaxed,
+                Some(Toggle {
+                    value: ItemCategory::Map,
+                    enabled: true
+                })
+            );
+            assert_eq!(filters.item_level, None);
+            assert_eq!(filters.corrupted, Flag::Any);
         }
     }
 

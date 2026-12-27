@@ -71,6 +71,11 @@ pub struct ItemFilters {
     pub quality: Option<Numeric>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rune_sockets: Option<Numeric>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gem_level: Option<Numeric>,
+    /// Searched as an exact tier.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub waystone_tier: Option<Numeric>,
     /// The exchange's minimum stock.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stack_size: Option<Numeric>,
@@ -98,6 +103,8 @@ impl ItemFilters {
             requires_level: None,
             quality: None,
             rune_sockets: None,
+            gem_level: None,
+            waystone_tier: None,
             stack_size: None,
             unidentified: None,
             unrevealed: None,
@@ -216,6 +223,14 @@ pub enum InternalId {
     MagicRarity,
     /// How many of a Mageblood's Legacies repeat a kind.
     MagebloodDuplicates,
+    WaystoneRevives,
+    WaystonePackSize,
+    /// Also Monster Effectiveness, which took over its trade id.
+    WaystoneMagicMonsters,
+    /// Also Monster Rarity, which took over its trade id.
+    WaystoneRareMonsters,
+    WaystoneDropChance,
+    WaystoneItemRarity,
 }
 
 /// Choices some filters carry besides their roll.
@@ -365,6 +380,8 @@ pub enum HideReason {
     ConstRoll,
     /// Waystones search their properties only.
     ForMap,
+    /// Few buyers care about a waystone's revives.
+    Revives,
     /// The same stat as an explicit one, which is searched instead.
     ForCrafting,
     NotMaxLevel,

@@ -5,6 +5,7 @@
 use super::common::max_useful_item_level;
 use super::model::{FilterTag, ItemFilters, StatFilter};
 use super::stats::magic_rarity_filter;
+use super::waystones;
 use crate::item::{Item, ItemCategory, Rarity};
 
 const ITEM_RARITY: &str = "#% increased Rarity of Items found";
@@ -177,7 +178,8 @@ pub fn magic_crafting_base(item: &Item) -> bool {
 /// - a rare's implicit item rarity when a modifier adds to it;
 /// - every shown modifier of a magic jewel;
 /// - a rare with nothing on: its modifiers of the best tier;
-/// - a rare ring: an attribute of the best tier.
+/// - a rare ring: an attribute of the best tier;
+/// - a rare waystone: its bonuses.
 pub fn enable_valuable_filters(filters: &mut Vec<StatFilter>, item: &Item) {
     if item.rarity == Some(Rarity::Magic) && item.category == Some(ItemCategory::Jewel) {
         for filter in filters.iter_mut().filter(|f| shown_explicit(f)) {
@@ -208,7 +210,10 @@ pub fn enable_valuable_filters(filters: &mut Vec<StatFilter>, item: &Item) {
             && filter.view.tag == FilterTag::Implicit
             && filter.view.stat_ref == ITEM_RARITY
             && rarity_added;
-        if (valuable.contains(&i) && !left_out.contains(&i)) || base_rarity {
+        if (valuable.contains(&i) && !left_out.contains(&i))
+            || base_rarity
+            || waystones::is_bonus(filter)
+        {
             filter.search.enabled = true;
         }
     }
@@ -309,7 +314,7 @@ mod tests {
     // Ported from Kalandra renderer/specs/web/price-check/filters/value-filters.test.ts @ 32381f70 (AGPL-3.0).
     use super::*;
     use crate::filters::model::FilterOptions;
-    use crate::filters::test_support::{DATA, parse};
+    use crate::filters::test_support::{DATA, from_game, parse};
     use crate::fixture_items::WAND_RARE_ITEM;
     use crate::fixture_kalandra::*;
     use crate::trade::query::{QueryRefs, TradeOptions, build_search};
@@ -801,6 +806,58 @@ mod tests {
             Some(super::super::model::HideReason::ForCrafting)
         );
         assert!(!fractured[0].search.enabled);
+    }
+
+    #[test]
+    fn searches_a_rare_waystone_by_its_bonuses_and_not_by_its_revives_or_modifiers() {
+        let preset = active(&parse(MAP_8_MOD_DROP_CHANCE), true);
+        let request = build_search(
+            &preset.item,
+            &preset.stats,
+            &TradeOptions { collapse: false },
+            &QueryRefs::new(&DATA).unwrap(),
+        )
+        .unwrap();
+        let ticked: Vec<_> = preset
+            .stats
+            .iter()
+            .filter(|f| f.search.enabled)
+            .map(|f| f.view.stat_ref.as_str())
+            .collect();
+        assert_eq!(
+            ticked,
+            [
+                "# Modifiers",
+                "Monster Pack Size: #",
+                "Waystone Drop Chance: #%",
+                "Monster Rarity: #%",
+                "Monster Effectiveness: #%",
+            ]
+        );
+        let map = request.query.filters.map_filters.filters;
+        let min = |r: Option<crate::trade::api::Range>| r.and_then(|r| r.min);
+        assert_eq!(min(map.map_packsize), Some(26.0));
+        assert_eq!(min(map.map_rare_monsters), Some(43.0));
+        assert_eq!(min(map.map_magic_monsters), Some(39.0));
+        assert_eq!(min(map.map_bonus), Some(125.0));
+    }
+
+    #[test]
+    fn leaves_the_bonuses_of_a_waystone_off_without_smart_defaults_and_of_a_magic_waystone() {
+        let rare = from_game(RARE_MAP);
+        let magic = rare.replace("Rarity: Rare\nDesolate Route\n", "Rarity: Magic\n");
+        let start = magic.find("{ Prefix Modifier \"Painful").unwrap();
+        let end = magic.find("{ Suffix Modifier \"of Destruction").unwrap();
+        let magic = format!("{}{}", &magic[..start], &magic[end..]);
+        let ticked = |text: &str, smart| {
+            active_stats(text, smart)
+                .into_iter()
+                .filter(|f| f.search.enabled)
+                .count()
+        };
+        assert_eq!(ticked(&rare, true), 3);
+        assert_eq!(ticked(&rare, false), 0);
+        assert_eq!(ticked(&magic, true), 0);
     }
 
     #[test]

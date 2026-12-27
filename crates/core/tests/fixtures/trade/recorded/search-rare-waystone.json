@@ -1,0 +1,163 @@
+{
+  "request": {
+    "body": {
+      "query": {
+        "filters": {
+          "map_filters": {
+            "filters": {
+              "map_bonus": {
+                "min": 65.0
+              },
+              "map_iir": {
+                "min": 23.0
+              },
+              "map_packsize": {
+                "min": 6.0
+              },
+              "map_rare_monsters": {
+                "min": 25.0
+              },
+              "map_tier": {
+                "max": 11.0,
+                "min": 11.0
+              }
+            }
+          },
+          "misc_filters": {
+            "filters": {
+              "mirrored": {
+                "option": "false"
+              },
+              "sanctified": {
+                "option": "false"
+              }
+            }
+          },
+          "trade_filters": {
+            "filters": {
+              "collapse": {
+                "option": "true"
+              }
+            }
+          },
+          "type_filters": {
+            "filters": {
+              "category": {
+                "option": "map.waystone"
+              },
+              "rarity": {
+                "option": "nonunique"
+              }
+            }
+          }
+        },
+        "stats": [
+          {
+            "filters": [
+              {
+                "disabled": true,
+                "id": "explicit.stat_1890519597",
+                "value": {
+                  "min": 15.0
+                }
+              },
+              {
+                "disabled": true,
+                "id": "explicit.stat_2570249991",
+                "value": {}
+              },
+              {
+                "disabled": true,
+                "id": "explicit.stat_349586058",
+                "value": {}
+              },
+              {
+                "disabled": true,
+                "id": "explicit.stat_3877264671",
+                "value": {
+                  "min": 100.0
+                }
+              }
+            ],
+            "type": "and"
+          }
+        ],
+        "status": {
+          "option": "securable"
+        }
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "method": "POST",
+    "url": "https://www.pathofexile.com/api/trade2/search/Conquerors%20of%20Wraeclast"
+  },
+  "response": {
+    "body": {
+      "complexity": 19,
+      "id": "H4sIAAAAAAAAA51S7W7CIBR9F34bU6q0xVcxxlxbXG6GUOF20xnefWC7tY2aLPsH99zzwWlvzBNQ59nmxmxLaA3bMK_qzsFBKxYWdzzC2xuja6siCqZhC3ZETcr1ADZxrC6txhppmQh7XslMcClkGXc_QHcqOZwwynMRVRv0ySASyXUqLJ6K5KLM8rWUko8i290fyau1FFWRieo_3Kos82JdlPwxfZY9xt-F3aSRvqn95D451kDqzbrrrPATtMtPuHqy5t65A4c0XzHWdAbPMUkIcSMyXhgkhFC5MTFP65d0GIgt1O8ev8ZHFQMQfdX-ZI3_FUtoLgb4EDOM4-JnjDia5as-Hvr6VT50zrpU3eR1R9C-_9vA1IRHfI4naXLQvCzXag2tVzNu-kKJGsI3acY7Se0CAAA",
+      "result": [
+        "a29ce7d5a737c98b58487d27893b1339c3a05d5c0bf76295f92fe75996aacc09",
+        "82a8de567d36d9ddd051ed9a8da450d83141ef246f0defbb032913e15de8777c",
+        "3018730d143abfa490e9118e362aee10d85952ebf846e1f2adeb25a45905389b",
+        "8d20fb19842be2d2e328db49f1481cf09b0cae52fa036deb59a13c9cad35c588",
+        "a53356493d1344ba3d510b29c96f305ae3399e7c87773f8d57102bc40c18b0eb",
+        "3523bfb4196981a76fa600fe65b5d9aacffa3111c1c772b5c9690ba737f5d199",
+        "7138e0b11ee1a65e92c2346d9eef9671b99062d66068b080ce510758b317033b",
+        "20c8013f35b60758330bbbe218278a7213d8130a1012f571f8974b605e434172",
+        "4f1bb12583051b69733add3b7175395ba061222a88d13fd1b83cc68d57d95059",
+        "6e3f8aa1070daad6617e2b5005eb0d74e0b106da1edc971d23d74baced8c8036",
+        "ae8f960351ec159fe30489dc7430ab9d89cdd78032b0bb72b25a5faff3a188d3",
+        "819f7e0d7be2c1ee83f2ecca709f2787fdbd5e81e77071df9130f6e44bcd718f",
+        "6aafc4eaaec28b3120a9d1e01a55bdae55ef6751f25a95735a78520155b42f0d",
+        "acd620b2e117a28fe73d5e61d30a81a7513af6320893e3b25bcc41e648d8cc72",
+        "1115cb2534dc67aefe1a7a00bc85fd5350caeb96f0948e7d19f16c83121cd26c",
+        "a095d28fc5d7c573aa4f8f20fe06f0f8e8d3888c7639125042b7e465a968d269",
+        "321a39ed07638c8f3ff03ebae35b965a3b66aac318e9bdc8863bb25149957d2b",
+        "dccc5dc42d95f5f51691b963486d81eff2f7bc7501af19e407435218d986bd28",
+        "b65313e87c70b09b53ddc46fe99312cb66b5c794c8f3375068fc506ba605aa6a",
+        "1689c805c3fb7e76019e246157bb7506cd7421c49cc0fca802e020d7ccf5de10",
+        "71f121d7c62569379f10a9e3d5b9c4852ce017e344b6e906b68bc0e023ed7f3c",
+        "0cf3f45475aaffc18692fade72cdcf3b43ac2e56919c150a7c1122fe2ac10904",
+        "05df4404d8c5290fb5ed84b34f198f1672654c30e767ddb8375742f52480e416",
+        "e4ef153fe1adcc10e5f45357d7ec36a3f75c32720e70fae5b62cae44ec55d391",
+        "169a12e3b50ecc91f42c4612085ad2074bfa4823f675684b089f1b67b98f8f55",
+        "40c7314ee6e18588f15657a3eef0eaef43e49317310a0b5751a31537069e6c16",
+        "b8930d387071b89239ec1c065544d56cb71f430fdbe3df552ce581fc9bf3e570",
+        "9c2928fee342ba076653a17b55027d710053225d4cf00ab39d230a5c93b60d6f",
+        "d0f055ada56575434bf318801642d5eed02c647dfc29ba6a2a285a949d9a259c",
+        "f97047e82bc1f73f638cf64b318fe2aec76e8d47e6b0bbb8fff43753c9209f80",
+        "7cbc809ca2980f0a2747288a472f20788b5540db61911d2d080f7c4cc93c035d",
+        "300d0f72873a85056dff0b3afef89337a65245ad4481571f35f62ab90c58733d",
+        "20a63b6407d38337a15e538fe7bf4f68f8ef2be37651a3ab1b32b8dba26041c5",
+        "f2d1683fa05079ee3510ec33339d96b741d68510b6dbc9581fdea03c9a5e9e3a",
+        "8812f0f11b91b6ab74ca86f6c92600c28fdd8d62605a8fbaeb58112ec2bcc67f",
+        "6d6ef95402d25cf982e6f48b2d37401bb96ffe665aa322ec6e5acf3586155832",
+        "7225059396eeae49111f683f470bcf8b2fdec69b1fe753c40f29fcd1c372c420",
+        "172e49687049a9ae34ac992c7198d602c3fe30ae85f07a56c52b69bfbb2140b9",
+        "762db26f9984e63267a059794fa7b7229dac489201a00c66dd94833f5f8bb828",
+        "5c8b410d340c28cdc2ba9c5b1f4909c91687536c006fb37e3265ce5ec06f6322",
+        "06d30488dacd42cb8cce3c2592d29a51e17c408e6b095b7138c61c4e98b33373",
+        "c2cf851765f732f1b4cbeeab96c45980e8da866fc2d5d468c124e8a187d42af7",
+        "adf7593a497cb1c659b8a024bb8c51ed4ff27bd915509bb54cc2bfdba9e41575",
+        "86aeab67ef57dcc97266cfbe013e1434b878f512056b546ab32592244588d448",
+        "4adefcd0ae14b99004f30591b9907acf07ceb30a7c9a675395ee3058f80d29c8",
+        "65012a322b491c593a2a43a6afd49dc3b5e649cac8484a6ce01cbee050e23099",
+        "4d3f1110d2bf8a0fde2cf023d3fa7df579a1c26585af793e723e2dd8f7141495",
+        "d1b1185749bde53f437de3b0cecb79d520e56c8798281dc8500a71e11ff1b5ac",
+        "1da3cca5637370ad77fef43830cf0345c50afe0ce893d2c6536e32b0c7f2a107",
+        "5cf7729ee907d0cd6d5486af6ac164f644614d2947a05d0a2b537dddfd3199de"
+      ],
+      "total": 75
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-rate-limit-ip": "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+      "x-rate-limit-ip-state": "1:10:0,3:60:0,3:300:0,7:21600:0",
+      "x-rate-limit-policy": "trade-search-request-limit",
+      "x-rate-limit-rules": "Ip"
+    },
+    "status": 200
+  }
+}

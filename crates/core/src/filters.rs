@@ -16,6 +16,7 @@ pub mod stats;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod value;
+pub mod waystones;
 
 pub use model::*;
 
@@ -80,11 +81,50 @@ fn exact_only(item: &Item) -> bool {
         || (item.base.craftable.is_none() && !unique)
         || (matches!(
             item.category,
-            Some(Flask | Relic | Map | Tablet | Wombgift | AssassinCoin)
+            Some(Flask | Relic | Tablet | Wombgift | AssassinCoin)
         ) && !unique)
         || (item.category == Some(Currency)
             && item
                 .trials
                 .as_ref()
                 .is_some_and(|t| t.number_of_trials.is_some()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::filters::test_support::{DATA, OPTIONS, parse};
+    use crate::fixture_game::{SKILL_GEM, WAYSTONE};
+
+    fn kinds(text: &str) -> (PresetKind, Vec<PresetKind>) {
+        let presets = presets(&parse(text), &DATA, &OPTIONS);
+        (
+            presets.active,
+            presets.presets.iter().map(|p| p.kind).collect(),
+        )
+    }
+
+    #[test]
+    fn a_waystone_gets_the_default_preset_and_its_base() {
+        assert_eq!(
+            kinds(WAYSTONE.text),
+            (
+                PresetKind::Default,
+                vec![PresetKind::Default, PresetKind::BaseItem]
+            )
+        );
+        let corrupted = format!("{}--------\nCorrupted\n", WAYSTONE.text);
+        assert_eq!(
+            kinds(&corrupted),
+            (PresetKind::Default, vec![PresetKind::Default])
+        );
+    }
+
+    #[test]
+    fn a_gem_gets_the_default_preset_only() {
+        assert_eq!(
+            kinds(SKILL_GEM.text),
+            (PresetKind::Default, vec![PresetKind::Default])
+        );
+    }
 }

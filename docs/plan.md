@@ -151,7 +151,7 @@ end to end before starting the next.
       `parser/modifiers.ts` and `parser/calc-q20.ts` (their only consumers)
 - [ ] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`, with Kalandra's query tests
       and recorded cases
-- [ ] From Kalandra: value filters (smart defaults), mismatched damage, base resistance total, waystone bonuses
+- [x] From Kalandra: value filters (smart defaults), mismatched damage, base resistance total, waystone bonuses
 - [x] Config keys: smart defaults on/off, stat roll range, collapse by account (config file; read by the filters
       as they land)
 - [x] Confirm fetch and exchange work without sign-in (2026-12-26)

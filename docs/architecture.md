@@ -252,6 +252,14 @@ Filters (M2):
 - Smart defaults (Kalandra's value filters) are a config key; Kalandra ties them to its price estimate.
 - The base resistance total reuses the pseudo totals of the whole item; Kalandra does the same through its context.
 - The flask rule that searches charge recovery without "reduced effect" is not ported: neither stat is in PoE 2.
+- Gems: no Awakened, Empower/Enlighten/Enhance, transfigured or gem-socket rules (PoE 1). A gem's corruption is
+  set from the item, since gems have no rarity the shared flags read.
+- Waystones follow Kalandra's flow (owner, 2026-12-27): the default preset (not exact-only), the properties with the
+  item properties, the bonus switch in the value filters. The 8-modifier filter is EE2's, added after the value
+  filters (first in the list) so the waystone rule that turns off pseudo filters leaves it on.
+- Waystone property filters have no gold: the parser reads no gold line.
+- Uncorrupted rare waystones and rare jewels get a Base item preset, as in EE2 (its item level cap of 1 makes
+  every item level count); Kalandra leaves them out.
 
 Query and search (M2):
 
@@ -275,6 +283,12 @@ Query and search (M2):
   preset, so the builder does not check the item's name as EE2 does; Kalandra's test of that check is not ported.
 - Kalandra's "no unique presets for a unique without them" case becomes "other uniques get the default preset": the
   Rust presets have no separate unique entry point.
+- Waystone properties are sent with min and max (Kalandra); EE2 sends min only. Waystones search category
+  `map.waystone` (checked on the site, 2026-12-27); EE2 sends `map` for its `Map` category.
+- Kalandra's property-filter test of the crossbow's reload time expects 0.93, the item's own time; the Rust test
+  expects 0.94 (the reload range above).
+- Kalandra's `RareMap` is a trade-site copy with no `Monster Level:` line, which only Kalandra's parser reads; the
+  Rust tests add the line.
 
 Exchange (M2):
 
