@@ -174,15 +174,15 @@ Exit:
 
 - [x] Review before and design for the price service and the estimator ([porting process](#porting-process));
       findings and design presented to the owner ([design](ports/m3-prices-and-estimate.md), [decision 33](decisions.md))
-- [ ] `og-prices`: port Kalandra's price service and its tests (fixtures replay poe.ninja responses)
+- [x] `og-prices`: port Kalandra's price service and its tests (fixtures replay poe.ninja responses)
 - [ ] Flake outputs: `og-prices` package and a NixOS module (timer plus output folder)
 - [ ] Deploy on the homelab behind the ingress
 - [x] Category map, ported from Kalandra's `namespaceMap.json` as a Rust table in `og-core::prices`
-- [ ] `og-core::prices`: port Kalandra's `Prices.ts` and its tests (download and cache the league file, currency
+- [x] `og-core::prices`: port Kalandra's `Prices.ts` and its tests (download and cache the league file, currency
       conversion to divines)
 - [x] Reference price lookup for currency, uniques and gems (EE2's `getDetailsId.ts`, without the unique variant table)
-- [ ] `og-core::estimate`: port Kalandra's `suggested-price.ts` and its tests
-- [ ] Estimate and reliability in `oriath-gold check --json`
+- [x] `og-core::estimate`: port Kalandra's `suggested-price.ts` and its tests
+- [x] Estimate and reliability in `oriath-gold check --json`
 - [ ] Review after: findings fixed, differences from upstream recorded
 
 Deferred ([port-scope](port-scope.md)): price history, estimate text (an M4 view). Dropped: EE2's price file client,

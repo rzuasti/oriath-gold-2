@@ -6,8 +6,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use og_core::data::{DataError, GameData, TradeData};
+use og_core::estimate;
 use og_core::filters::{self, FilterOptions, StatFilter, Target};
+use og_core::item::Item;
 use og_core::parser::{self, ParseError};
+use og_core::prices::{self, PriceFile};
 use og_core::trade::client::{Client, DataList, TradeError};
 use og_core::trade::limiter::{Limiter, LimiterState};
 use og_core::trade::query::{self, QueryError, QueryRefs, TradeOptions};
@@ -15,6 +18,7 @@ use og_core::trade::transport::{HttpTransport, Transport};
 use serde_json::{Value, json};
 
 use crate::config::{self, Config, ConfigError};
+use crate::prices::Loaded;
 use crate::record::Recorder;
 
 /// The trade lists are downloaded again when older than this (owner answer 16).
@@ -43,10 +47,19 @@ pub fn run(file: Option<&Path>, record: Option<PathBuf>) -> Result<(), CheckErro
         .enable_all()
         .build()?;
     let transport = HttpTransport::new().map_err(TradeError::from)?;
+    let prices = runtime.block_on(load_prices(&config))?;
     let output = runtime.block_on(async {
         match record {
-            Some(dir) => check(Recorder::new(transport, dir), &config, &text).await,
-            None => check(transport, &config, &text).await,
+            Some(dir) => {
+                check(
+                    Recorder::new(transport, dir),
+                    &config,
+                    &text,
+                    prices.as_ref(),
+                )
+                .await
+            }
+            None => check(transport, &config, &text, prices.as_ref()).await,
         }
     })?;
     println!(
@@ -56,14 +69,35 @@ pub fn run(file: Option<&Path>, record: Option<PathBuf>) -> Result<(), CheckErro
     Ok(())
 }
 
+/// The league's price file, when the config names a price service; private leagues have none.
+async fn load_prices(config: &Config) -> Result<Option<Loaded>, CheckError> {
+    let Some(service) = config.price_service()? else {
+        return Ok(None);
+    };
+    if is_private(&config.league) {
+        return Ok(None);
+    }
+    let transport = HttpTransport::new().map_err(TradeError::from)?;
+    let dir = config::cache_dir()?.join("prices");
+    Ok(crate::prices::load(
+        &transport,
+        &service,
+        &config.league,
+        &dir,
+        SystemTime::now(),
+    )
+    .await)
+}
+
 async fn check<T: Transport>(
     transport: T,
     config: &Config,
     text: &str,
+    prices: Option<&Loaded>,
 ) -> Result<Value, CheckError> {
     let state_path = config::state_dir()?.join("rate-limits.json");
     let client = Client::new(transport, load_limiter(&state_path));
-    let result = check_with(&client, config, text).await;
+    let result = check_with(&client, config, text, prices).await;
     save_limiter(&state_path, client.limiter());
     result
 }
@@ -72,6 +106,7 @@ async fn check_with<T: Transport>(
     client: &Client<T>,
     config: &Config,
     text: &str,
+    prices: Option<&Loaded>,
 ) -> Result<Value, CheckError> {
     let trade_data = trade_data(client).await?;
     let data = GameData::embedded()?;
@@ -88,6 +123,9 @@ async fn check_with<T: Transport>(
         "category": item.category,
         "rarity": item.rarity,
     });
+    let now = SystemTime::now();
+    let reference = prices.map(|loaded| reference(&loaded.file, &item));
+    let price_file = prices.map(|loaded| json!({ "age_seconds": loaded.age(now).as_secs() }));
 
     let options = FilterOptions {
         stat_range: config.stat_range,
@@ -105,6 +143,8 @@ async fn check_with<T: Transport>(
         return Ok(json!({
             "league": league,
             "item": summary,
+            "prices": price_file,
+            "reference": reference,
             "filters": searched,
             "exchange": request,
             "outcome": outcome,
@@ -117,9 +157,22 @@ async fn check_with<T: Transport>(
     };
     let request = query::build_search(&preset.item, &preset.stats, &trade, &refs)?;
     let outcome = og_core::trade::check::search(client, league, &request).await?;
+    // Kalandra estimates no stackable: its listings ask per stack.
+    let estimate = prices
+        .filter(|_| item.stack_size.is_none())
+        .and_then(|loaded| {
+            let asks = estimate::asks(
+                &outcome.listings,
+                |tag| loaded.file.divines_per(&data, tag),
+                now,
+            );
+            estimate::estimate(&asks, outcome.total)
+        });
     Ok(json!({
         "league": league,
         "item": summary,
+        "prices": price_file,
+        "reference": reference,
         "filters": searched,
         "search": request,
         "outcome": {
@@ -127,9 +180,26 @@ async fn check_with<T: Transport>(
             "total": outcome.total,
             "inexact": outcome.inexact,
             "partial": outcome.partial,
+            "estimate": estimate,
             "rows": outcome.rows,
         },
     }))
+}
+
+/// The item's price in the price file: `null` when it has no entry.
+fn reference(file: &PriceFile, item: &Item) -> Value {
+    let Some(key) = prices::price_key(item) else {
+        return Value::Null;
+    };
+    match file.get(&key) {
+        Some(entry) => json!({
+            "divines": entry.divines,
+            "key": key,
+            "category": entry.category.kind,
+            "details_id": entry.details_id,
+        }),
+        None => Value::Null,
+    }
 }
 
 /// A stat filter in one line: what it is, whether it is on, and its range.

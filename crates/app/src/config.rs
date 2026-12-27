@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
+use url::Url;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -20,6 +21,8 @@ pub enum ConfigError {
         path: PathBuf,
         source: toml::de::Error,
     },
+    #[error("price_service must be an https URL: {0}")]
+    PriceService(String),
 }
 
 /// Settings of the trade search (owner Q8: the rest is fixed to upstream defaults).
@@ -37,6 +40,9 @@ pub struct Config {
     /// One listing per seller.
     #[serde(default = "yes")]
     pub collapse_by_account: bool,
+    /// The price service's folder of price files (https); no reference prices or estimate without it.
+    #[serde(default)]
+    pub price_service: Option<String>,
 }
 
 fn yes() -> bool {
@@ -62,6 +68,22 @@ impl Config {
 
     fn parse(text: &str) -> Result<Self, toml::de::Error> {
         toml::from_str(text)
+    }
+
+    /// The price service's folder URL, ending in `/` so file names join onto it.
+    pub fn price_service(&self) -> Result<Option<Url>, ConfigError> {
+        let Some(text) = &self.price_service else {
+            return Ok(None);
+        };
+        let folder = if text.ends_with('/') {
+            text.clone()
+        } else {
+            format!("{text}/")
+        };
+        match Url::parse(&folder) {
+            Ok(url) if url.scheme() == "https" => Ok(Some(url)),
+            _ => Err(ConfigError::PriceService(text.clone())),
+        }
     }
 }
 
@@ -110,8 +132,29 @@ mod tests {
                 smart_defaults: true,
                 stat_range: 10,
                 collapse_by_account: true,
+                price_service: None,
             }
         );
+    }
+
+    #[test]
+    fn the_price_service_is_an_https_folder() {
+        let url = |text: &str| {
+            Config::parse(&format!(
+                "league = \"Standard\"\nprice_service = \"{text}\""
+            ))
+            .unwrap()
+            .price_service()
+        };
+        assert_eq!(
+            url("https://prices.example/prices")
+                .unwrap()
+                .unwrap()
+                .as_str(),
+            "https://prices.example/prices/"
+        );
+        assert!(url("http://prices.example/").is_err());
+        assert!(url("not a url").is_err());
     }
 
     #[test]

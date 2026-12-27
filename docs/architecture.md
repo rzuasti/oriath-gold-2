@@ -316,3 +316,19 @@ Prices (M3):
   `Relic`, which the file never holds). EE2's lookup branches for waystones, non-unique equipment and Filled Coffin
   are dropped: the file has no such lines.
 - The price service URL is a config key, https only; Kalandra hard-codes its host.
+- The price service prices one league (`--league`) and runs once (decision 33): no league list, schedule loop,
+  ETag cache, last-good-copy fallback or history. A 429 or three 5xx in a row stop the run; `Retry-After` is only
+  logged, and the hourly timer is the wait. Any failure fails the run (non-zero exit) and last hour's file stays.
+- poe.ninja responses go through `og-core`'s transport: body cap, no redirects, https only. Lines are typed: a
+  field of the wrong type becomes empty instead of being copied; a non-finite result fails the run. The file keeps
+  Kalandra's fields but not its key order or number forms (no text-search contract: our client parses JSON).
+- `index.json` writes `generatedAt` in UTC ending in `Z`; `--league` and `--output` are required flags instead of
+  environment variables; the User-Agent is fixed.
+- The app keeps the price file on disk (Kalandra keeps it in memory), downloaded again when 31 minutes old; a failed
+  download keeps the cached copy at any age, and `check --json` shows its age. Kalandra's 4-minute retry tick and
+  its 20-minute interest window wait for the daemon (M4).
+- Estimate: a listing counts only with a finite price above 0 in divines (Kalandra lets a NaN through); the caller
+  passes the time and the match count (Kalandra defaults them); raw listings are used, not grouped rows (the same
+  result); the user's own listings are not left out (no account name in the config); listing times are read by a
+  strict parser of the site's one format; every ask weighs the same when every age is 0 (Kalandra's weights are all
+  0 then, which gives the second cheapest). No estimate for exchange offers or stackables, as Kalandra.
