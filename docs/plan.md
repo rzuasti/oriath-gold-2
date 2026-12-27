@@ -196,14 +196,16 @@ Exit:
 
 ## M4 — MVP overlay
 
+- [x] Design: panel, daemon, search flow, config, packaging ([design](ports/m4-overlay.md), [decision 34](decisions.md))
 - [ ] Price-check panel: item header, filters with toggles and min/max, listings, estimate and reliability
 - [ ] States: loading, no results, rate-limited (with countdown), offline, parse failure
-- [ ] Re-search when a filter changes; cancel requests when hidden
+- [ ] Search again from the Search button or Enter after a filter change (EE2); cancel requests when hidden
 - [ ] Open the search on the trade site in the browser
-- [ ] Config file: league, hotkey commands, game window class, GPU, price service URL
+- [ ] Config file: league, game window class, price service URL (no GPU or hotkey keys: decision 34)
 - [ ] Panel placed on the cursor's side of the game window
-- [ ] Flake outputs: `oriath-gold` package, a user service for the daemon
-- [ ] Dotfiles: add the package, the binds and layer rules; keep EE2 installed as fallback
+- [ ] Flake outputs: `oriath-gold` package, a home-manager module with a user service for the daemon
+- [ ] Dotfiles (by the owner, from a list the app's docs give): add the package, the binds and layer rules; keep EE2
+      installed as fallback
 - [ ] Review the `Platform` trait against the Windows design before closing the milestone
 
 Exit:
