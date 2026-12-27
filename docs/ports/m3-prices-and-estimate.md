@@ -67,8 +67,8 @@ tests.
 
 ### Scope
 
-- Dropped as agreed: the league list (one league, answer 14), the schedule loop, Docker files, history (deferred), poeprices, EE2's price file client, the
-  unique variant table, the estimate text (M4).
+- Dropped as agreed: the league list (one league, answer 14), the schedule loop, Docker files, history (deferred),
+  poeprices, EE2's price file client, the unique variant table, the estimate text (M4).
 - New, not in Kalandra: a disk cache of the price file in the app (question 5).
 
 ## 3. Price service (`og-prices`)
