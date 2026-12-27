@@ -143,8 +143,31 @@ The game runs on another machine than the one developing. `scripts/deploy.sh [ho
 3. links it to `~/.local/state/oriath-gold/dev` there, a GC root;
 4. restarts the daemon as the transient user unit `oriath-gold-dev` (logs: `journalctl --user -u oriath-gold-dev`).
 
-The dotfiles bind Super+D to `~/.local/state/oriath-gold/dev/bin/oriath-gold check` on every host. M4 replaces this
-with a package and a user service.
+The dotfiles bind Super+D to `~/.local/state/oriath-gold/dev/bin/oriath-gold check` on every host. The daemon now
+needs `~/.config/oriath-gold/config.toml` (at least `league`) on the host; `deploy.sh` does not write it.
+
+## Installing (home-manager)
+
+What the dotfiles add (M4; the owner makes these changes):
+
+1. The flake as an input, and its module: `imports = [ oriath-gold.homeManagerModules.default ];`.
+2. The overlay, its config and its user service (in the graphical session, restarted on failure):
+
+   ```nix
+   programs.oriath-gold = {
+     enable = true;
+     settings = {
+       league = "Conquerors of Wraeclast";
+       price_service = "https://<homelab>/prices/"; # once og-prices is deployed
+     };
+   };
+   ```
+
+3. The Hyprland bind, now to the package on the PATH: `bind = SUPER, D, exec, oriath-gold check`.
+4. A layer rule so the panel opens without the compositor's animation: `layerrule = noanim, oriath-gold` (the
+   panel's layer namespace).
+5. Keep EE2 installed as a fallback until M4's exit (a week of play with this tool only).
+6. Stop the dev daemon from `deploy.sh` once the service runs: `systemctl --user stop oriath-gold-dev`.
 
 ## Provenance
 

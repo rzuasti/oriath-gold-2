@@ -53,6 +53,7 @@
         // {
           inherit cargoArtifacts;
           cargoExtraArgs = "-p oriath-gold";
+          meta.mainProgram = "oriath-gold";
           # dlopen'd libraries are found through the RPATH.
           postFixup = ''
             patchelf --add-rpath ${pkgs.lib.makeLibraryPath (runtimeLibsFor pkgs)} $out/bin/oriath-gold
@@ -69,6 +70,7 @@
     });
 
     nixosModules.og-prices = import ./nix/og-prices.nix self;
+    homeManagerModules.default = import ./nix/home-manager.nix self;
 
     # Development shell to build and test the app locally
     devShells = forEachSystem (system: let

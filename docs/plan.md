@@ -201,9 +201,9 @@ Exit:
 - [ ] States: loading, no results, rate-limited (with countdown), offline, parse failure
 - [ ] Search again from the Search button or Enter after a filter change (EE2); cancel requests when hidden
 - [ ] Open the search on the trade site in the browser
-- [ ] Config file: league, game window class, price service URL (no GPU or hotkey keys: decision 34)
+- [x] Config file: league, game window class, price service URL (no GPU or hotkey keys: decision 34)
 - [ ] Panel placed on the cursor's side of the game window
-- [ ] Flake outputs: `oriath-gold` package, a home-manager module with a user service for the daemon
+- [x] Flake outputs: `oriath-gold` package, a home-manager module with a user service for the daemon
 - [ ] Dotfiles (by the owner, from a list the app's docs give): add the package, the binds and layer rules; keep EE2
       installed as fallback
 - [ ] Review the `Platform` trait against the Windows design before closing the milestone
