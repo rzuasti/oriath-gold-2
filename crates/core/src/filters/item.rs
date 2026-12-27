@@ -3,9 +3,11 @@
 
 use super::common::max_useful_item_level;
 use super::model::{Flag, ItemFilters, Numeric, RarityFilter, Search, Toggle};
+use super::trials;
 use crate::item::{Item, ItemCategory, ModifierType, Rarity};
 
 const CANNON: &str = "Trarthan Cannon";
+const LOGBOOK: &str = "Expedition Logbook";
 
 /// Item filters of a preset. `exact` for the exact and base-item presets.
 pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
@@ -14,6 +16,10 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
     let category = item.category;
     if gem(item) {
         return gem_filters(item, filters);
+    }
+    // Any rarity: an Inscribed Ultimatum is magic.
+    if item.trials.is_some() {
+        return trials::trial_filters(item, filters);
     }
 
     if item.stack_size.is_some() || item.base.trade_tag.is_some() {
@@ -35,6 +41,11 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
         && let Some(waystone) = &item.waystone
     {
         filters.waystone_tier = Some(Numeric::new(waystone.tier, true));
+    }
+    if item.base.ref_name == LOGBOOK
+        && let Some(level) = item.area_level
+    {
+        filters.area_level = Some(Numeric::new(level, true));
     }
 
     if let Some(quality) = item.quality.filter(|q| *q > 0) {
@@ -78,7 +89,7 @@ pub fn item_filters(item: &Item, exact: bool) -> ItemFilters {
         && let Some(cap) = max_useful_item_level(category)
         && !unique
         && category != Some(ItemCategory::Map)
-        && item.base.ref_name != "Expedition Logbook"
+        && item.base.ref_name != LOGBOOK
     {
         filters.item_level = Some(Numeric::new(
             level.min(cap),

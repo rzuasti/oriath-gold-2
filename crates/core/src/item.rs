@@ -389,6 +389,17 @@ pub enum UltimatumHint {
     Deadly,
 }
 
+impl UltimatumHint {
+    /// The trade site's option id.
+    pub fn trade_id(self) -> &'static str {
+        match self {
+            Self::Victorious => "Victorious",
+            Self::Cowardly => "Cowardly",
+            Self::Deadly => "Deadly",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct StackSize {
     pub value: u32,

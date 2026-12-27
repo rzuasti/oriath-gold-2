@@ -1,0 +1,154 @@
+{
+  "request": {
+    "body": {
+      "query": {
+        "filters": {
+          "misc_filters": {
+            "filters": {
+              "corrupted": {
+                "option": "false"
+              },
+              "fractured_item": {
+                "option": "false"
+              },
+              "mirrored": {
+                "option": "false"
+              },
+              "sanctified": {
+                "option": "false"
+              }
+            }
+          },
+          "trade_filters": {
+            "filters": {
+              "collapse": {
+                "option": "true"
+              }
+            }
+          },
+          "type_filters": {
+            "filters": {
+              "rarity": {
+                "option": "nonunique"
+              }
+            }
+          }
+        },
+        "stats": [
+          {
+            "filters": [
+              {
+                "disabled": false,
+                "id": "pseudo.pseudo_number_of_uses_remaining",
+                "value": {
+                  "min": 10.0
+                }
+              },
+              {
+                "disabled": false,
+                "id": "explicit.stat_1276056105",
+                "value": {
+                  "min": 31.0
+                }
+              }
+            ],
+            "type": "and"
+          },
+          {
+            "disabled": false,
+            "filters": [
+              {
+                "disabled": false,
+                "id": "pseudo.pseudo_number_of_empty_suffix_mods",
+                "value": {
+                  "min": 1.0
+                }
+              }
+            ],
+            "type": "count",
+            "value": {
+              "max": 1.0,
+              "min": 1.0
+            }
+          }
+        ],
+        "status": {
+          "option": "securable"
+        },
+        "type": "Ritual Tablet"
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "method": "POST",
+    "url": "https://www.pathofexile.com/api/trade2/search/Conquerors%20of%20Wraeclast"
+  },
+  "response": {
+    "body": {
+      "complexity": 28,
+      "id": "H4sIAAAAAAAAA5VRS2oDMQy9SvF6CJmWpJBjlO5KMYotF4E_U1kuCcF3r51JS0omi65kP_l9ZJ1UFpCS1e6k0iSUotqpjKYw7D2qOig5TtiwF5IC_uG1w6KGM62x3k4_DyDaBjvygjw3yDZ4ylhsWs1FxxL2yDo5XTJmzRiAIsWPxvwCX7DHCNQyjOtmbSl3uybjwGesw0UTD5MnQ7LqIfT4-Lxdb7bjenOj8jQuqLx3nUtok0qUW_NBBTi0Wv8xEIZJjjoX5-igQ7L5VnYpzCL0azoH1Vf3qyMDkxz_bC6mWCJ9NtNam1ugbO6QTWIuk3TbK_45Qd-6YzBSGK0mwbD8JhBz4nsKGaIRcrTc7-mEwd6bzSTvof3xH67wPFit344a1_q3AgAA",
+      "result": [
+        "01a0b4e2f7e3175ee334eb375a18d5bebd988e69467aee5ae9e5e3c055382617",
+        "8d3b00a78dc16f8713b2e285a34ab8817779ea271bf0ec30258ff69469e24669",
+        "28718c4df7d307ec3e0136b9ce71d05f797cda011b03948fa3df069fda0941d3",
+        "3032505d989eb2665263aafaa851d13578e56e09f17205145c56cdced2ca1b0b",
+        "576ffe3d898c7f1e9d13388f3281cfdfdceb66deb3791c85fc8cb9dd851afec0",
+        "5fd31723e151258143b0e0e1a968660487aff71d227b25e18348cf5ab435de25",
+        "a865b51e3da0b7187e472607ebb0e549fc70f53e3434f9942860292a471a6c93",
+        "4c1565852b8a14721e7940e3929259cc551a3647ec667cf9fcb58b0bb99c96ba",
+        "4212ee8d3e71f4934ec634856bc2dbc18abf0025c6c9b8bc10de5bc08e1762c5",
+        "358394106d855c9adc3dd6bb6291a501fd875918c9c41d319262a92f2a2ac155",
+        "1238e0a7f68ef3404a9962d36b2e1ddfd6229acc1bc3d119bb7da97c80539130",
+        "335e878081b08bf3d2fea00790e60488ed4a469654933371e42c8edc0bea13b7",
+        "92cd90dfcdef0cc20e6da65d5f0e3af0beb22f818a407afb5bfef3cdf8808324",
+        "028cf911aeca89da014f1cd1e704b35b749bad362778c7f7ff313ef2b131f30d",
+        "9f915c70699cca015eede9696b1a3952bbbb0c6d3d9f581d445bdc48eb5a3583",
+        "9f9044873b01be9314a6f1b9ae91becafe48e5c167e67a63ffb41ee5855b2f6a",
+        "05f121051452539455e079321b7e6a901bc0817c19ca3d14b5a5014080fa4e86",
+        "0705a31d3c6ddd4574ad8166c6dcaac71c62d753d40cae056d926215688ff1ff",
+        "2ce94d341e761ba683dc3019d49874015e487981daec9fd8cc1a356e5d2b53a8",
+        "db80b9e023061ba21a010f4131a29453a232341ca70067e253fbf5eb44cad2df",
+        "94172fea3734fc772ab29458f3540575c5f5255b14bd9e5ed25161200025be42",
+        "66436b7eafd8750cb58c2f4f5abb42f5ffd9bc2a5dec6ee9c9e04def5e230edc",
+        "071c8db1ed8ba18761f5de2d8bef60e425b92b4412196148c1bf805677879380",
+        "459f30deba540e5d490fd823aaf02f6f30ee3b646174f8e94992c481a329a23b",
+        "c1f211fd7e81ce2e2ba5ad7b6a531c0c3ebf4ba38d79a80df3f921100b5703dd",
+        "ceeb4f69c96bfe7fe3721ca0dca510a254dede911e22273e81f88d3faf40501b",
+        "8d8ffdc130d599bd8767d00e6c1f7a39f12bf8dd27718f201396e0136c5127cc",
+        "877bb1d25947e66aada2f4be4c5c6d1c97861037d985272834a174f1d6e162b3",
+        "4844e62103c288137de0b37c6a11d0f678700203b00fd0244f4885bf8fae46cb",
+        "8a7674c848b8d8bf4ac271e9c763f7a7bdfba19cef23c3404d2c80ce7f1b72a3",
+        "924f39e06781f11d39dd8fa526bffee2fd554d93d581517216a5999d1090fa37",
+        "0fbfb36bd3ea3e2b5eebca60b1c97e050354b466a4fe9646a786641e16c51d82",
+        "f20c9333b62ae06adb63d6fd8b04cd15b8368ebb19160e3807d6f493c71cad92",
+        "bb3c5886265652bb827ff11cfdbc9d67c059929b1f868653645c23f3e2140d16",
+        "7616e2c3eddbdc0d6db37f6d226887255e19aae2a2fa27f368a8192608e464d2",
+        "8cc6fe1fa295e428bd08da301b457dd63f366e7cc091c2e9ab4e57a795c75d43",
+        "1f382acb773dff14ad8dc24033ef313a90f82f56c5d0f99689d8cb36ab642226",
+        "4e8e9a507d1c079d2902a953377e09e42c6246633142754df925658286311ee1",
+        "5dea50d590d9d4f20e0bb1758ac807bced1e26a74cf25df949d448baf4469c55",
+        "6e39e96fe81bde807953eba4b9bfade37289e871e723d886da43d953d7c8d5fd",
+        "84affdeadb7b7647818582c6ae3390e017e94e9033baf8da9a16819526dbddf5",
+        "f511c7e7c9549f2f177055a2edce159e4ba8241498f62622962341023c0a73b3",
+        "0584b2e7afb1a4e98fd74fa9d996b3426966d27309c70ede1ad74168c270a307",
+        "5e2f5d1663d52147b27d1a32299c92ad0d9ba60f414200aab5561f17355871d4",
+        "8cc13903561d497be47fddc50bf69c980696903840ec5b78ff0a8fb68ff01f7e",
+        "3ed55cd7b1bd7b0bc57fca52dc48be434629057ac6673175796a96031f948223",
+        "a57f09c0a4071384be7d73a2b4c5127d8dac422046dd3b61a29f5a2df2d844dd",
+        "7800e797bd13f737484d6ea2b6fd31383c3361e3dffe463c351956139308747c",
+        "f5879c6c4411cd5464ec7c4ccea4fcbb46d444697794a13faa3440ee2490774e",
+        "343246dc828117d9a2792f93b3d4c9f8fea6ac7573127fe627a5457c146d6122"
+      ],
+      "total": 169
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-rate-limit-ip": "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+      "x-rate-limit-ip-state": "1:10:0,1:60:0,1:300:0,8:21600:0",
+      "x-rate-limit-policy": "trade-search-request-limit",
+      "x-rate-limit-rules": "Ip"
+    },
+    "status": 200
+  }
+}

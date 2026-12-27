@@ -12,6 +12,7 @@ use crate::filters::model::{
     Element, Extra, Flag, InternalId, ItemFilters, RarityFilter, Slot, StatFilter, StatSearch,
     Target,
 };
+use crate::filters::trials;
 use crate::item::{Item, ItemCategory, ModifierType};
 
 const UNREVEALED_COUNT: &str = "pseudo.pseudo_number_of_unrevealed_mods";
@@ -182,6 +183,9 @@ pub fn build_search(
     if let Some(sockets) = filters.rune_sockets.filter(|n| n.enabled) {
         f.equipment_filters.filters.rune_sockets = Some(Range::min(sockets.value.into()));
     }
+    if let Some(hint) = filters.ultimatum_hint.filter(|t| t.enabled) {
+        f.map_filters.filters.ultimatum_hint = Some(OptionValue::new(hint.value.trade_id()));
+    }
     if let Some(tier) = filters.waystone_tier.filter(|n| n.enabled) {
         let tier = f64::from(tier.value);
         f.map_filters.filters.map_tier = Some(Range {
@@ -191,6 +195,26 @@ pub fn build_search(
     }
 
     let misc = &mut f.misc_filters.filters;
+    // A trial of a lower area level awards fewer points: its level is a maximum.
+    if let Some(level) = filters.area_level.filter(|n| n.enabled) {
+        let level = Some(f64::from(level.value));
+        misc.area_level = Some(if filters.ascendancy_points.is_some() {
+            Range {
+                min: None,
+                max: level,
+            }
+        } else {
+            Range {
+                min: level,
+                max: None,
+            }
+        });
+    }
+    if let Some(points) = filters.ascendancy_points.filter(|n| n.enabled) {
+        let trial = filters.search.base_type.as_deref().unwrap_or_default();
+        let min = f64::from(trials::area_level(trial, points.value));
+        misc.area_level.get_or_insert_with(Range::default).min = Some(min);
+    }
     if let Some(level) = filters.gem_level.filter(|n| n.enabled) {
         misc.gem_level = Some(Range {
             min: Some(level.value.into()),
@@ -609,6 +633,8 @@ mod tests {
             ),
         );
         recorded_body("search-rare-waystone", crate::fixture_game::WAYSTONE.text);
+        recorded_body("search-magic-tablet", crate::fixture_game::TABLET.text);
+        recorded_body("search-djinn-barya", crate::fixture_game::DJINN_BARYA.text);
     }
 
     #[test]

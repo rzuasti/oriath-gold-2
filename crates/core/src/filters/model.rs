@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use crate::data::Decimals;
-use crate::item::{ItemCategory, ModifierType, StatSource};
+use crate::item::{ItemCategory, ModifierType, StatSource, UltimatumHint};
 
 /// The filter sets of one item; the panel starts on `active`.
 #[derive(Debug, Clone, Serialize)]
@@ -76,6 +76,14 @@ pub struct ItemFilters {
     /// Searched as an exact tier.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waystone_tier: Option<Numeric>,
+    /// Trials and logbooks; a trial searches it as a maximum.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area_level: Option<Numeric>,
+    /// Trials: searched as the lowest area level that awards them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ascendancy_points: Option<Numeric>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ultimatum_hint: Option<Toggle<UltimatumHint>>,
     /// The exchange's minimum stock.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stack_size: Option<Numeric>,
@@ -105,6 +113,9 @@ impl ItemFilters {
             rune_sockets: None,
             gem_level: None,
             waystone_tier: None,
+            area_level: None,
+            ascendancy_points: None,
+            ultimatum_hint: None,
             stack_size: None,
             unidentified: None,
             unrevealed: None,

@@ -1,0 +1,108 @@
+{
+  "request": {
+    "body": {
+      "query": {
+        "filters": {
+          "misc_filters": {
+            "filters": {
+              "area_level": {
+                "max": 74.0,
+                "min": 60.0
+              }
+            }
+          },
+          "trade_filters": {
+            "filters": {
+              "collapse": {
+                "option": "true"
+              }
+            }
+          }
+        },
+        "stats": [
+          {
+            "filters": [],
+            "type": "and"
+          }
+        ],
+        "status": {
+          "option": "securable"
+        },
+        "type": "Djinn Barya"
+      },
+      "sort": {
+        "price": "asc"
+      }
+    },
+    "method": "POST",
+    "url": "https://www.pathofexile.com/api/trade2/search/Conquerors%20of%20Wraeclast"
+  },
+  "response": {
+    "body": {
+      "complexity": 10,
+      "id": "H4sIAAAAAAAAA3WPwQoCMQxEf0Vy7sGDKPQo_oUsS9yNUMm2pU1ll9J_t1WEejCnzEwGXjJEQUkRdAbnxTgLGiJNKeCNCYoC2TxV7_Iw1u7OGDYE9S7VzjV_Y7Rzte-GhUILhjJ0MsNi4jR2ulsxEI5MT-LPYSU47hUsuII-HUppDAFn-lOfHDP6SD8fSEgVvs0LEZ0YWOEAAAA",
+      "inexact": true,
+      "result": [
+        "b0e3db538ae7211fb90eaa0cf2efe2612dede54ed1bb83413454edd00f2864ec",
+        "7baaab5cb4b9f342478c750a2e7f2314714616b2cbe6bb5d5e7a94e95283f6ee",
+        "e322a1fd6a790bc857c80073bafdf80352d6c2eb12f4a5b743b9c94e4b22a3a9",
+        "a3622768135183acc0e9150c9d4dd6f90ada31becbc65e3ec71cd5c6be85568d",
+        "bc38cbf99caef9bbc6c61d5c0b684f31083b3b74ba764e1709f899d1c181aa7d",
+        "7f24e9627f39767d4e4d200f667a9b5fb9ac88937c6d367aa2442208d1a1cea4",
+        "dd95da779f7c11b0d3b86205e00f12ad4ecdb5721a56d94c427b8bf806378b67",
+        "0a3af9e4f1bf707a43180d5e47cfeed1ef0b9e99ec181575f3a80a042d16b300",
+        "7f881136f8c95f6a056853064bf47a582fd384b9b56d539d58a82bed0524a222",
+        "6c2e2bf6302d9a3a5604572d4996a5349b4c587b907a53c9ffac44c3a7814394",
+        "e85574c71c5dcbbd86bc8bacb9eb438e429af0fba97d36d6e6655afef9d83a87",
+        "8f333b867142f2195681802ec54665ff8c5e2c9400f3e2b2cc9866394cd0d017",
+        "41f297e6da4bdd1da76b83ae0ea1a4aa142a5894217b0589f58077e8345aebb9",
+        "26481703a2fdf907fb1b226427649b580fe6b1d22705d8c3c818e10f82b2cf92",
+        "13617784737f4e03605f721595117c1062c8c0e07b23af32a52e0273d93c3f3d",
+        "12a69d5278bcd36e0a09043c08883c681c28d6ae92a1d99f88a80d4ba41260e6",
+        "e36cf689cbe7ea96612377fafe340a464f617af709d0a3812f13655a540e453a",
+        "770ae2cc11972efcc8ee5bf2a15ec116970472a6b536a4feae25187c4deeca9b",
+        "7f997c84707ec1f4755b818ec32d77514a4380272bebf8f830fe45609ea9b9bf",
+        "0f750feaa2903d9f150b08d99760379e5a6f06ed1b9f07f6517c5a83b9501c6e",
+        "f1fb7d19f38e5153bd32cbf74a1b3f3a2ce3958a9fc19a7de6b9b71543350081",
+        "d869a8fd96ab31533405ee93d835d1935f74a9b7ccaa9efcdf70441e4fbf2b4b",
+        "9f59086c842ad6f97d18f0809af95f78e2435fdf95c45ea215b76b217ac8edd9",
+        "62f969384d51d4f437af232050436802c151a04aaccccd8987ea8dca02cab244",
+        "53446fcd5fc3b27e5d51425d6fbc38c45e21ef4ce0f38b90be6b077919e800bb",
+        "0e78b4e1bcf126c201951d4062198a865e8001059fa56ba0567087918f88c681",
+        "b57b30db17bb8cfb885d21d0f669013123c95952e9e3e06de8ee19804f196c4e",
+        "d6174a60231bc9fb88847ac2e4f24fdca0234022717ba659632f19d3c8e26ec4",
+        "8c1de220ae0c2663083566da0862f6cffc134ead670950be5a1e241e2d2e11c6",
+        "65b1c7884eb2470456317411bed6e1adffe701c20382cdd8210690e16b94ae6e",
+        "6a0e056d89e33192e614f89c4301aca7eae7db981017bb7f6c185ef678100e70",
+        "c4509f1b9d3e0abbab6d5828fcb7aa8dda1b5a18c808d42dd0ecd722d55df6f8",
+        "9d995d762f186f870948182a413191f20cb823ad35df97828b8a16b5d60e6ae9",
+        "475096493b1ef3de3a682a3a0fd080629090941304873689c5019583308ae5de",
+        "d97ca5cd6c65ae1da1318ce1aff515ce6064d6f8198c7cf25970aa9488b5e3d0",
+        "b00a081f933f00055f6618acf59165490e1c1e2a5c3b50b9bccfc5af07576485",
+        "982c1e1d216c6c92cafcf9e79746f9b1c0db28bb6e2b6cae9efd116b0407251c",
+        "8a22305bab916d612f63079035b0b1d13fcfe2f2c03e9240cd9540f1fbba7208",
+        "df6dbd2b92fbf2c465cbbf8f05523b1129173577fc9aba7a9fbffc39237ffea1",
+        "af10d430a6e9301008063fc49c997a861d1b0431b07586b28f23f32bd9d4e202",
+        "d6ed6b78db1f86ccd4e3e2f177cc2a45e237cbe0a9fc5ce1743c00ef6576bb11",
+        "6c6ea3c64cccb5c54f77c9b22d95a094cf5b93042aea44501992ece90d88ce00",
+        "c0c65fcd049fd4c57b95baedddeafeeb88978530ec7ca8fd2c0b2be58284122c",
+        "14cc6ae818f6d4979e05e6003779b61a20ab8855f13323a47547cade3928e339",
+        "2a82779a75be67979d28696d88787150928bdf361b2d217968da49a00743a107",
+        "a2adc1fc101f8bc47648b55dd4b5b4cd19c371b2a5cf02eccca11b5a3e8d5973",
+        "7b61ec274b1a0343ada68b53d70c07cada394a2e22dc7c9c56161a9d750e05e5",
+        "a50429bad64ca50a9546ab2e35a9cd61c3081536bba062ea29f2c07305da2f7c",
+        "6eb313f2557c79d824d80fec54209fb1b7c3fe8464f07505323533febf33aafd",
+        "e730d31512b17120764e477d51f468325c312e24b5672232fa8b3596f791d48b"
+      ],
+      "total": 9689
+    },
+    "headers": {
+      "content-type": "application/json",
+      "x-rate-limit-ip": "5:10:60,15:60:300,30:300:1800,600:21600:3600",
+      "x-rate-limit-ip-state": "2:10:0,2:60:0,2:300:0,9:21600:0",
+      "x-rate-limit-policy": "trade-search-request-limit",
+      "x-rate-limit-rules": "Ip"
+    },
+    "status": 200
+  }
+}

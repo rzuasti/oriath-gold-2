@@ -191,16 +191,10 @@ mod tests {
         }
     }
 
-    /// Built by hand from the data's faction and stat strings; no logbook was copied from the game yet.
-    const LOGBOOK: &str = "Item Class: Expedition Logbooks\nRarity: Magic\nExpedition Logbook\n--------\n\
-                           Area Level: 79\n--------\nItem Level: 79\n--------\nKolorhak's Hold\n\
-                           Knights of the Sun\n25% increased Expedition Explosive Radius\n--------\n\
-                           Volcanic Island\nOrder of the Chalice\n20% increased Expedition Explosive Radius\n";
-
     #[test]
     fn logbook_areas_and_level() {
         let data = GameData::embedded().unwrap();
-        let item = crate::parser::parse(LOGBOOK, &data, None).unwrap();
+        let item = crate::parser::parse(crate::fixture_built::LOGBOOK, &data, None).unwrap();
         assert_eq!(item.area_level, Some(79));
         let rolls: Vec<Vec<f64>> = item
             .logbook_areas

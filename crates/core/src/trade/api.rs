@@ -199,12 +199,16 @@ pub struct MapFilters {
     /// Item rarity.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub map_iir: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ultimatum_hint: Option<OptionValue>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct MiscFilters {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gem_level: Option<Range>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub area_level: Option<Range>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub identified: Option<OptionValue>,
     #[serde(skip_serializing_if = "Option::is_none")]

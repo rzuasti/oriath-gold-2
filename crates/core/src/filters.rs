@@ -15,6 +15,7 @@ pub mod roll;
 pub mod stats;
 #[cfg(test)]
 pub(crate) mod test_support;
+pub mod trials;
 pub mod value;
 pub mod waystones;
 
@@ -83,11 +84,10 @@ fn exact_only(item: &Item) -> bool {
             item.category,
             Some(Flask | Relic | Tablet | Wombgift | AssassinCoin)
         ) && !unique)
-        || (item.category == Some(Currency)
-            && item
-                .trials
-                .as_ref()
-                .is_some_and(|t| t.number_of_trials.is_some()))
+        || item
+            .trials
+            .as_ref()
+            .is_some_and(|t| t.number_of_trials.is_some())
 }
 
 #[cfg(test)]
@@ -97,7 +97,7 @@ mod tests {
     use super::*;
     use crate::filters::test_support::{DATA, OPTIONS, parse};
     use crate::fixture_game::SKILL_GEM;
-    use crate::fixture_items::RARE_WITH_IMPLICIT;
+    use crate::fixture_items::{CHARM_QUALITY, RARE_WITH_IMPLICIT, TWO_LINE_ONE_IMPLICIT_ITEM};
     use crate::fixture_kalandra::{MAGIC_JEWEL, RARE_JEWEL, RARE_MAP};
 
     fn kinds(text: &str) -> (PresetKind, Vec<PresetKind>) {
@@ -129,6 +129,60 @@ mod tests {
                 vec![PresetKind::Default]
             };
             assert_eq!(kinds(text), (PresetKind::Default, expected), "{name}");
+        }
+    }
+
+    // Ported from Kalandra renderer/specs/web/price-check/filters/pseudo/index.test.ts (Temple Tablet) and
+    // exact-preset.test.ts @ 32381f70 (AGPL-3.0).
+    fn temple_tablet() -> String {
+        TWO_LINE_ONE_IMPLICIT_ITEM
+            .text
+            .replace("Delirium Precursor Tablet", "Temple Tablet")
+            .replace(
+                "Adds a Mirror of Delirium to a Map",
+                "Adds Vaal Beacons to a Map",
+            )
+    }
+
+    #[test]
+    fn a_temple_tablet_searches_its_uses() {
+        let item = parse(&temple_tablet());
+        assert_eq!(item.category, Some(ItemCategory::Tablet));
+        let presets = presets(&item, &DATA, &OPTIONS);
+        let uses = test_support::find(&presets.active().stats, "# uses remaining");
+        assert!(uses.search.enabled);
+        assert_eq!(uses.view.roll.map(|r| r.value), Some(17.0));
+        assert_eq!(uses.search.min, Some(17.0));
+    }
+
+    #[test]
+    fn a_rare_tablet_with_five_modifiers_has_their_filters() {
+        let text = temple_tablet().replace(
+            "{ Suffix Modifier \"of Phobia\"",
+            "{ Prefix Modifier \"Breeding\" }\n7(4-10)% increased Pack Size in Map\n{ Suffix Modifier \"of Phobia\"",
+        );
+        let presets = presets(&parse(&text), &DATA, &OPTIONS).presets;
+        assert_eq!(presets.len(), 1);
+        let explicit = presets[0]
+            .stats
+            .iter()
+            .filter(|f| f.view.tag == FilterTag::Explicit)
+            .count();
+        // The fifth repeats a stat: one filter per stat.
+        assert_eq!(explicit, 4);
+    }
+
+    #[test]
+    fn a_charm_searches_its_base_in_every_preset() {
+        let item = parse(CHARM_QUALITY.text);
+        for preset in presets(&item, &DATA, &OPTIONS).presets {
+            assert_eq!(
+                preset.item.relaxed,
+                Some(Toggle {
+                    value: ItemCategory::Charm,
+                    enabled: false
+                })
+            );
         }
     }
 

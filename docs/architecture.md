@@ -260,6 +260,12 @@ Filters (M2):
   item properties, the bonus switch in the value filters. The 8-modifier filter is EE2's, added after the value
   filters (first in the list) so the waystone rule that turns off pseudo filters leaves it on.
 - Waystone property filters have no gold: the parser reads no gold line.
+- Trials: the query reads the trial's name from the search's base type to turn points into an area level; EE2 reads
+  the item. Ultimatum hint ids checked against the site's filter list (2026-12-27).
+- Trial filters (and the exact preset) go by the parsed trial, not the Currency category: an Inscribed Ultimatum is
+  magic, so EE2 never reaches them for one.
+- A logbook has a trade tag, so it is priced on the exchange as in EE2; its area level filter is shown but only a
+  search (a stat filter turned on) sends it.
 - Item level makes no crafting base of a kind without an item level cap (waystones, jewels, tablets), as Kalandra
   fixed it; EE2's cap of 1 makes every item level count, giving rare waystones and rare jewels a Base item preset
   (owner, 2026-12-27).

@@ -23,6 +23,11 @@ mod fixture_items;
 #[path = "../tests/fixtures/game.rs"]
 mod fixture_game;
 
+/// Items built by hand, for unit tests.
+#[cfg(test)]
+#[path = "../tests/fixtures/built.rs"]
+mod fixture_built;
+
 /// The modifier fixtures, for unit tests.
 #[cfg(test)]
 #[path = "../tests/fixtures/mods.rs"]

@@ -146,17 +146,18 @@ end to end before starting the next.
 - [x] Trade-site data fallback: items and stats missing from the synced data, with the parser's stat fallback
       (downloaded and cached by the app for 24 h)
 - [x] Record-and-replay fixtures for the client; no live calls in tests (`check --record`)
-- [ ] Filters from EE2's `price-check/filters/`: item filters, stat filters, pseudo stats, item properties, waystone
+- [x] Filters from EE2's `price-check/filters/`: item filters, stat filters, pseudo stats, item properties, waystone
       properties, anointments, presets, Mageblood; with `statSourcesTotal` and `translateStatWithRoll` from
       `parser/modifiers.ts` and `parser/calc-q20.ts` (their only consumers)
-- [ ] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`, with Kalandra's query tests
+- [x] Query building from EE2's `trade/pathofexile-trade.ts` and `pathofexile-bulk.ts`, with Kalandra's query tests
       and recorded cases
 - [x] From Kalandra: value filters (smart defaults), mismatched damage, base resistance total, waystone bonuses
 - [x] Config keys: smart defaults on/off, stat roll range, collapse by account (config file; read by the filters
       as they land)
 - [x] Confirm fetch and exchange work without sign-in (2026-12-26)
-- [ ] `oriath-gold check --json`: item text in, listings out (headless, against the live site, run by hand)
-- [ ] Review after, per item kind: findings fixed, differences from upstream recorded
+- [x] `oriath-gold check --json`: item text in, listings out (headless, against the live site, run by hand;
+      one real item of each MVP kind checked 2026-12-27, the logbook waits for #9)
+- [x] Review after, per item kind: findings fixed, differences from upstream recorded
 
 Deferred ([port-scope](port-scope.md)): listing tooltip (until a view needs it), result cache. Dropped: PoE 1 kinds,
 Kalandra's not-cannon filter and its duplicate waystone code, sign-in.
