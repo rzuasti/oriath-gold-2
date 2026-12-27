@@ -127,7 +127,7 @@ mod tests {
 
     #[test]
     fn rounds_to_one_decimal_below_ten() {
-        assert_eq!(rounded(3.14), "3.1");
+        assert_eq!(rounded(3.24), "3.2");
         assert_eq!(rounded(3.0), "3");
         assert_eq!(rounded(12.6), "13");
     }
