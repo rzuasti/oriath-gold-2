@@ -186,6 +186,16 @@ Added with the gems and waystones (owner, 2026-12-27):
 - Kalandra's item level cap in `hasCraftingValue`, with its 4 `create-presets.test.ts` cases.
 - Kalandra's `parseWaystone` reading the trade site's copy (revives first).
 
+## Changes from the M3 design review (2026-12-27)
+
+From [ports/m3-prices-and-estimate](ports/m3-prices-and-estimate.md), approved by the owner:
+
+- The category table lives in `og-core::prices` (replaces answer 10); `og-prices` depends on `og-core`.
+- Dropped as dead under run-once: the service's ETag cache and last-good-copy fallback.
+- Dropped as unreachable: EE2's lookup branches for waystones, non-unique bases, Filled Coffin, and unique flask and
+  relic variants; uniques use their base as the variant.
+- New: a disk cache of the price file in the app.
+
 ## Owner answers (2026-12-26)
 
 | # | Question | Answer |
