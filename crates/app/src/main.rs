@@ -11,6 +11,7 @@ mod config;
 mod daemon;
 mod parse;
 mod placement;
+mod pricer;
 mod prices;
 mod record;
 mod socket;

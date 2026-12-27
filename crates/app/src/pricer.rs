@@ -1,0 +1,592 @@
+//! One price check, as the panel and `check --json` run it: parse, presets, then the search or the exchange, with
+//! the reference price and the estimate.
+
+use std::cell::Cell;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use og_core::data::{DataError, GameData, TradeData};
+use og_core::estimate::{self, Estimate};
+use og_core::filters::{self, FilterOptions, ItemFilters, Presets, StatFilter};
+use og_core::item::{Item, ItemCategory, Rarity};
+use og_core::parser::{self, ParseError};
+use og_core::prices::{self, PriceKey};
+use og_core::trade::api::{ExchangeRequest, SearchRequest};
+use og_core::trade::check::{ExchangeResult, SearchOutcome};
+use og_core::trade::client::{Client, DataList, TradeError};
+use og_core::trade::limiter::{Limiter, LimiterState};
+use og_core::trade::query::{self, QueryError, QueryRefs, TradeOptions};
+use og_core::trade::transport::{HttpTransport, Transport};
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::config::{self, Config, ConfigError};
+use crate::prices::Loaded;
+
+/// The trade lists are downloaded again when older than this (owner answer 16).
+const TRADE_DATA_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
+
+#[derive(Debug, thiserror::Error)]
+pub enum CheckError {
+    #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error("cannot read the item text: {0}")]
+    Read(#[from] std::io::Error),
+    #[error("game data: {0}")]
+    Data(#[from] DataError),
+    #[error(transparent)]
+    Parse(#[from] ParseError),
+    #[error(transparent)]
+    Query(#[from] QueryError),
+    #[error(transparent)]
+    Trade(#[from] TradeError),
+}
+
+/// Where the pricer keeps its files.
+#[derive(Debug, Clone)]
+pub struct Dirs {
+    /// Rate limits.
+    pub state: PathBuf,
+    /// Trade lists.
+    pub cache: PathBuf,
+}
+
+impl Dirs {
+    pub fn from_xdg() -> Result<Self, ConfigError> {
+        Ok(Self {
+            state: config::state_dir()?,
+            cache: config::cache_dir()?,
+        })
+    }
+}
+
+/// What the panel shows of an item before any search.
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemSummary {
+    pub name: String,
+    pub ref_name: String,
+    pub category: Option<ItemCategory>,
+    pub rarity: Option<Rarity>,
+}
+
+/// The item's price in the price file.
+#[derive(Debug, Clone, Serialize)]
+pub struct Reference {
+    pub divines: f64,
+    pub key: PriceKey,
+    pub category: &'static str,
+    pub details_id: Option<String>,
+}
+
+/// A parsed item: its summary, its presets and its reference price.
+#[derive(Debug, Clone)]
+pub struct Checked {
+    pub item: ItemSummary,
+    pub presets: Presets,
+    pub reference: Option<Reference>,
+}
+
+/// What a search found.
+#[derive(Debug, Clone)]
+pub enum Found {
+    Search {
+        request: Box<SearchRequest>,
+        outcome: SearchOutcome,
+        estimate: Option<Estimate>,
+    },
+    Exchange {
+        request: ExchangeRequest,
+        outcome: ExchangeResult,
+    },
+}
+
+/// Runs price checks: owns the game data, the trade client and its limits, and the price file.
+pub struct Pricer<T> {
+    client: Client<T>,
+    data: GameData,
+    trade_data: Option<TradeData>,
+    refs: QueryRefs,
+    prices: Option<Loaded>,
+    league: String,
+    /// Checked against the trade site's list once per pricer.
+    league_listed: Cell<bool>,
+    options: FilterOptions,
+    trade: TradeOptions,
+    limits_path: PathBuf,
+}
+
+impl<T: Transport> Pricer<T> {
+    /// Loads the game data, the saved rate limits and the trade lists (downloaded when a day old).
+    pub async fn new(
+        transport: T,
+        config: &Config,
+        prices: Option<Loaded>,
+        dirs: &Dirs,
+    ) -> Result<Self, CheckError> {
+        let limits_path = dirs.state.join("rate-limits.json");
+        let client = Client::new(transport, load_limiter(&limits_path));
+        let trade_data = trade_data(&client, &dirs.cache).await?;
+        let data = GameData::embedded()?;
+        let refs = QueryRefs::new(&data)?;
+        Ok(Self {
+            client,
+            data,
+            trade_data,
+            refs,
+            prices,
+            league: config.league.clone(),
+            league_listed: Cell::new(false),
+            options: FilterOptions {
+                stat_range: config.stat_range,
+                smart_defaults: config.smart_defaults,
+            },
+            trade: TradeOptions {
+                collapse: config.collapse_by_account,
+            },
+            limits_path,
+        })
+    }
+
+    pub fn league(&self) -> &str {
+        &self.league
+    }
+
+    pub fn prices(&self) -> Option<&Loaded> {
+        self.prices.as_ref()
+    }
+
+    /// Parses item text into its presets and reference price. No request.
+    pub fn check(&self, text: &str) -> Result<Checked, CheckError> {
+        let item = self.parse(text)?;
+        Ok(Checked {
+            item: ItemSummary {
+                name: item.base.name.clone(),
+                ref_name: item.base.ref_name.clone(),
+                category: item.category,
+                rarity: item.rarity,
+            },
+            presets: filters::presets(&item, &self.data, &self.options),
+            reference: self.reference(&item),
+        })
+    }
+
+    /// Searches the item with these filters: on the exchange for a stackable with no stat filter on, else a search.
+    pub async fn search(
+        &self,
+        text: &str,
+        filters: &ItemFilters,
+        stats: &[StatFilter],
+    ) -> Result<Found, CheckError> {
+        let found = self.search_with(text, filters, stats).await;
+        self.save_limits();
+        found
+    }
+
+    async fn search_with(
+        &self,
+        text: &str,
+        filters: &ItemFilters,
+        stats: &[StatFilter],
+    ) -> Result<Found, CheckError> {
+        let item = self.parse(text)?;
+        if !self.league_listed.get() {
+            let listed = self.client.leagues().await?;
+            if !listed.iter().any(|l| l.id == self.league) && !is_private(&self.league) {
+                return Err(TradeError::LeagueNotListed(self.league.clone()).into());
+            }
+            self.league_listed.set(true);
+        }
+        let league = &self.league;
+        let found = if query::uses_exchange(&item, stats)
+            && let Some(request) = query::build_exchange(&item, filters)
+        {
+            let outcome = og_core::trade::check::exchange(&self.client, league, &request).await?;
+            Found::Exchange { request, outcome }
+        } else {
+            let request = query::build_search(filters, stats, &self.trade, &self.refs)?;
+            let outcome = og_core::trade::check::search(&self.client, league, &request).await?;
+            // Kalandra estimates no stackable: its listings ask per stack.
+            let estimate = self
+                .prices
+                .as_ref()
+                .filter(|_| item.stack_size.is_none())
+                .and_then(|loaded| {
+                    let asks = estimate::asks(
+                        &outcome.listings,
+                        |tag| loaded.file.divines_per(&self.data, tag),
+                        SystemTime::now(),
+                    );
+                    estimate::estimate(&asks, outcome.total)
+                });
+            Found::Search {
+                request: Box::new(request),
+                outcome,
+                estimate,
+            }
+        };
+        Ok(found)
+    }
+
+    /// Saves the rate limits, so the next run starts from them.
+    pub fn save_limits(&self) {
+        save_limiter(&self.limits_path, self.client.limiter());
+    }
+
+    fn parse(&self, text: &str) -> Result<Item<'_>, CheckError> {
+        Ok(parser::parse(text, &self.data, self.trade_data.as_ref())?)
+    }
+
+    fn reference(&self, item: &Item) -> Option<Reference> {
+        let file = &self.prices.as_ref()?.file;
+        let key = prices::price_key(item)?;
+        let entry = file.get(&key)?;
+        Some(Reference {
+            divines: entry.divines,
+            category: entry.category.kind,
+            details_id: entry.details_id.clone(),
+            key,
+        })
+    }
+}
+
+/// The league's price file, when the config names a price service; private leagues have none.
+pub async fn load_prices(config: &Config) -> Result<Option<Loaded>, CheckError> {
+    let Some(service) = config.price_service()? else {
+        return Ok(None);
+    };
+    if is_private(&config.league) {
+        return Ok(None);
+    }
+    let transport = HttpTransport::new().map_err(TradeError::from)?;
+    let dir = config::cache_dir()?.join("prices");
+    Ok(crate::prices::load(
+        &transport,
+        &service,
+        &config.league,
+        &dir,
+        SystemTime::now(),
+    )
+    .await)
+}
+
+/// Private leagues are not in the public list: `Name (PL123)`.
+pub fn is_private(league: &str) -> bool {
+    league.rsplit_once("(PL").is_some_and(|(_, rest)| {
+        rest.strip_suffix(')')
+            .is_some_and(|n| n.bytes().all(|b| b.is_ascii_digit()))
+    })
+}
+
+fn load_limiter(path: &Path) -> Limiter {
+    let limiter = Limiter::new();
+    match std::fs::read(path) {
+        Ok(bytes) => match serde_json::from_slice::<LimiterState>(&bytes) {
+            Ok(state) => limiter.restore(state),
+            Err(error) => {
+                tracing::warn!(%error, "saved rate limits unreadable; starting without them")
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => tracing::warn!(%error, "cannot read the saved rate limits"),
+    }
+    limiter
+}
+
+fn save_limiter(path: &Path, limiter: &Limiter) {
+    let state = serde_json::to_vec(&limiter.state()).expect("limiter state serializes");
+    if let Err(error) = config::write_atomic(path, &state) {
+        tracing::warn!(%error, "cannot save the rate limits");
+    }
+}
+
+/// The trade site's item and stat lists: from the cache, downloaded when older than a day. A failed download or a
+/// shorter list keeps the cached one; without any, the parser runs without the fallback.
+async fn trade_data<T: Transport>(
+    client: &Client<T>,
+    dir: &Path,
+) -> Result<Option<TradeData>, CheckError> {
+    let items_path = dir.join("trade-items.json");
+    let stats_path = dir.join("trade-stats.json");
+    let cached = |path: &Path| std::fs::read_to_string(path).ok();
+    let fresh = [&items_path, &stats_path].iter().all(|path| {
+        std::fs::metadata(path)
+            .and_then(|m| m.modified())
+            .is_ok_and(|modified| {
+                SystemTime::now()
+                    .duration_since(modified)
+                    .is_ok_and(|age| age < TRADE_DATA_MAX_AGE)
+            })
+    });
+    let (mut items, mut stats) = (cached(&items_path), cached(&stats_path));
+    if !fresh {
+        for (list, path, current) in [
+            (DataList::Items, &items_path, &mut items),
+            (DataList::Stats, &stats_path, &mut stats),
+        ] {
+            match client.data_list(list).await {
+                Ok(body) if entries(&body) >= current.as_deref().map_or(0, entries) => {
+                    if let Err(error) = config::write_atomic(path, body.as_bytes()) {
+                        tracing::warn!(%error, "cannot cache the trade list");
+                    }
+                    *current = Some(body);
+                }
+                Ok(_) => tracing::warn!(?list, "trade list shrank; keeping the cached one"),
+                Err(error) if current.is_some() => {
+                    tracing::warn!(?list, %error, "trade list download failed; keeping the cached one");
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    let (Some(items), Some(stats)) = (items, stats) else {
+        return Ok(None);
+    };
+    match TradeData::from_api(&items, &stats) {
+        Ok(data) => Ok(Some(data)),
+        Err(error) => {
+            tracing::warn!(%error, "cached trade lists unreadable; parsing without them");
+            Ok(None)
+        }
+    }
+}
+
+/// Entries in a trade list body (`result[].entries[]`); 0 if it does not read.
+fn entries(body: &str) -> usize {
+    serde_json::from_str::<Value>(body)
+        .ok()
+        .and_then(|v| {
+            Some(
+                v.get("result")?
+                    .as_array()?
+                    .iter()
+                    .filter_map(|group| group.get("entries")?.as_array().map(Vec::len))
+                    .sum(),
+            )
+        })
+        .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    use og_core::trade::transport::{Request, Response, TransportError};
+
+    const RECORDED: &str = "../core/tests/fixtures/trade/recorded";
+
+    /// Answers each request with the recorded response whose URL part it contains; the last one repeats.
+    struct Recorded {
+        routes: Vec<(&'static str, Vec<Response>)>,
+        sent: Mutex<Vec<String>>,
+    }
+
+    impl Recorded {
+        fn new(routes: &[(&'static str, &[&str])]) -> Self {
+            let response = |name: &&str| {
+                let path = format!("{RECORDED}/{name}.json");
+                let recorded: Value =
+                    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+                let response = &recorded["response"];
+                Response {
+                    status: response["status"].as_u64().unwrap() as u16,
+                    headers: response["headers"]
+                        .as_object()
+                        .unwrap()
+                        .iter()
+                        .map(|(n, v)| (n.clone(), v.as_str().unwrap().to_owned()))
+                        .collect(),
+                    body: response["body"].to_string().into_bytes(),
+                }
+            };
+            Self {
+                routes: routes
+                    .iter()
+                    .map(|(part, names)| (*part, names.iter().map(response).collect()))
+                    .collect(),
+                sent: Mutex::new(Vec::new()),
+            }
+        }
+    }
+
+    impl Transport for &Recorded {
+        async fn send(&self, request: Request, _: usize) -> Result<Response, TransportError> {
+            let url = request.url.to_string();
+            let (part, responses) = self
+                .routes
+                .iter()
+                .find(|(part, _)| url.contains(part))
+                .unwrap_or_else(|| panic!("no recorded response for {url}"));
+            let mut sent = self.sent.lock().unwrap();
+            let seen = sent.iter().filter(|u| u.contains(part)).count();
+            sent.push(url);
+            Ok(responses[seen.min(responses.len() - 1)].clone())
+        }
+    }
+
+    fn config(smart_defaults: bool) -> Config {
+        Config {
+            league: "Conquerors of Wraeclast".into(),
+            smart_defaults,
+            stat_range: 10,
+            collapse_by_account: true,
+            price_service: None,
+        }
+    }
+
+    /// Folders with empty, fresh trade lists, so nothing is downloaded.
+    fn dirs(name: &str) -> Dirs {
+        let root = std::env::temp_dir().join(format!("og-pricer-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        for list in ["trade-items.json", "trade-stats.json"] {
+            std::fs::write(root.join(list), r#"{"result":[]}"#).unwrap();
+        }
+        Dirs {
+            state: root.clone(),
+            cache: root,
+        }
+    }
+
+    fn game(name: &str) -> String {
+        std::fs::read_to_string(format!("../core/tests/fixtures/game/{name}.txt")).unwrap()
+    }
+
+    fn price_file() -> Loaded {
+        let body = include_bytes!("../../prices/tests/fixtures/price_file.json");
+        Loaded {
+            file: og_core::prices::PriceFile::parse(body).unwrap(),
+            downloaded: SystemTime::now(),
+        }
+    }
+
+    #[tokio::test]
+    async fn searches_the_active_preset_as_recorded() {
+        let transport = Recorded::new(&[
+            ("data/leagues", &["leagues"]),
+            ("/search/", &["search-rare-helmet-filters"]),
+            ("/fetch/", &["fetch-rare-helmet-1", "fetch-rare-helmet-2"]),
+        ]);
+        let pricer = Pricer::new(&transport, &config(true), None, &dirs("helmet"))
+            .await
+            .unwrap();
+        let text = game("rare");
+        let checked = pricer.check(&text).unwrap();
+        assert_eq!(checked.item.ref_name, "Kamasan Tiara");
+        assert!(checked.reference.is_none());
+        let preset = checked.presets.active();
+        let Found::Search {
+            request,
+            outcome,
+            estimate,
+        } = pricer
+            .search(&text, &preset.item, &preset.stats)
+            .await
+            .unwrap()
+        else {
+            panic!("not a search");
+        };
+        let recorded: Value = serde_json::from_str(
+            &std::fs::read_to_string(format!("{RECORDED}/search-rare-helmet-filters.json"))
+                .unwrap(),
+        )
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(&request).unwrap(),
+            recorded["request"]["body"]
+        );
+        assert_eq!(outcome.total, 5901);
+        assert!(!outcome.rows.is_empty());
+        assert!(estimate.is_none(), "no price file, no estimate");
+        // The league is checked once.
+        pricer
+            .search(&text, &preset.item, &preset.stats)
+            .await
+            .unwrap();
+        let sent = transport.sent.lock().unwrap();
+        assert_eq!(
+            sent.iter().filter(|u| u.contains("data/leagues")).count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_price_file_gives_the_estimate_and_the_reference() {
+        let transport = Recorded::new(&[
+            ("data/leagues", &["leagues"]),
+            ("/search/", &["search-rare-helmet-filters"]),
+            ("/fetch/", &["fetch-rare-helmet-1", "fetch-rare-helmet-2"]),
+        ]);
+        let pricer = Pricer::new(
+            &transport,
+            &config(true),
+            Some(price_file()),
+            &dirs("estimate"),
+        )
+        .await
+        .unwrap();
+        let text = game("rare");
+        let preset = pricer.check(&text).unwrap().presets.active().clone();
+        let Found::Search { estimate, .. } = pricer
+            .search(&text, &preset.item, &preset.stats)
+            .await
+            .unwrap()
+        else {
+            panic!("not a search");
+        };
+        assert!(estimate.is_some());
+    }
+
+    #[tokio::test]
+    async fn a_stackable_goes_to_the_exchange() {
+        let transport = Recorded::new(&[
+            ("data/leagues", &["leagues"]),
+            ("/exchange/", &["exchange-artificers-orb"]),
+        ]);
+        let pricer = Pricer::new(&transport, &config(true), None, &dirs("exchange"))
+            .await
+            .unwrap();
+        let text = game("currency");
+        let preset = pricer.check(&text).unwrap().presets.active().clone();
+        let found = pricer
+            .search(&text, &preset.item, &preset.stats)
+            .await
+            .unwrap();
+        assert!(matches!(found, Found::Exchange { .. }));
+    }
+
+    #[tokio::test]
+    async fn text_that_is_no_item_costs_no_request() {
+        let transport = Recorded::new(&[]);
+        let pricer = Pricer::new(&transport, &config(true), None, &dirs("none"))
+            .await
+            .unwrap();
+        assert!(pricer.check("hello").is_err());
+        let preset = filters::Preset {
+            kind: filters::PresetKind::Exact,
+            item: ItemFilters::new(Default::default()),
+            stats: Vec::new(),
+        };
+        assert!(
+            pricer
+                .search("hello", &preset.item, &preset.stats)
+                .await
+                .is_err()
+        );
+        assert!(transport.sent.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn private_leagues_are_recognised() {
+        assert!(is_private("My League (PL12345)"));
+        assert!(!is_private("Fate of the Vaal"));
+        assert!(!is_private("Odd (PLx)"));
+    }
+
+    #[test]
+    fn trade_lists_are_counted_by_entry() {
+        let body = r#"{"result":[{"id":"a","entries":[{},{}]},{"id":"b","entries":[{}]}]}"#;
+        assert_eq!(entries(body), 3);
+        assert_eq!(entries("<html>"), 0);
+    }
+}
