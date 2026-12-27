@@ -183,7 +183,7 @@ Exit:
 - [x] Reference price lookup for currency, uniques and gems (EE2's `getDetailsId.ts`, without the unique variant table)
 - [x] `og-core::estimate`: port Kalandra's `suggested-price.ts` and its tests
 - [x] Estimate and reliability in `oriath-gold check --json`
-- [ ] Review after: findings fixed, differences from upstream recorded
+- [x] Review after: findings fixed, differences from upstream recorded
 
 Deferred ([port-scope](port-scope.md)): price history, estimate text (an M4 view). Dropped: EE2's price file client,
 poeprices, the unique variant table (re-added per misprice), the service's schedule loop and Docker files.

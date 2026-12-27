@@ -171,7 +171,15 @@ fn objects<'a>(response: &'a Value, key: &str) -> Vec<&'a Map<String, Value>> {
         None => Vec::new(),
         Some(Value::Array(values)) => values.iter().filter_map(Value::as_object).collect(),
         Some(other) => {
-            tracing::warn!(key, value = %other, "not a list, so it is read as empty");
+            let kind = match other {
+                Value::Null => "null",
+                Value::Bool(_) => "a boolean",
+                Value::Number(_) => "a number",
+                Value::String(_) => "a string",
+                Value::Object(_) => "an object",
+                Value::Array(_) => "a list",
+            };
+            tracing::warn!(key, kind, "not a list, so it is read as empty");
             Vec::new()
         }
     }

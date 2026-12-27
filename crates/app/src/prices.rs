@@ -41,8 +41,11 @@ pub async fn load<T: Transport>(
     };
     let path = dir.join(name);
     let cached = cached(&path);
+    // A file dated in the future (a clock set back) counts as stale.
     if let Some(loaded) = &cached
-        && loaded.age(now) < MAX_AGE
+        && now
+            .duration_since(loaded.downloaded)
+            .is_ok_and(|age| age < MAX_AGE)
     {
         return cached;
     }
@@ -145,7 +148,8 @@ mod tests {
             .unwrap();
         assert_eq!(exalted(&loaded), Some(541.6));
         assert!(dir.join("standard.json").exists());
-        let again = load(&transport, &service(), "Standard", &dir, now)
+        let later = SystemTime::now() + Duration::from_secs(60);
+        let again = load(&transport, &service(), "Standard", &dir, later)
             .await
             .unwrap();
         assert_eq!(exalted(&again), Some(541.6));
@@ -180,6 +184,27 @@ mod tests {
             std::fs::read_to_string(dir.join("standard.json")).unwrap(),
             PRICE_FILE
         );
+    }
+
+    #[tokio::test]
+    async fn a_cached_file_serves_its_own_league_only() {
+        let dir = temp_dir("league");
+        std::fs::write(dir.join("standard.json"), PRICE_FILE).unwrap();
+        let failing = Fixed::new(404, "");
+        let other = load(&failing, &service(), "Hardcore", &dir, SystemTime::now()).await;
+        assert!(other.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_file_dated_in_the_future_is_downloaded_again() {
+        let dir = temp_dir("future");
+        std::fs::write(dir.join("standard.json"), PRICE_FILE).unwrap();
+        let earlier = SystemTime::now() - Duration::from_secs(3600);
+        let transport = Fixed::new(200, PRICE_FILE);
+        load(&transport, &service(), "Standard", &dir, earlier)
+            .await
+            .unwrap();
+        assert_eq!(transport.sent(), 1);
     }
 
     #[tokio::test]

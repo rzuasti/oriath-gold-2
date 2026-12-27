@@ -3,6 +3,7 @@ self: {
   config,
   lib,
   pkgs,
+  utils,
   ...
 }: let
   cfg = config.services.og-prices;
@@ -46,7 +47,7 @@ in {
         Type = "oneshot";
         User = "og-prices";
         Group = "og-prices";
-        ExecStart = "${lib.getExe' cfg.package "og-prices"} --league ${lib.escapeShellArg cfg.league} --output ${lib.escapeShellArg cfg.outputDir}";
+        ExecStart = utils.escapeSystemdExecArgs [(lib.getExe' cfg.package "og-prices") "--league" cfg.league "--output" cfg.outputDir];
         ReadWritePaths = [cfg.outputDir];
         UMask = "0022";
         # It only needs the network and its output folder.
@@ -58,11 +59,20 @@ in {
         ProtectKernelTunables = true;
         ProtectKernelModules = true;
         ProtectControlGroups = true;
-        RestrictAddressFamilies = ["AF_INET" "AF_INET6"];
+        # AF_UNIX for name lookups through nscd.
+        RestrictAddressFamilies = ["AF_UNIX" "AF_INET" "AF_INET6"];
         RestrictNamespaces = true;
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         SystemCallArchitectures = "native";
+        SystemCallFilter = ["@system-service"];
+        ProtectProc = "invisible";
+        ProtectClock = true;
+        ProtectHostname = true;
+        ProtectKernelLogs = true;
+        RestrictRealtime = true;
+        RestrictSUIDSGID = true;
+        RemoveIPC = true;
         CapabilityBoundingSet = "";
       };
     };

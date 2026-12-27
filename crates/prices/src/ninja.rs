@@ -16,7 +16,6 @@ pub const PAUSE: Duration = Duration::from_secs(1);
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 /// Real sizes are unknown; far above the recorded overviews.
 pub const BODY_LIMIT: usize = 16 * 1024 * 1024;
-const MAX_SERVER_ERRORS: u32 = 3;
 const MAX_RETRY_AFTER: u64 = 24 * 60 * 60;
 
 /// Unreserved characters stay as they are, as Python's `quote(safe="")`.
@@ -33,12 +32,6 @@ pub enum FetchError {
         url: String,
         retry_after: Option<Duration>,
     },
-    #[error("{url}: HTTP {status}, {MAX_SERVER_ERRORS} server errors in a row{}", retry_text(.retry_after))]
-    ServerErrors {
-        url: String,
-        status: u16,
-        retry_after: Option<Duration>,
-    },
     #[error("{url}: HTTP {status}")]
     Status { url: String, status: u16 },
     #[error("{url}: {source}")]
@@ -50,13 +43,6 @@ pub enum FetchError {
     },
     #[error("{url}: not a JSON object")]
     NotObject { url: String },
-}
-
-impl FetchError {
-    /// poe.ninja asked to back off: the run sends no more requests.
-    pub fn stops_run(&self) -> bool {
-        matches!(self, Self::RateLimited { .. } | Self::ServerErrors { .. })
-    }
 }
 
 fn retry_text(retry_after: &Option<Duration>) -> String {
@@ -81,16 +67,11 @@ impl Pause for Sleep {
 pub struct NinjaClient<T, P> {
     transport: T,
     pause: P,
-    server_errors: u32,
 }
 
 impl<T: Transport, P: Pause> NinjaClient<T, P> {
     pub fn new(transport: T, pause: P) -> Self {
-        Self {
-            transport,
-            pause,
-            server_errors: 0,
-        }
+        Self { transport, pause }
     }
 
     /// One category's overview for a league: a JSON object.
@@ -105,7 +86,7 @@ impl<T: Transport, P: Pause> NinjaClient<T, P> {
         result
     }
 
-    async fn get(&mut self, url: Url) -> Result<Value, FetchError> {
+    async fn get(&self, url: Url) -> Result<Value, FetchError> {
         tracing::debug!(%url, "request");
         let request = Request {
             method: Method::Get,
@@ -118,11 +99,6 @@ impl<T: Transport, P: Pause> NinjaClient<T, P> {
             Err(source) => return Err(FetchError::Transport { url, source }),
         };
         let status = response.status;
-        self.server_errors = if status >= 500 {
-            self.server_errors + 1
-        } else {
-            0
-        };
         let retry_after = || {
             retry_after(
                 response
@@ -135,13 +111,6 @@ impl<T: Transport, P: Pause> NinjaClient<T, P> {
         if status == 429 {
             return Err(FetchError::RateLimited {
                 url,
-                retry_after: retry_after(),
-            });
-        }
-        if self.server_errors >= MAX_SERVER_ERRORS {
-            return Err(FetchError::ServerErrors {
-                url,
-                status,
                 retry_after: retry_after(),
             });
         }
@@ -346,7 +315,7 @@ mod tests {
             let mut pauses = Recorded::default();
             let mut client = NinjaClient::new(fake.clone(), &mut pauses);
             let error = client.overview("Standard", currency()).await.unwrap_err();
-            assert!(!error.stops_run(), "{label}");
+            assert!(!matches!(error, FetchError::RateLimited { .. }), "{label}");
             assert_eq!(pauses.0, [PAUSE], "{label}");
         }
     }
@@ -371,62 +340,6 @@ mod tests {
                 .ends_with("type=Currency: HTTP 429, retry after 120 seconds")
         );
         assert_eq!(pauses.0, [PAUSE, PAUSE]);
-    }
-
-    #[tokio::test]
-    async fn the_third_server_error_in_a_row_stops_the_run() {
-        let fake = FakeNinja::default().route(
-            "type=Currency",
-            vec![
-                ok("{}"),
-                reply(503, &[], b""),
-                reply(500, &[], b""),
-                reply(502, &[("Retry-After", "60")], b""),
-            ],
-        );
-        let mut client = NinjaClient::new(fake.clone(), Recorded::default());
-        client.overview("Standard", currency()).await.unwrap();
-        for _ in 0..2 {
-            let error = client.overview("Standard", currency()).await.unwrap_err();
-            assert!(!error.stops_run());
-        }
-        let error = client.overview("Standard", currency()).await.unwrap_err();
-        assert!(matches!(
-            error,
-            FetchError::ServerErrors { status: 502, retry_after: Some(d), .. } if d == Duration::from_secs(60)
-        ));
-        assert!(
-            error
-                .to_string()
-                .ends_with("HTTP 502, 3 server errors in a row, retry after 60 seconds")
-        );
-    }
-
-    #[tokio::test]
-    async fn any_other_status_starts_the_count_of_server_errors_again() {
-        for other in [ok(r#"{"lines": [2]}"#), reply(404, &[], b"")] {
-            let error = || reply(503, &[], b"");
-            let fake = FakeNinja::default().route(
-                "type=Currency",
-                vec![
-                    ok(r#"{"lines": [1]}"#),
-                    error(),
-                    error(),
-                    other,
-                    error(),
-                    error(),
-                    ok(r#"{"lines": [3]}"#),
-                ],
-            );
-            let mut client = NinjaClient::new(fake.clone(), Recorded::default());
-            for _ in 0..6 {
-                if let Err(error) = client.overview("Standard", currency()).await {
-                    assert!(!error.stops_run());
-                }
-            }
-            let last = client.overview("Standard", currency()).await.unwrap();
-            assert_eq!(last, serde_json::json!({"lines": [3]}));
-        }
     }
 
     #[test]

@@ -5,7 +5,7 @@
 mod document;
 mod key;
 
-use std::collections::HashMap;
+use std::collections::hash_map::{self, HashMap};
 
 use url::Url;
 
@@ -175,12 +175,19 @@ impl PriceFile {
                     name: line.name,
                     variant: line.variant,
                 };
-                // The first line of a name wins.
-                entries.entry(key).or_insert(Entry {
-                    divines: line.primary_value,
-                    details_id: line.details_id,
-                    category,
-                });
+                // The first usable line of a name wins.
+                match entries.entry(key) {
+                    hash_map::Entry::Occupied(entry) => {
+                        tracing::debug!(name = entry.key().name, "price file line repeated");
+                    }
+                    hash_map::Entry::Vacant(entry) => {
+                        entry.insert(Entry {
+                            divines: line.primary_value,
+                            details_id: line.details_id,
+                            category,
+                        });
+                    }
+                }
             }
         }
         Ok(Self { rates, entries })
@@ -331,6 +338,23 @@ mod tests {
         assert_eq!(
             divines(&file, key(Namespace::Item, "Exalted Orb", None)),
             None
+        );
+    }
+
+    #[test]
+    fn the_first_usable_line_of_a_name_wins() {
+        let twice = PRICE_FILE.replace("\"name\":\"Chaos Orb\"", "\"name\":\"Exalted Orb\"");
+        let file = PriceFile::parse(twice.as_bytes()).unwrap();
+        assert_eq!(
+            divines(&file, key(Namespace::Item, "Exalted Orb", None)),
+            Some(0.001846)
+        );
+        // Kalandra's text search would find the first line and no price.
+        let unusable = twice.replace("\"primaryValue\":0.001846", "\"primaryValue\":0");
+        let file = PriceFile::parse(unusable.as_bytes()).unwrap();
+        assert_eq!(
+            divines(&file, key(Namespace::Item, "Exalted Orb", None)),
+            Some(0.1173)
         );
     }
 

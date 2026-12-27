@@ -78,7 +78,8 @@ Behaviour kept from Kalandra (details in [review-price-service §3](m3/review-pr
 - **One league**, named by `--league` (answer 14); poe.ninja's league list is not fetched. Per category in table
   order, the exchange overview (`exchange/current/overview?league=…&type=…`) or the stash overview
   (`stash/current/item/overview?…`). One request at a time, 1 s pause after each, 30 s timeout.
-- 429 stops the run; three 5xx in a row stop the run; any other failure fails the run, and last hour's file stays.
+- Any failed request (a 429 included) fails the run, and last hour's file stays. With one league and no retry,
+  Kalandra's count of three 5xx in a row is not needed (review after).
   A league whose file name is empty or `index` is refused before any request.
 - Transform: each response's `core` gives its divine factor; prices become divines; the `Currency` response gives the
   file's `core.rates` (units per divine). Lines missing a name or a number are skipped.
@@ -99,11 +100,13 @@ Shape:
   setup). `HttpTransport` gets a constructor taking the User-Agent and timeout.
 - Errors (`thiserror`): `FetchError`, `StopError { RateLimited, ServerErrors, League, Write }`, `LeagueError`.
 - Price file types live in `og-core::prices` (serde, both directions), so the writer and the reader share them.
-- New dependencies: `httpdate` (the date form of `Retry-After`), `humantime` (`generatedAt`); `tempfile` for tests.
+- New dependencies: `percent-encoding` (query values), `humantime` (`generatedAt`); `tempfile` for tests. No
+  `httpdate`: `Retry-After` is only logged (answer 2).
 - Tests: Kalandra's 40-odd cases over a fake `Transport` replaying the recorded fixtures
   (`tests/fixtures/ninja/*`, `price_file.json`), as the trade tests do; the pause recorded, not slept. Cases that
   test the dropped ETag cache, fallback, schedule loop and history are not ported (list in the appendix §4).
-- Deployment: flake package and NixOS module (timer hourly, `StateDirectory`, output folder served by the ingress)
+- Deployment: flake package and NixOS module (timer hourly, a system user, the output folder made by tmpfiles and
+  served by the ingress)
   are plan items of their own.
 
 ## 4. Price file client and reference prices (`og-core::prices`)
@@ -133,7 +136,8 @@ pub async fn download<T: Transport>(t: &T, base: &Url, league: &str) -> Result<V
 - The app (`oriath-gold`) owns the cache and the refresh: `cache_dir()/prices/<file>`, downloaded when 31 min old or
   older, written atomically only after `PriceFile::parse` succeeds; a failed download keeps the cached copy (any
   age, with its time in the output). Refresh on a check, as Kalandra (no timer while idle).
-- `check --json` gains `"reference": { "divines", "key", "category", "loaded_at" }` or `null`.
+- `check --json` gains `"prices": { "age_seconds" }` and `"reference": { "divines", "key", "category", "details_id" }`,
+  each `null` without a price file or entry.
 - Tests: Kalandra's client cases on the shared `price_file.json` (one copy, under `crates/prices/tests/fixtures/`);
   `download` over a fake `Transport`; keys from the parser fixtures; the app cache against a temp dir.
 

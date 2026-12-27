@@ -258,3 +258,11 @@ pub enum PriceFileError {
   with the estimate text; (b) port now as pure functions. **Recommend (a)**: M3 outputs divines.
 - **QC10 Private leagues.** (a) No reference prices (Kalandra); (b) use the parent league's file.
   **Recommend (a).**
+
+## 7. Review after (2026-12-27)
+
+- Added: first usable line wins (logged at debug), a unique without its record has no key, a cached file serves its
+  own league only, a file dated in the future is downloaded again; the body limit is tested on `HttpTransport`.
+- Left for the daemon (M4): one refresh at a time and the 4-minute retry after a failure.
+- `price_service` with a query or fragment is refused (it would be lost when the file name is joined).
+

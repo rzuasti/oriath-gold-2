@@ -326,3 +326,13 @@ Tests, no network:
   (b) flags. **Recommend (a).**
 - **QS8 · Unchecked pass-through fields (S5, S6).** (a) typed, non-conforming → `null`/empty sparkline, lines that
   break the text search skipped; (b) copy as upstream. **Recommend (a)**; list it under differences from upstream.
+
+## 7. Review after (2026-12-27)
+
+- Not ported, with reasons: the local-server cases now test `og-core`'s `HttpTransport` (plain body, gzip, the
+  limit counted after gzip, no redirect, corrupt gzip, https only) instead of the service; `writes_compact_json…`
+  (no text-search contract, serde writes UTF-8 as is); `identifies_itself…` checks the User-Agent constant only,
+  since `HttpTransport::with` sets it on every request.
+- The 5xx count and its two tests were dropped: with one league and no retry, the first failure ends the run.
+- The pause also follows the last request; harmless, kept for simplicity.
+

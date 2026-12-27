@@ -329,7 +329,7 @@ mod tests {
     }
 
     #[test]
-    fn a_listing_time_that_cannot_be_read_counts_as_new() {
+    fn a_listing_time_that_cannot_be_read_or_is_ahead_counts_as_new() {
         let now = parse_time("2026-12-23T12:00:00Z").unwrap();
         for indexed in [
             "",
@@ -435,7 +435,7 @@ mod tests {
                 ..a
             })
             .collect();
-        // Kalandra's weights are all 0 here, which gives the second cheapest and a range of one price.
+        // Kalandra's weights are all 0 here, which gives the second cheapest, 2, with a range of 1 to 2.
         let e = estimate(&new, 20).unwrap();
         assert_eq!((e.price, e.low, e.high), (5.0, 2.0, 10.0));
     }

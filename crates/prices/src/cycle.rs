@@ -34,8 +34,6 @@ pub enum LeagueError {
 
 #[derive(Debug, thiserror::Error)]
 pub enum StopError {
-    #[error("run stopped: {0}")]
-    Stopped(FetchError),
     #[error("league {league:?} failed: {source}")]
     League { league: String, source: LeagueError },
     #[error("writing {name}: {source}")]
@@ -70,13 +68,9 @@ pub async fn run<T: Transport, P: Pause>(
         source,
     };
     let file = league_file_name(league).map_err(|e| failed(e.into()))?;
-    let document = match build_league(client, categories, league).await {
-        Ok(document) => document,
-        Err(LeagueError::Fetch(error)) if error.stops_run() => {
-            return Err(StopError::Stopped(error));
-        }
-        Err(error) => return Err(failed(error)),
-    };
+    let document = build_league(client, categories, league)
+        .await
+        .map_err(failed)?;
     // Plain structs with string keys always serialize.
     let body = serde_json::to_vec(&document).expect("a price file serializes");
     write(output, &file, &body)?;
@@ -361,7 +355,10 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             error,
-            StopError::Stopped(FetchError::RateLimited { .. })
+            StopError::League {
+                source: LeagueError::Fetch(FetchError::RateLimited { .. }),
+                ..
+            }
         ));
         assert_eq!(limited.urls().len(), 2);
         assert_eq!(files(dir.path()), written);

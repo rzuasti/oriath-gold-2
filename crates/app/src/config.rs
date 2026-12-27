@@ -81,7 +81,11 @@ impl Config {
             format!("{text}/")
         };
         match Url::parse(&folder) {
-            Ok(url) if url.scheme() == "https" => Ok(Some(url)),
+            Ok(url)
+                if url.scheme() == "https" && url.query().is_none() && url.fragment().is_none() =>
+            {
+                Ok(Some(url))
+            }
             _ => Err(ConfigError::PriceService(text.clone())),
         }
     }
@@ -154,6 +158,7 @@ mod tests {
             "https://prices.example/prices/"
         );
         assert!(url("http://prices.example/").is_err());
+        assert!(url("https://prices.example/p?t=1").is_err());
         assert!(url("not a url").is_err());
     }
 

@@ -115,9 +115,12 @@ mod tests {
     }
 
     #[test]
-    fn equipment_and_waystones_have_none() {
+    fn equipment_waystones_and_uniques_without_their_record_have_none() {
         assert_eq!(key_of(RARE_HELMET.text), None);
         assert_eq!(key_of(WAYSTONE.text), None);
+        let mut unknown = parse(UNIQUE_BELT.text);
+        unknown.base.to_mut().unique = None;
+        assert_eq!(price_key(&unknown), None);
     }
 
     #[test]

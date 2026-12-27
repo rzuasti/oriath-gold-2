@@ -19,8 +19,8 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
-# Paused time for the rate limiter tests.
-tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+# Paused time for the rate limiter tests; a local server for the HTTP transport tests.
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "net", "io-util"] }
 
 [lints]
 workspace = true
