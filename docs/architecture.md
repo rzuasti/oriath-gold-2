@@ -218,6 +218,8 @@ from a newer upstream commit starts by reading this list.
   empty sockets with runes saved in the settings is not ported.
 - Not ported: eldritch implicits, `(scourge)` lines, the item editor's `(added rune)` modifiers, the Spanish second
   type group of the info line, and the resolver's unused roll argument.
+- A waystone's properties are read from the trade site's copy too, which starts with the revives (Kalandra; owner,
+  2026-12-27); EE2 needs the `Monster Level:` line first.
 - Not ported: PoE 1 steps (influences, synthesised, talisman tier, heist, Atzoatl, Mirrored Tablet, coffin, sentinel,
   blight, metamorph, beasts, divination cards, voidstones), the corpse level, performance marks.
 - EE2's fixtures carry wrong expected values EE2 never checks; the Rust tests list them
@@ -258,8 +260,9 @@ Filters (M2):
   item properties, the bonus switch in the value filters. The 8-modifier filter is EE2's, added after the value
   filters (first in the list) so the waystone rule that turns off pseudo filters leaves it on.
 - Waystone property filters have no gold: the parser reads no gold line.
-- Uncorrupted rare waystones and rare jewels get a Base item preset, as in EE2 (its item level cap of 1 makes
-  every item level count); Kalandra leaves them out.
+- Item level makes no crafting base of a kind without an item level cap (waystones, jewels, tablets), as Kalandra
+  fixed it; EE2's cap of 1 makes every item level count, giving rare waystones and rare jewels a Base item preset
+  (owner, 2026-12-27).
 
 Query and search (M2):
 
@@ -287,8 +290,6 @@ Query and search (M2):
   `map.waystone` (checked on the site, 2026-12-27); EE2 sends `map` for its `Map` category.
 - Kalandra's property-filter test of the crossbow's reload time expects 0.93, the item's own time; the Rust test
   expects 0.94 (the reload range above).
-- Kalandra's `RareMap` is a trade-site copy with no `Monster Level:` line, which only Kalandra's parser reads; the
-  Rust tests add the line.
 
 Exchange (M2):
 

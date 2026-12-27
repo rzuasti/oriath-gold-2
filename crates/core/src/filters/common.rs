@@ -1,4 +1,5 @@
-// Ported from Exiled Exchange 2 renderer/src/web/price-check/filters/common.ts @ a025aebe (MIT).
+// Ported from Exiled Exchange 2 renderer/src/web/price-check/filters/common.ts @ a025aebe (MIT), with the item level
+// cap of Kalandra renderer/src/web/price-check/filters/common.ts (hasCraftingValue) @ 32381f70 (AGPL-3.0).
 //! What an item is worth to a crafter: item level caps, finished items, open modifier slots.
 
 use crate::item::{Generation, Item, ItemCategory, Rarity};
@@ -28,8 +29,9 @@ pub fn likely_finished(item: &Item) -> bool {
 
 /// Worth searching as a crafting base.
 pub fn has_crafting_value(item: &Item) -> bool {
+    // Kinds without a cap: item level makes no crafting base.
     let high_level = item.item_level.is_some_and(|level| {
-        max_useful_item_level(item.category).is_none_or(|cap| level >= cap.saturating_sub(15))
+        max_useful_item_level(item.category).is_some_and(|cap| level >= cap.saturating_sub(15))
     });
     let exceptional = item
         .rune_sockets

@@ -190,6 +190,24 @@ Item Level: 80
 +31(31-33) to Dexterity
 "#;
 
+pub const RARE_JEWEL: &str = r#"Item Class: Jewels
+Rarity: Rare
+Rune Loop
+Ruby
+--------
+Item Level: 79
+--------
+{ Prefix Modifier "Vaporous" (Tier: 3) — Defences }
++143(124-151) to Evasion Rating
+{ Suffix Modifier "of the Wrestler" (Tier: 7) — Attribute }
++12(9-12) to Strength
+{ Suffix Modifier "of Warmth" (Tier: 3) — Mana }
+8(8-12)% increased Mana Regeneration Rate
+5% increased Light Radius
+{ Suffix Modifier "of the Penguin" (Tier: 7) — Elemental, Cold, Resistance }
++15(11-15)% to Cold Resistance
+"#;
+
 pub const RARE_MAP: &str = r#"Item Class: Waystones
 Rarity: Rare
 Desolate Route

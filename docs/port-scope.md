@@ -181,6 +181,11 @@ From [ports/m2-trade-search](ports/m2-trade-search.md), approved by the owner:
 - Waystone properties are sent with min and max, as Kalandra's property-filter tests expect; no gold.
 - Dropped as unreachable: EE2's uncut-gem filters and logbook per-area preset.
 
+Added with the gems and waystones (owner, 2026-12-27):
+
+- Kalandra's item level cap in `hasCraftingValue`, with its 4 `create-presets.test.ts` cases.
+- Kalandra's `parseWaystone` reading the trade site's copy (revives first).
+
 ## Owner answers (2026-12-26)
 
 | # | Question | Answer |

@@ -314,7 +314,7 @@ mod tests {
     // Ported from Kalandra renderer/specs/web/price-check/filters/value-filters.test.ts @ 32381f70 (AGPL-3.0).
     use super::*;
     use crate::filters::model::FilterOptions;
-    use crate::filters::test_support::{DATA, from_game, parse};
+    use crate::filters::test_support::{DATA, parse};
     use crate::fixture_items::WAND_RARE_ITEM;
     use crate::fixture_kalandra::*;
     use crate::trade::query::{QueryRefs, TradeOptions, build_search};
@@ -844,7 +844,7 @@ mod tests {
 
     #[test]
     fn leaves_the_bonuses_of_a_waystone_off_without_smart_defaults_and_of_a_magic_waystone() {
-        let rare = from_game(RARE_MAP);
+        let rare = RARE_MAP;
         let magic = rare.replace("Rarity: Rare\nDesolate Route\n", "Rarity: Magic\n");
         let start = magic.find("{ Prefix Modifier \"Painful").unwrap();
         let end = magic.find("{ Suffix Modifier \"of Destruction").unwrap();
@@ -855,8 +855,8 @@ mod tests {
                 .filter(|f| f.search.enabled)
                 .count()
         };
-        assert_eq!(ticked(&rare, true), 3);
-        assert_eq!(ticked(&rare, false), 0);
+        assert_eq!(ticked(rare, true), 3);
+        assert_eq!(ticked(rare, false), 0);
         assert_eq!(ticked(&magic, true), 0);
     }
 

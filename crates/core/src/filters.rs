@@ -92,9 +92,13 @@ fn exact_only(item: &Item) -> bool {
 
 #[cfg(test)]
 mod tests {
+    // The base item cases are ported from Kalandra renderer/specs/web/price-check/filters/create-presets.test.ts
+    // @ 32381f70 (AGPL-3.0).
     use super::*;
     use crate::filters::test_support::{DATA, OPTIONS, parse};
-    use crate::fixture_game::{SKILL_GEM, WAYSTONE};
+    use crate::fixture_game::SKILL_GEM;
+    use crate::fixture_items::RARE_WITH_IMPLICIT;
+    use crate::fixture_kalandra::{MAGIC_JEWEL, RARE_JEWEL, RARE_MAP};
 
     fn kinds(text: &str) -> (PresetKind, Vec<PresetKind>) {
         let presets = presets(&parse(text), &DATA, &OPTIONS);
@@ -105,19 +109,27 @@ mod tests {
     }
 
     #[test]
-    fn a_waystone_gets_the_default_preset_and_its_base() {
-        assert_eq!(
-            kinds(WAYSTONE.text),
+    fn gives_crafting_bases_the_base_item_preset() {
+        let cases = [
+            ("rare waystone", false, RARE_MAP, 80),
+            ("rare jewel", false, RARE_JEWEL, 79),
+            ("magic jewel", true, MAGIC_JEWEL, 79),
             (
-                PresetKind::Default,
+                "rare ring of a high item level",
+                true,
+                RARE_WITH_IMPLICIT.text,
+                79,
+            ),
+        ];
+        for (name, base_item, text, item_level) in cases {
+            assert_eq!(parse(text).item_level, Some(item_level), "{name}");
+            let expected = if base_item {
                 vec![PresetKind::Default, PresetKind::BaseItem]
-            )
-        );
-        let corrupted = format!("{}--------\nCorrupted\n", WAYSTONE.text);
-        assert_eq!(
-            kinds(&corrupted),
-            (PresetKind::Default, vec![PresetKind::Default])
-        );
+            } else {
+                vec![PresetKind::Default]
+            };
+            assert_eq!(kinds(text), (PresetKind::Default, expected), "{name}");
+        }
     }
 
     #[test]

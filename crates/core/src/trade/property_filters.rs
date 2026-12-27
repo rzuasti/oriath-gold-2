@@ -4,7 +4,7 @@
 use crate::filters::model::{
     Element, ElementalDps, Extra, InternalId, PresetKind, StatFilter, Target,
 };
-use crate::filters::test_support::{DATA, OPTIONS, from_game, parse};
+use crate::filters::test_support::{DATA, OPTIONS, parse};
 use crate::fixture_items::{
     ARMOUR_HIGH_VALUE_RARE_ITEM, ITEM_ALL_THE_MODIFIER_TYPES, RARE_MAP_FAKE_ALL_PROPS,
     SPECTRE_INC_SPIRIT,
@@ -108,7 +108,7 @@ fn sends_the_spirit_of_a_sceptre() {
 
 #[test]
 fn sends_the_properties_of_a_waystone() {
-    let m = map(search(&from_game(RARE_MAP)));
+    let m = map(search(RARE_MAP));
     assert_eq!(m.map_revives, min(2.0));
     assert_eq!(m.map_packsize, min(34.0));
     assert_eq!(m.map_rare_monsters, min(28.0));
@@ -142,7 +142,7 @@ fn sends_the_maximum_the_user_sets_on_each_property_of_a_waystone() {
             filter.search.max = Some(500.0);
         }
     };
-    let m = map(search_of(&parse(&from_game(RARE_MAP)), set_maximum));
+    let m = map(search_of(&parse(RARE_MAP), set_maximum));
     assert_eq!(m.map_revives, between(Some(2.0), 500.0));
     assert_eq!(m.map_packsize, between(Some(34.0), 500.0));
     assert_eq!(m.map_rare_monsters, between(Some(28.0), 500.0));
