@@ -66,6 +66,8 @@ pub struct GameData {
     max_matcher_lines: usize,
     /// Soul core and rune effects by their first trade id: `(item, effect)` indexes.
     runes_by_trade_id: HashMap<String, Vec<(usize, usize)>>,
+    /// The first record with each exchange tag.
+    items_by_trade_tag: HashMap<String, usize>,
 }
 
 impl GameData {
@@ -90,6 +92,7 @@ impl GameData {
             stat_by_ref: index_stats(&stats, |stat| vec![&stat.stat_ref])?,
             max_matcher_lines: max_matcher_lines(&stats),
             runes_by_trade_id: index_runes(&items),
+            items_by_trade_tag: index_trade_tags(&items),
             items,
             stats,
         })
@@ -98,6 +101,11 @@ impl GameData {
     /// Records with this display name: every base of a unique, else one record. Empty when unknown.
     pub fn items_by_name(&self, namespace: Namespace, name: &str) -> &[BaseType] {
         self.run(&self.items_by_name, namespace, name)
+    }
+
+    /// The item the exchange names with this tag (`exalted`).
+    pub fn item_by_trade_tag(&self, tag: &str) -> Option<&BaseType> {
+        self.items_by_trade_tag.get(tag).map(|&i| &self.items[i])
     }
 
     /// Records with this ref (English) name; as [`Self::items_by_name`].
@@ -216,6 +224,16 @@ fn index_items(
         }
     }
     Ok(index)
+}
+
+fn index_trade_tags(items: &[BaseType]) -> HashMap<String, usize> {
+    let mut index = HashMap::new();
+    for (position, item) in items.iter().enumerate() {
+        if let Some(tag) = &item.trade_tag {
+            index.entry(tag.clone()).or_insert(position);
+        }
+    }
+    index
 }
 
 /// Strings of each entry's stats to the entry. A string in two entries is an error.
@@ -431,6 +449,11 @@ mod tests {
             .trade_tag
             .as_deref();
         assert_eq!(tagged, Some("divine"));
+        let exalted = data
+            .item_by_trade_tag("exalted")
+            .map(|i| i.ref_name.as_str());
+        assert_eq!(exalted, Some("Exalted Orb"));
+        assert!(data.item_by_trade_tag("nothing").is_none());
         let all = || data.stats.iter().flat_map(StatEntry::stats);
         assert_eq!(all().filter(|s| s.trade.option).count(), 7);
         assert_eq!(all().filter(|s| s.trade.inverted).count(), 6);

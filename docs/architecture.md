@@ -304,3 +304,15 @@ Exchange (M2):
 - Exchange listings keep the site's order (EE2's object order); ties in price stay in that order.
 - Not ported: the search-kind rule for waystones and divination cards with a stack filter (no waystone has a trade
   tag in PoE 2 data; divination cards are PoE 1).
+
+Prices (M3):
+
+- The price file is parsed once into an index; Kalandra searches its text on every lookup. A file not in divines or
+  without a usable rate is refused whole; lines without a finite price above 0 are left out.
+- The category table is compiled in (`og-core::prices::CATEGORIES`), shared by the service and the app; Kalandra
+  downloads `namespaceMap.json` and checks its schema version.
+- League file names refuse an empty name and `index`, as the service does; Kalandra's client does not.
+- Every unique is looked up by its base as the variant, flasks and relics too (EE2 gives flasks none and relics
+  `Relic`, which the file never holds). EE2's lookup branches for waystones, non-unique equipment and Filled Coffin
+  are dropped: the file has no such lines.
+- The price service URL is a config key, https only; Kalandra hard-codes its host.

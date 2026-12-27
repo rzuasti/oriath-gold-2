@@ -177,10 +177,10 @@ Exit:
 - [ ] `og-prices`: port Kalandra's price service and its tests (fixtures replay poe.ninja responses)
 - [ ] Flake outputs: `og-prices` package and a NixOS module (timer plus output folder)
 - [ ] Deploy on the homelab behind the ingress
-- [ ] Category map, ported from Kalandra's `namespaceMap.json` as a Rust table in `og-core::prices`
+- [x] Category map, ported from Kalandra's `namespaceMap.json` as a Rust table in `og-core::prices`
 - [ ] `og-core::prices`: port Kalandra's `Prices.ts` and its tests (download and cache the league file, currency
       conversion to divines)
-- [ ] Reference price lookup for currency, uniques and gems (EE2's `getDetailsId.ts`, without the unique variant table)
+- [x] Reference price lookup for currency, uniques and gems (EE2's `getDetailsId.ts`, without the unique variant table)
 - [ ] `og-core::estimate`: port Kalandra's `suggested-price.ts` and its tests
 - [ ] Estimate and reliability in `oriath-gold check --json`
 - [ ] Review after: findings fixed, differences from upstream recorded
