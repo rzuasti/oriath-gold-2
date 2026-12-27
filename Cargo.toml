@@ -31,6 +31,12 @@ tokio = { version = "1", features = ["time", "sync"] }
 # Trade-site HTTP over rustls (decision 12); no system proxy, no cookies, gzip for the data lists.
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "gzip", "http2"] }
 url = "2"
+# poe.ninja query values encoded with `%20`, as Kalandra sent them; `url` would send `+`.
+percent-encoding = "2"
+# RFC 3339 `generatedAt` in the price service's index.
+humantime = "2"
+# Temporary folders for the price service's file tests.
+tempfile = "3"
 toml = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 smithay-client-toolkit = "0.21"

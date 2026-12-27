@@ -50,14 +50,22 @@ pub struct HttpTransport {
 
 impl HttpTransport {
     pub fn new() -> Result<Self, TransportError> {
-        let client = reqwest::Client::builder()
-            .user_agent(concat!(
+        Self::with(
+            concat!(
                 "oriath-gold/",
                 env!("CARGO_PKG_VERSION"),
                 " (+https://github.com/rzuasti/oriath-gold-2)"
-            ))
+            ),
+            Duration::from_secs(15),
+        )
+    }
+
+    /// The same client with another User-Agent and overall timeout.
+    pub fn with(user_agent: &str, timeout: Duration) -> Result<Self, TransportError> {
+        let client = reqwest::Client::builder()
+            .user_agent(user_agent)
             .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(15))
+            .timeout(timeout)
             .redirect(reqwest::redirect::Policy::none())
             .https_only(true)
             .build()
