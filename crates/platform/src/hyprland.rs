@@ -72,6 +72,22 @@ impl Platform for Hyprland {
             }
         })
     }
+
+    fn open_url(&self, url: &str) -> Result<(), PlatformError> {
+        if !url.starts_with("https://") {
+            return Err(PlatformError::Backend(format!("not an https URL: {url}")));
+        }
+        let mut child = std::process::Command::new("xdg-open")
+            .arg(url)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map_err(|e| PlatformError::Backend(format!("xdg-open: {e}")))?;
+        // Reaped on its own thread, so the daemon never waits for the browser.
+        std::thread::spawn(move || child.wait());
+        Ok(())
+    }
 }
 
 /// The parts of `j/activewindow` we use; `{}` when no window is focused.

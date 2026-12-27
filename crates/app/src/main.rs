@@ -15,6 +15,7 @@ mod pricer;
 mod prices;
 mod record;
 mod socket;
+mod worker;
 
 use socket::Request;
 

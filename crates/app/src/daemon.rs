@@ -1,26 +1,34 @@
-//! The daemon: overlay on the main thread, requests from the socket, item copies on a worker thread. M0 prototype.
+//! The daemon: the overlay and the panel on the main thread, requests from the socket, item copies on short-lived
+//! threads, price checks and searches on the worker thread.
 
 use std::sync::{Arc, mpsc};
-use std::time::Instant;
+use std::time::{Instant, SystemTime};
 
-use og_platform::hyprland::{DEFAULT_GAME_CLASS, Hyprland, Overlay, OverlayWake};
-use og_platform::{Platform, PlatformError};
+use og_core::trade::client::TradeError;
+use og_platform::hyprland::{Hyprland, Overlay, OverlayWake};
+use og_platform::{Platform, PlatformError, Rect};
+use og_ui::{Action, Header, Panel, Results, Status};
 
-use crate::placement::{self, PANEL_HEIGHT, PANEL_WIDTH};
+use crate::config::{Config, ConfigError};
+use crate::placement::{self, PANEL_WIDTH};
+use crate::pricer::{CheckError, Found};
 use crate::socket::{self, Request, SocketError};
+use crate::worker::{self, Job, Update};
 
 enum Event {
     Overlay(OverlayWake),
     Request(Request, Instant),
-    Checked(Result<Check, PlatformError>, Instant),
+    Copied(Result<ItemCopy, PlatformError>),
     GameFocus(bool),
+    Worker(Update),
 }
 
-/// The outcome of a check on the worker thread.
-enum Check {
+/// An item copied from the game, and where its panel goes.
+enum ItemCopy {
     NotFocused,
     Item {
-        origin: (i32, i32),
+        game: Rect,
+        cursor: (i32, i32),
         text: Result<String, PlatformError>,
     },
 }
@@ -28,12 +36,21 @@ enum Check {
 #[derive(Debug, thiserror::Error)]
 pub enum DaemonError {
     #[error(transparent)]
+    Config(#[from] ConfigError),
+    #[error(transparent)]
     Socket(#[from] SocketError),
     #[error(transparent)]
     Platform(#[from] PlatformError),
 }
 
+/// What the panel shows.
+enum View {
+    Check(Box<Panel>),
+    Message(String),
+}
+
 pub fn run() -> Result<(), DaemonError> {
+    let config = Config::load()?;
     let (tx, rx) = mpsc::channel();
     let wake_tx = tx.clone();
     let mut overlay = Overlay::new(move |wake| {
@@ -43,89 +60,258 @@ pub fn run() -> Result<(), DaemonError> {
     socket::listen(&socket::default_path()?, move |request| {
         let _ = request_tx.send(Event::Request(request, Instant::now()));
     })?;
-    // M0: lets another window stand in for the game when testing away from it; M4 moves this to the config file.
-    let game_class =
-        std::env::var("OG_GAME_CLASS").unwrap_or_else(|_| DEFAULT_GAME_CLASS.to_owned());
-    let platform = Arc::new(Hyprland::new(&game_class));
+    let platform = Arc::new(Hyprland::new(&config.game_class));
     let focus_tx = tx.clone();
     if let Err(error) = platform.watch_game_focus(Box::new(move |focused| {
         let _ = focus_tx.send(Event::GameFocus(focused));
     })) {
         tracing::warn!(%error, "not watching the game's focus");
     }
+    let worker_tx = tx.clone();
+    let jobs = worker::spawn(config, move |update| {
+        let _ = worker_tx.send(Event::Worker(update));
+    });
     tracing::info!("daemon ready");
 
-    let mut text = String::new();
-    let mut checking = false;
-    for event in rx {
-        match event {
-            Event::Request(Request::Check, received) => {
-                if overlay.is_visible() {
-                    overlay.hide();
-                } else if !checking {
-                    checking = true;
-                    let platform = Arc::clone(&platform);
-                    let tx = tx.clone();
-                    std::thread::spawn(move || {
-                        let _ = tx.send(Event::Checked(check(&*platform), received));
-                    });
+    let mut daemon = Daemon {
+        overlay: &mut overlay,
+        platform: &platform,
+        jobs: &jobs,
+        view: None,
+        place: None,
+        copying: false,
+        requested: None,
+    };
+    loop {
+        // A countdown on the panel asks for a frame later; nothing else wakes the loop on a timer.
+        let event = match daemon.overlay.repaint_after() {
+            Some(after) => match rx.recv_timeout(after) {
+                Ok(event) => event,
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    daemon.redraw();
+                    continue;
                 }
-            }
-            Event::Request(Request::Hide, _) => overlay.hide(),
-            Event::Checked(result, received) => {
-                checking = false;
-                match result {
-                    Ok(Check::Item { origin, text: item }) => {
-                        text = item.unwrap_or_else(|error| {
-                            tracing::warn!(%error, "no item text");
-                            format!("No item text: {error}")
-                        });
-                        let shown = overlay.show(
-                            origin.0,
-                            origin.1,
-                            PANEL_WIDTH,
-                            PANEL_HEIGHT,
-                            &mut |ui| {
-                                og_ui::prototype_panel(ui, &text);
-                            },
-                        );
-                        match shown {
-                            Ok(()) => tracing::info!(since_request = ?received.elapsed(), "shown"),
-                            Err(error) => tracing::warn!(%error, "panel not shown"),
-                        }
-                    }
-                    Ok(Check::NotFocused) => tracing::info!("the game is not focused"),
-                    Err(error) => tracing::warn!(%error, "check failed"),
-                }
-            }
-            Event::GameFocus(focused) => {
-                if !focused && overlay.is_visible() {
-                    tracing::info!("the game lost focus");
-                    overlay.hide();
-                }
-            }
-            Event::Overlay(wake) => {
-                let mut action = None;
-                overlay.dispatch(wake, &mut |ui| {
-                    action = action.or(og_ui::prototype_panel(ui, &text));
-                });
-                if action.is_some() {
-                    overlay.hide();
-                }
-            }
-        }
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
+                Ok(event) => event,
+                Err(_) => break,
+            },
+        };
+        daemon.handle(event, &tx);
     }
     Ok(())
 }
 
-/// Finds the game window and the panel's place, then copies the item under the cursor.
-fn check(platform: &impl Platform) -> Result<Check, PlatformError> {
+struct Daemon<'a> {
+    overlay: &'a mut Overlay,
+    platform: &'a Arc<Hyprland>,
+    jobs: &'a tokio::sync::mpsc::UnboundedSender<Job>,
+    view: Option<View>,
+    /// Where the next panel goes: the game window and the cursor at the copy.
+    place: Option<(Rect, (i32, i32))>,
+    copying: bool,
+    /// When the key was pressed, for the log.
+    requested: Option<Instant>,
+}
+
+impl Daemon<'_> {
+    fn handle(&mut self, event: Event, tx: &mpsc::Sender<Event>) {
+        match event {
+            Event::Request(Request::Check, received) => {
+                if self.overlay.is_visible() {
+                    self.hide();
+                } else if !self.copying {
+                    self.copying = true;
+                    self.requested = Some(received);
+                    let platform = Arc::clone(self.platform);
+                    let tx = tx.clone();
+                    std::thread::spawn(move || {
+                        let _ = tx.send(Event::Copied(copy(&*platform)));
+                    });
+                }
+            }
+            Event::Request(Request::Hide, _) => self.hide(),
+            Event::Copied(result) => {
+                self.copying = false;
+                match result {
+                    Ok(ItemCopy::Item { game, cursor, text }) => {
+                        self.place = Some((game, cursor));
+                        match text {
+                            Ok(text) => self.send(Job::Check { text }),
+                            Err(error) => {
+                                self.show(View::Message(format!("No item text: {error}")))
+                            }
+                        }
+                    }
+                    Ok(ItemCopy::NotFocused) => tracing::info!("the game is not focused"),
+                    Err(error) => tracing::warn!(%error, "copy failed"),
+                }
+            }
+            Event::Worker(update) => self.update(update),
+            Event::GameFocus(focused) => {
+                if !focused && self.overlay.is_visible() {
+                    tracing::info!("the game lost focus");
+                    self.hide();
+                }
+            }
+            Event::Overlay(wake) => {
+                let mut actions = Vec::new();
+                let view = &mut self.view;
+                let now = SystemTime::now();
+                self.overlay
+                    .dispatch(wake, &mut |ui| actions.extend(draw(ui, view, now)));
+                self.act(actions);
+            }
+        }
+    }
+
+    fn update(&mut self, update: Update) {
+        match update {
+            Update::Checked {
+                checked,
+                rates,
+                league,
+            } => match checked {
+                Ok(checked) => {
+                    let header = Header {
+                        name: checked.item.name.clone(),
+                        base: checked.item.ref_name.clone(),
+                        rarity: checked.item.rarity,
+                        reference: checked.reference.as_ref().map(|r| r.divines),
+                    };
+                    let mut panel = Panel::new(header, checked.presets, rates, league);
+                    // Every kind searches at once (decision 32).
+                    let search = panel.search();
+                    self.show(View::Check(Box::new(panel)));
+                    self.act(vec![search]);
+                }
+                Err(error) => self.show(View::Message(error)),
+            },
+            Update::Found { generation, found } => {
+                let Some(View::Check(panel)) = &mut self.view else {
+                    return;
+                };
+                if panel.finish(generation, status(found)) {
+                    self.redraw();
+                }
+            }
+        }
+    }
+
+    fn act(&mut self, actions: Vec<Action>) {
+        for action in actions {
+            match action {
+                Action::Search {
+                    generation,
+                    item,
+                    stats,
+                } => self.send(Job::Search {
+                    generation,
+                    item,
+                    stats,
+                }),
+                Action::Open(url) => {
+                    if let Err(error) = self.platform.open_url(&url) {
+                        tracing::warn!(%error, "cannot open the trade site");
+                    }
+                    self.hide();
+                }
+                Action::Close => self.hide(),
+            }
+        }
+    }
+
+    fn show(&mut self, view: View) {
+        self.view = Some(view);
+        let Some((game, cursor)) = self.place else {
+            return;
+        };
+        let (left, top) = placement::panel_origin(game, cursor, PANEL_WIDTH);
+        let height = placement::panel_height(game);
+        let mut actions = Vec::new();
+        let view = &mut self.view;
+        let now = SystemTime::now();
+        let shown = if self.overlay.is_visible() {
+            self.overlay.resize(PANEL_WIDTH, height);
+            self.overlay
+                .redraw(&mut |ui| actions.extend(draw(ui, view, now)));
+            Ok(())
+        } else {
+            self.overlay
+                .show(left, top, PANEL_WIDTH, height, &mut |ui| {
+                    actions.extend(draw(ui, view, now))
+                })
+        };
+        match shown {
+            Ok(()) => {
+                if let Some(requested) = self.requested.take() {
+                    tracing::info!(since_request = ?requested.elapsed(), "shown");
+                }
+            }
+            Err(error) => tracing::warn!(%error, "panel not shown"),
+        }
+        self.act(actions);
+    }
+
+    fn redraw(&mut self) {
+        let mut actions = Vec::new();
+        let view = &mut self.view;
+        let now = SystemTime::now();
+        self.overlay
+            .redraw(&mut |ui| actions.extend(draw(ui, view, now)));
+        self.act(actions);
+    }
+
+    fn hide(&mut self) {
+        self.overlay.hide();
+        self.view = None;
+        self.send(Job::Cancel);
+    }
+
+    fn send(&self, job: Job) {
+        if self.jobs.send(job).is_err() {
+            tracing::error!("the worker stopped");
+        }
+    }
+}
+
+fn draw(ui: &mut og_ui::egui::Ui, view: &mut Option<View>, now: SystemTime) -> Vec<Action> {
+    match view {
+        Some(View::Check(panel)) => og_ui::price_check(ui, panel, now),
+        Some(View::Message(text)) => og_ui::message(ui, text),
+        None => Vec::new(),
+    }
+}
+
+/// The panel's status for a search's outcome.
+fn status(found: Result<Box<Found>, CheckError>) -> Status {
+    match found {
+        Ok(found) => Status::Done(match *found {
+            Found::Search {
+                outcome, estimate, ..
+            } => Results::Listings {
+                query_id: outcome.query_id,
+                total: outcome.total,
+                partial: outcome.partial,
+                rows: outcome.rows,
+                estimate,
+            },
+            Found::Exchange { outcome, .. } => Results::Offers(outcome),
+        }),
+        Err(CheckError::Trade(TradeError::RateLimited { until })) => Status::RateLimited { until },
+        Err(error) => Status::Failed(error.to_string()),
+    }
+}
+
+/// Finds the game window and the cursor, then copies the item under the cursor.
+fn copy(platform: &impl Platform) -> Result<ItemCopy, PlatformError> {
     let Some(game) = platform.focused_game_window()? else {
-        return Ok(Check::NotFocused);
+        return Ok(ItemCopy::NotFocused);
     };
-    let origin = placement::panel_origin(game, platform.cursor_position()?, PANEL_WIDTH);
-    Ok(Check::Item {
-        origin,
+    Ok(ItemCopy::Item {
+        game,
+        cursor: platform.cursor_position()?,
         text: platform.copy_item_text(),
     })
 }

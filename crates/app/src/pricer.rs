@@ -1,7 +1,7 @@
 //! One price check, as the panel and `check --json` run it: parse, presets, then the search or the exchange, with
 //! the reference price and the estimate.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -106,7 +106,8 @@ pub struct Pricer<T> {
     data: GameData,
     trade_data: Option<TradeData>,
     refs: QueryRefs,
-    prices: Option<Loaded>,
+    /// Swapped for a fresh one while searches share the pricer.
+    prices: RefCell<Option<Loaded>>,
     league: String,
     /// Checked against the trade site's list once per pricer.
     league_listed: Cell<bool>,
@@ -133,7 +134,7 @@ impl<T: Transport> Pricer<T> {
             data,
             trade_data,
             refs,
-            prices,
+            prices: RefCell::new(prices),
             league: config.league.clone(),
             league_listed: Cell::new(false),
             options: FilterOptions {
@@ -151,8 +152,18 @@ impl<T: Transport> Pricer<T> {
         &self.league
     }
 
-    pub fn prices(&self) -> Option<&Loaded> {
-        self.prices.as_ref()
+    /// How old the price file is; `None` without one.
+    pub fn price_age(&self, now: SystemTime) -> Option<Duration> {
+        self.prices.borrow().as_ref().map(|loaded| loaded.age(now))
+    }
+
+    /// The Exalted and Chaos Orb rates of the price file.
+    pub fn orb_rates(&self) -> Option<og_core::prices::Rates> {
+        self.prices.borrow().as_ref()?.file.orb_rates()
+    }
+
+    pub fn set_prices(&self, prices: Loaded) {
+        *self.prices.borrow_mut() = Some(prices);
     }
 
     /// Parses item text into its presets and reference price. No request.
@@ -208,6 +219,7 @@ impl<T: Transport> Pricer<T> {
             // Kalandra estimates no stackable: its listings ask per stack.
             let estimate = self
                 .prices
+                .borrow()
                 .as_ref()
                 .filter(|_| item.stack_size.is_none())
                 .and_then(|loaded| {
@@ -237,7 +249,8 @@ impl<T: Transport> Pricer<T> {
     }
 
     fn reference(&self, item: &Item) -> Option<Reference> {
-        let file = &self.prices.as_ref()?.file;
+        let prices = self.prices.borrow();
+        let file = &prices.as_ref()?.file;
         let key = prices::price_key(item)?;
         let entry = file.get(&key)?;
         Some(Reference {
@@ -431,6 +444,7 @@ mod tests {
             stat_range: 10,
             collapse_by_account: true,
             price_service: None,
+            game_class: String::new(),
         }
     }
 

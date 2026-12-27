@@ -55,6 +55,21 @@ pub fn price_check(ui: &mut Ui, panel: &mut Panel, now: SystemTime) -> Vec<Actio
     actions
 }
 
+/// A message in place of a price check (the copied text is no item, the game data failed); Escape or Close hides it.
+pub fn message(ui: &mut Ui, text: &str) -> Vec<Action> {
+    let mut actions = Vec::new();
+    egui::CentralPanel::default().show(ui, |ui| {
+        ui.label(text);
+        if ui.button("Close").clicked() {
+            actions.push(Action::Close);
+        }
+    });
+    if ui.input(|input| input.key_pressed(egui::Key::Escape)) {
+        actions.push(Action::Close);
+    }
+    actions
+}
+
 fn rarity_colour(rarity: Option<Rarity>) -> Color32 {
     match rarity {
         Some(Rarity::Magic) => Color32::from_rgb(136, 136, 255),

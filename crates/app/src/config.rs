@@ -43,6 +43,13 @@ pub struct Config {
     /// The price service's folder of price files (https); no reference prices or estimate without it.
     #[serde(default)]
     pub price_service: Option<String>,
+    /// The game's window class (Proton's for PoE 2 by default).
+    #[serde(default = "default_game_class")]
+    pub game_class: String,
+}
+
+fn default_game_class() -> String {
+    og_platform::hyprland::DEFAULT_GAME_CLASS.to_owned()
 }
 
 fn yes() -> bool {
@@ -137,6 +144,7 @@ mod tests {
                 stat_range: 10,
                 collapse_by_account: true,
                 price_service: None,
+                game_class: "steam_app_2694490".into(),
             }
         );
     }

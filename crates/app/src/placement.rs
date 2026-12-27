@@ -2,9 +2,13 @@
 
 use og_platform::Rect;
 
-/// Panel size in logical pixels (M0).
-pub const PANEL_WIDTH: u32 = 480;
-pub const PANEL_HEIGHT: u32 = 320;
+/// Panel width in logical pixels.
+pub const PANEL_WIDTH: u32 = 460;
+
+/// Panel height: most of the game window below the panel's top, within readable limits.
+pub fn panel_height(game: Rect) -> u32 {
+    (game.height * 4 / 5).clamp(360, 900)
+}
 
 /// Top-left corner of the panel: beside the game's side panel on the cursor's side, as EE2 places it.
 ///
@@ -26,6 +30,19 @@ pub fn panel_origin(game: Rect, cursor: (i32, i32), panel_width: u32) -> (i32, i
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_is_most_of_the_game_s_height_within_limits() {
+        let game = |height| Rect {
+            x: 0,
+            y: 0,
+            width: 1920,
+            height,
+        };
+        assert_eq!(panel_height(game(1080)), 864);
+        assert_eq!(panel_height(game(2160)), 900);
+        assert_eq!(panel_height(game(300)), 360);
+    }
 
     const GAME: Rect = Rect {
         x: 0,

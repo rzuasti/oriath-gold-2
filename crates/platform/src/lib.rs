@@ -41,4 +41,7 @@ pub trait Platform {
     /// Calls `on_change` from a background thread whenever the focused window or workspace changes: `true` when the
     /// game is focused, `false` otherwise.
     fn watch_game_focus(&self, on_change: Box<dyn Fn(bool) + Send>) -> Result<(), PlatformError>;
+
+    /// Opens an https URL in the user's browser.
+    fn open_url(&self, url: &str) -> Result<(), PlatformError>;
 }

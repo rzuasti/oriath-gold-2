@@ -47,8 +47,8 @@ async fn check<T: Transport>(
     let stats: Vec<_> = preset.stats.iter().map(stat_summary).collect();
     let searched = json!({ "preset": preset.kind, "item": preset.item, "stats": stats });
     let price_file = pricer
-        .prices()
-        .map(|loaded| json!({ "age_seconds": loaded.age(SystemTime::now()).as_secs() }));
+        .price_age(SystemTime::now())
+        .map(|age| json!({ "age_seconds": age.as_secs() }));
     let found = pricer.search(text, &preset.item, &preset.stats).await?;
     let mut output = json!({
         "league": pricer.league(),

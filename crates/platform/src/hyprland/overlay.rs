@@ -4,7 +4,7 @@ mod input;
 mod render;
 
 use std::sync::mpsc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
@@ -68,6 +68,7 @@ impl Overlay {
             conn: conn.clone(),
             qh,
             panel: None,
+            repaint_after: None,
         };
         queue
             .roundtrip(&mut state)
@@ -141,6 +142,32 @@ impl Overlay {
         }
     }
 
+    /// Redraws the panel with `ui`, for a change that came from elsewhere than the compositor (a search's results).
+    pub fn redraw(&mut self, ui: &mut impl FnMut(&mut egui::Ui)) {
+        if let Some(panel) = &mut self.state.panel {
+            panel.redraw = true;
+        }
+        self.state.draw(ui);
+        self.flush();
+    }
+
+    /// Changes the panel's size while it is shown; the compositor's configure redraws it.
+    pub fn resize(&mut self, width: u32, height: u32) {
+        if let Some(panel) = &mut self.state.panel
+            && panel.visible
+            && panel.size != (width, height)
+        {
+            panel.layer.set_size(width, height);
+            panel.layer.commit();
+            self.flush();
+        }
+    }
+
+    /// How long until egui wants another frame, when it asked for one later than now.
+    pub fn repaint_after(&self) -> Option<Duration> {
+        self.state.repaint_after.filter(|_| self.is_visible())
+    }
+
     /// Reads and handles the compositor's events, and redraws the panel with `ui` when needed.
     pub fn dispatch(&mut self, _wake: OverlayWake, ui: &mut impl FnMut(&mut egui::Ui)) {
         if let Some(guard) = self.queue.prepare_read()
@@ -176,6 +203,8 @@ struct State {
     conn: Connection,
     qh: QueueHandle<State>,
     panel: Option<Panel>,
+    /// egui asked for a frame after this long (a countdown); the owner of the event loop wakes the panel then.
+    repaint_after: Option<Duration>,
 }
 
 struct Panel {
@@ -247,10 +276,14 @@ impl State {
         let input = panel.input.take(size, pixels_per_point);
         panel.ctx.set_pixels_per_point(pixels_per_point);
         let output = panel.ctx.run_ui(input, |egui_ui| ui(egui_ui));
-        let repaint = output
+        let delay = output
             .viewport_output
             .values()
-            .any(|viewport| viewport.repaint_delay.is_zero());
+            .map(|viewport| viewport.repaint_delay)
+            .min()
+            .unwrap_or(Duration::MAX);
+        let repaint = delay.is_zero();
+        self.repaint_after = (!repaint && delay < Duration::from_secs(3600)).then_some(delay);
         let surface = panel.layer.wl_surface();
         surface.set_buffer_scale(panel.scale);
         if repaint {
