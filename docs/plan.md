@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** M0, PS and M1 done (a real logbook still to check, #9). Next: M2 (trade search).
+**Status:** M0, PS, M1 and M2 done (a real logbook still to check, #9). Next: M3 (prices and estimate).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -167,7 +167,8 @@ Exit:
 - A headless check returns sensible listings for one real item of each MVP kind.
 - Ported filter tests pass, for the behaviour in scope.
 - The review after has no open findings.
-- A burst of checks never draws a rate-limit penalty from the site.
+- A burst of checks never draws a rate-limit penalty from the site. Not run by hand: closed on the limiter's tests
+  (owner, 2026-12-27).
 
 ## M3 — Prices and estimate
 
