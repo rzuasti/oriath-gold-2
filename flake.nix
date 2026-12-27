@@ -58,7 +58,17 @@
             patchelf --add-rpath ${pkgs.lib.makeLibraryPath (runtimeLibsFor pkgs)} $out/bin/oriath-gold
           '';
         });
+      # The price service, for the homelab.
+      og-prices = craneLib.buildPackage (commonArgs
+        // {
+          inherit cargoArtifacts;
+          pname = "og-prices";
+          cargoExtraArgs = "-p og-prices";
+          meta.mainProgram = "og-prices";
+        });
     });
+
+    nixosModules.og-prices = import ./nix/og-prices.nix self;
 
     # Development shell to build and test the app locally
     devShells = forEachSystem (system: let

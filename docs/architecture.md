@@ -10,7 +10,7 @@ Target design. Parts marked *(M0)* are settled by the prototype; see [plan](plan
 | `og-platform` | `crates/platform` | Game window tracking, copy keys, clipboard, the overlay surface that hosts egui | egui (as a host only) |
 | `og-ui` | `crates/ui` | egui views | `og-core` |
 | `oriath-gold` | `crates/app` | The binary: daemon, socket commands, headless commands | All of the above |
-| `og-prices` | `crates/prices` | Price service for the homelab | Nothing in this workspace |
+| `og-prices` | `crates/prices` | Price service for the homelab | `og-core` (price file types, category table, HTTP transport) |
 
 Rules:
 
@@ -114,10 +114,12 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 
 ## Price service
 
-- `og-prices` reads poe.ninja's PoE 2 economy API and writes one price file per league, all prices in divines.
+- `og-prices` reads poe.ninja's PoE 2 economy API and writes the price file of one league (`--league`, the current
+  softcore trade league), all prices in divines, plus `index.json`.
 - It runs once and exits. On the homelab a systemd timer runs it hourly and the ingress serves the output folder.
 - Only the server calls poe.ninja, as poe.ninja asks. The app never does.
-- The flake exports a NixOS module for it, consumed by the homelab flake like its other services.
+- The flake exports a NixOS module for it (`nixosModules.og-prices`: league, output folder, hourly timer), consumed
+  by the homelab flake like its other services.
 
 ## Testing
 

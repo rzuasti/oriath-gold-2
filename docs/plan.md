@@ -175,7 +175,7 @@ Exit:
 - [x] Review before and design for the price service and the estimator ([porting process](#porting-process));
       findings and design presented to the owner ([design](ports/m3-prices-and-estimate.md), [decision 33](decisions.md))
 - [x] `og-prices`: port Kalandra's price service and its tests (fixtures replay poe.ninja responses)
-- [ ] Flake outputs: `og-prices` package and a NixOS module (timer plus output folder)
+- [x] Flake outputs: `og-prices` package and a NixOS module (timer plus output folder)
 - [ ] Deploy on the homelab behind the ingress
 - [x] Category map, ported from Kalandra's `namespaceMap.json` as a Rust table in `og-core::prices`
 - [x] `og-core::prices`: port Kalandra's `Prices.ts` and its tests (download and cache the league file, currency
