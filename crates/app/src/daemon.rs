@@ -9,7 +9,8 @@ use og_platform::hyprland::{Hyprland, Overlay, OverlayWake};
 use og_platform::{Platform, PlatformError, Rect};
 use og_ui::{Action, Header, Panel, Results, Status};
 
-use crate::config::{Config, ConfigError};
+use crate::config::{self, Config, ConfigError};
+use crate::history::History;
 use crate::placement::{self, PANEL_WIDTH};
 use crate::pricer::{CheckError, Found};
 use crate::socket::{self, Request, SocketError};
@@ -51,6 +52,7 @@ enum View {
 
 pub fn run() -> Result<(), DaemonError> {
     let config = Config::load()?;
+    let history = History::new(config::state_dir()?);
     let (tx, rx) = mpsc::channel();
     let wake_tx = tx.clone();
     let mut overlay = Overlay::new(move |wake| {
@@ -68,7 +70,7 @@ pub fn run() -> Result<(), DaemonError> {
         tracing::warn!(%error, "not watching the game's focus");
     }
     let worker_tx = tx.clone();
-    let jobs = worker::spawn(config, move |update| {
+    let jobs = worker::spawn(config, history, move |update| {
         let _ = worker_tx.send(Event::Worker(update));
     });
     tracing::info!("daemon ready");

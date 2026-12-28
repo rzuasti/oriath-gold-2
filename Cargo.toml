@@ -33,7 +33,7 @@ reqwest = { version = "0.13", default-features = false, features = ["rustls", "g
 url = "2"
 # poe.ninja query values encoded with `%20`, as Kalandra sent them; `url` would send `+`.
 percent-encoding = "2"
-# RFC 3339 `generatedAt` in the price service's index.
+# RFC 3339 times: `generatedAt` in the price service's index, and the check log.
 humantime = "2"
 # Temporary folders for the price service's file tests.
 tempfile = "3"

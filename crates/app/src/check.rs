@@ -82,7 +82,7 @@ async fn check<T: Transport>(
 }
 
 /// A stat filter in one line: what it is, whether it is on, and its range.
-fn stat_summary(filter: &StatFilter) -> serde_json::Value {
+pub fn stat_summary(filter: &StatFilter) -> serde_json::Value {
     let target = match &filter.search.target {
         Target::Stat(ids) => json!(ids),
         Target::Internal(id) => json!(id),

@@ -9,6 +9,7 @@ use clap::{Parser, Subcommand};
 mod check;
 mod config;
 mod daemon;
+mod history;
 mod parse;
 mod placement;
 mod pricer;

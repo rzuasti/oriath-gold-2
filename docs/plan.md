@@ -218,7 +218,7 @@ Exit:
 
 ## M5 — Hardening
 
-- [ ] Log file with enough detail to replay a failed check
+- [x] Log file with enough detail to replay a failed check ([check log](architecture.md#check-log))
 - [ ] Runbook: data refresh for a patch or a new league (sync, test, fix, release)
 - [ ] `cargo-deny` for licenses and advisories in CI
 - [ ] Tagged releases built by CI

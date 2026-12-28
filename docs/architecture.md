@@ -158,6 +158,20 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - `scripts/check.sh` runs every check locally: format check, clippy on all targets and features with warnings as
   errors, tests. There is no CI for now ([decision 21](decisions.md)).
 
+## Check log
+
+The daemon writes `~/.local/state/oriath-gold/checks.jsonl`: one JSON line per price check and per search, kept on that
+machine only.
+
+- **A check:** the time, version, league, the copied item text, the orb rates, and the item and reference price, or the
+  error.
+- **A search** (of the check above it): the filters as they stood, the request, the listings, and the estimate, or the
+  error. A cancelled search is not logged. Sellers' account names are replaced (`seller 1`, …).
+- At 10 MB it moves to `checks.old.jsonl`, replacing the one before.
+
+To replay the last check: `jq -rs 'map(select(.event == "check")) | last | .text' checks.jsonl | oriath-gold parse`. The
+same text, saved as a fixture, is the start of the test for a misparsed or mispriced item.
+
 ## Testing in the game
 
 The game runs on another machine than the one developing. `scripts/deploy.sh [host]` (default `umbu`):

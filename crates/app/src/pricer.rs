@@ -444,6 +444,7 @@ fn entries(body: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::history::History;
     use std::sync::Mutex;
 
     use og_core::trade::transport::{Request, Response, TransportError};
@@ -619,15 +620,34 @@ mod tests {
         .await
         .unwrap();
         let text = game("rare");
-        let preset = pricer.check(&text).unwrap().presets.active().clone();
-        let Found::Search { estimate, .. } = pricer
-            .search(&text, &preset.item, &preset.stats)
-            .await
-            .unwrap()
+        let checked = pricer.check(&text).unwrap();
+        let preset = checked.presets.active();
+        let found = pricer.search(&text, &preset.item, &preset.stats).await;
+        let Ok(Found::Search {
+            request, estimate, ..
+        }) = &found
         else {
             panic!("not a search");
         };
         assert!(estimate.is_some());
+
+        // The check log holds what a replay needs, without the sellers' names.
+        let dir = dirs("history").state;
+        let history = History::new(dir.clone());
+        history.checked(&text, pricer.league(), pricer.orb_rates(), Ok(&checked));
+        history.searched(&preset.item, &preset.stats, found.as_ref());
+        let log = std::fs::read_to_string(dir.join("checks.jsonl")).unwrap();
+        let lines: Vec<Value> = log
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines[0]["text"], text);
+        assert!(lines[0]["rates"]["exalted"].as_f64().unwrap() > 0.0);
+        assert_eq!(lines[1]["search"], serde_json::to_value(request).unwrap());
+        assert_eq!(lines[1]["listings"].as_array().unwrap().len(), 10);
+        assert_eq!(lines[1]["listings"][0]["account"], "seller 1");
+        assert!(lines[1]["estimate"]["price"].is_number());
+        assert!(!log.contains("Seller01"));
     }
 
     #[tokio::test]
@@ -646,6 +666,11 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(found, Found::Exchange { .. }));
+
+        let dir = dirs("history-exchange").state;
+        History::new(dir.clone()).searched(&preset.item, &preset.stats, Ok(&found));
+        let log = std::fs::read_to_string(dir.join("checks.jsonl")).unwrap();
+        assert!(log.contains("seller 1") && !log.contains("Seller01"));
     }
 
     #[tokio::test]

@@ -13,6 +13,7 @@ og-platform.workspace = true
 og-ui.workspace = true
 
 clap.workspace = true
+humantime.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

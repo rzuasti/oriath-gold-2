@@ -11,6 +11,7 @@ use tokio::sync::mpsc;
 use tokio::task::{AbortHandle, LocalSet};
 
 use crate::config::{self, Config};
+use crate::history::History;
 use crate::pricer::{CheckError, Checked, Dirs, Found, Pricer, is_private, load_prices};
 
 /// The price file is downloaded again when this old (Kalandra).
@@ -46,7 +47,11 @@ pub enum Update {
 }
 
 /// Starts the worker; `send` gets its updates (and wakes the UI).
-pub fn spawn(config: Config, send: impl Fn(Update) + Send + 'static) -> mpsc::UnboundedSender<Job> {
+pub fn spawn(
+    config: Config,
+    history: History,
+    send: impl Fn(Update) + Send + 'static,
+) -> mpsc::UnboundedSender<Job> {
     let (tx, rx) = mpsc::unbounded_channel();
     std::thread::spawn(move || {
         let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -59,13 +64,14 @@ pub fn spawn(config: Config, send: impl Fn(Update) + Send + 'static) -> mpsc::Un
                 return;
             }
         };
-        LocalSet::new().block_on(&runtime, run(config, rx, Rc::new(send)));
+        LocalSet::new().block_on(&runtime, run(config, Rc::new(history), rx, Rc::new(send)));
     });
     tx
 }
 
 async fn run(
     config: Config,
+    history: Rc<History>,
     mut jobs: mpsc::UnboundedReceiver<Job>,
     send: Rc<impl Fn(Update) + 'static>,
 ) {
@@ -81,8 +87,10 @@ async fn run(
                     match start(&config).await {
                         Ok(started) => pricer = Some(Rc::new(started)),
                         Err(error) => {
+                            let error = error.to_string();
+                            history.checked(&text, &config.league, None, Err(&error));
                             send(Update::Checked {
-                                checked: Err(error.to_string()),
+                                checked: Err(error),
                                 rates: None,
                                 league: config.league.clone(),
                             });
@@ -96,9 +104,13 @@ async fn run(
                     prices_tried = Some(Instant::now());
                 }
                 refresh_prices(&config, pricer, &mut prices_tried);
+                let checked = pricer.check(&text).map(Box::new).map_err(|e| e.to_string());
+                let rates = pricer.orb_rates();
+                let logged = checked.as_deref().map_err(String::as_str);
+                history.checked(&text, pricer.league(), rates, logged);
                 send(Update::Checked {
-                    checked: pricer.check(&text).map(Box::new).map_err(|e| e.to_string()),
-                    rates: pricer.orb_rates(),
+                    checked,
+                    rates,
                     league: pricer.league().to_owned(),
                 });
             }
@@ -115,6 +127,7 @@ async fn run(
                     continue;
                 };
                 let send = Rc::clone(&send);
+                let history = Rc::clone(&history);
                 let text = text.clone();
                 let task = tokio::task::spawn_local(async move {
                     let found = if more {
@@ -122,6 +135,7 @@ async fn run(
                     } else {
                         pricer.search(&text, &item, &stats).await
                     };
+                    history.searched(&item, &stats, found.as_ref());
                     send(Update::Found {
                         generation,
                         found: found.map(Box::new),
