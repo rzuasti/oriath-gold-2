@@ -1,6 +1,6 @@
 # Plan
 
-**Status:** M0, PS, M1 and M2 done (a real logbook still to check, #9). Next: M3 (prices and estimate).
+**Status:** M0, PS, M1, M2 and M3 done (a real logbook still to check, #9). Next: M4 (test the panel in the game).
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -176,7 +176,7 @@ Exit:
       findings and design presented to the owner ([design](ports/m3-prices-and-estimate.md), [decision 33](decisions.md))
 - [x] `og-prices`: port Kalandra's price service and its tests (fixtures replay poe.ninja responses)
 - [x] Flake outputs: `og-prices` package and a NixOS module (timer plus output folder)
-- [ ] Deploy on the homelab behind the ingress
+- [x] Deploy on the homelab behind the ingress
 - [x] Category map, ported from Kalandra's `namespaceMap.json` as a Rust table in `og-core::prices`
 - [x] `og-core::prices`: port Kalandra's `Prices.ts` and its tests (download and cache the league file, currency
       conversion to divines)
