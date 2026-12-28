@@ -11,6 +11,7 @@ are done.
 - [`docs/plan.md`](docs/plan.md): milestones, tasks, exit criteria.
 - [`docs/architecture.md`](docs/architecture.md): crates, data flow, platform layer, testing, provenance.
 - [`docs/decisions.md`](docs/decisions.md): what was decided and why. Add a row when a decision changes.
+- [`docs/runbook.md`](docs/runbook.md): what to do for a patch, a new league, a misread item or a release.
 - [`docs/port-scope.md`](docs/port-scope.md): what is ported, dropped and deferred from EE2 and Kalandra.
 - [`docs/assessment.md`](docs/assessment.md): feasibility review, verified facts, risks.
 - [`docs/kalandra-assessment.md`](docs/kalandra-assessment.md): the original proposal.
@@ -36,7 +37,7 @@ Run inside `nix develop` (clippy and rustfmt are only in the dev shell).
 | `cargo fmt --all` | Format |
 | `cargo clippy --workspace --all-targets --all-features -- -D warnings` | Lint |
 | `cargo test --workspace` | Test |
-| `scripts/check.sh` | Format check, lint and tests, in one go |
+| `scripts/check.sh` | Format check, `cargo deny check`, lint and tests, in one go |
 | `cargo run -p oriath-gold -- --help` | Run the app |
 | `scripts/sync-data.sh [commit]` | Copy EE2's English data at the pinned (or given) commit into `data/` |
 | `scripts/deploy.sh [host]` | Build this working tree, copy it to a host (default `umbu`) and restart its dev daemon |

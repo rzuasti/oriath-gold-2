@@ -1,0 +1,35 @@
+# cargo-deny: licenses, security advisories and sources of the dependencies. Run by scripts/check.sh.
+[graph]
+all-features = true
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+
+[advisories]
+yanked = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0542", reason = "humantime: unmaintained only, no vulnerability; we just print timestamps with it" },
+]
+
+[licenses]
+# All compatible with AGPL-3.0-only.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-3-Clause",
+    "ISC",
+    "MIT",
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "Unicode-3.0",
+    "Zlib",
+]
+# Our own crates (publish = false).
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

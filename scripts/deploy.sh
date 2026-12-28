@@ -28,6 +28,8 @@ set -euo pipefail
 out="$1" link="$HOME/$2" unit="$3"
 mkdir -p "$(dirname "$link")"
 nix-store --add-root "$link" --realise "$out" >/dev/null
+# One at a time: a unit that does not exist would keep the other from stopping.
+systemctl --user stop oriath-gold 2>/dev/null || true # the installed service
 systemctl --user stop "$unit" 2>/dev/null || true
 systemctl --user reset-failed "$unit" 2>/dev/null || true
 systemd-run --user --unit="$unit" --quiet "$link/bin/oriath-gold" daemon

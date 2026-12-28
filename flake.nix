@@ -95,6 +95,7 @@
             cargo
             clippy # Rust linter
             rustfmt # Rust formatter
+            cargo-deny # Dependency licenses and advisories
             rust-analyzer
           ]
           ++ runtimeLibs;

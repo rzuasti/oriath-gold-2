@@ -5,7 +5,7 @@ A native price-check overlay for Path of Exile 2, written in Rust.
 Press a hotkey over an item; the overlay reads the item text the game copies, searches the official trade site and
 shows the listings with an estimated value.
 
-**Status:** project skeleton. Nothing works yet. See the [plan](docs/plan.md).
+**Status:** works on Hyprland; no release yet. See the [plan](docs/plan.md).
 
 - Platforms: Hyprland (wlroots) first, Windows after the first usable version.
 - A personal tool with public source. No support is promised.
@@ -18,7 +18,7 @@ scripts/check.sh
 ```
 
 Design and rules: [architecture](docs/architecture.md), [decisions](docs/decisions.md),
-[assessment](docs/assessment.md).
+[runbook](docs/runbook.md), [assessment](docs/assessment.md).
 
 ## License and credits
 

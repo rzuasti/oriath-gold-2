@@ -1,7 +1,8 @@
 # Plan
 
 **Status:** M0, PS, M1, M2 and M3 done (a real logbook still to check, #9). M4 is built and tested in the game; left: the
-owner's dotfiles change and a week of play. Next: M5.
+owner's dotfiles change and a week of play. M5: left are the `0.1.0` release after that week, removing EE2, and a first
+patch and league start with the runbook. Next: M6.
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -219,9 +220,9 @@ Exit:
 ## M5 — Hardening
 
 - [x] Log file with enough detail to replay a failed check ([check log](architecture.md#check-log))
-- [ ] Runbook: data refresh for a patch or a new league (sync, test, fix, release)
-- [ ] `cargo-deny` for licenses and advisories in CI
-- [ ] Tagged releases built by CI
+- [x] [Runbook](runbook.md): data refresh for a patch or a new league (sync, test, fix, release)
+- [x] `cargo-deny` for licenses and advisories, in `scripts/check.sh`
+- [ ] First tagged release, `0.1.0`, after the week of play ([steps](runbook.md#release), #10)
 - [ ] Remove EE2 from the dotfiles
 
 Exit: one patch and one league start handled with the runbook alone.
@@ -232,7 +233,7 @@ Exit: one patch and one league start handled with the runbook alone.
       `SendInput` for the copy keys, clipboard
 - [ ] winit host for the egui views: layered, always on top, no activation, click-through outside the panel
 - [ ] Focus handling on show and hide (the workarounds APT and EE2 use)
-- [ ] Windows build in CI; zipped release
+- [ ] GitHub Actions: `scripts/check.sh`, a Windows build and a zipped release
 - [ ] Decide on code signing and an installer once it works
 
 Exit: the M4 checklist passes on Windows with the game in windowed fullscreen.
@@ -247,7 +248,4 @@ Exit: the M4 checklist passes on Windows with the game in windowed fullscreen.
 
 ## Every patch and league
 
-1. Run the data sync against EE2's latest release.
-2. Run the tests; fix parser and filter breakage.
-3. Price-check one item of each kind in the game.
-4. Add new leagues to the price service.
+Follow the [runbook](runbook.md).
