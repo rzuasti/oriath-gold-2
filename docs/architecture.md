@@ -186,15 +186,18 @@ folder = false      # the tab is in a folder
 trash_below = "1 c" # div, ex or c
 ```
 
-- **Reading** (`crates/app/src/stash.rs`): every 10 minutes while the game is focused, and on the key when the last read
-  is over a minute old. A search returns 50 of the account's unpriced listings, over all public tabs: the newest first,
+- **Reading** (`crates/app/src/stash.rs`): every 30 minutes while the game is focused, and on the key when the last read
+  is over 5 minutes old. A search returns 50 of the account's unpriced listings, over all public tabs: the newest first,
   then the oldest, then by kind until all are found (listings of the same time come in any order, so the first two
-  overlap after a tab is renamed). Then only the listings not known yet are fetched; all of them again every hour, to
+  overlap after a tab is renamed). Then only the listings not known yet are fetched; all of them again every 2 hours, to
   find items that moved.
-- **Pricing:** newest first, one search and one or two pages each: about 26 s an item at the default budget. No estimate
-  gives a mark without a price, never a trash can. A price stays as long as the item does.
+- **Pricing:** newest first, one search and one or two pages each: about 80 s an item at the pace below. The price is
+  meant to sell within a day: the cheapest instant buyout, without one or two sellers far below the rest,
+  and 25% less when it has been up for a day ([decision 42](decisions.md)). Fewer than three sellers give a mark
+  without a price, never a trash can. A price stays as long as the item does.
 - **Limits:** the background client shares the limiter and fills 70% of every rule and of our budget
-  ([decision 41](decisions.md)).
+  ([decision 41](decisions.md)), and waits while 18 requests went out in the last 10 minutes
+  ([decision 43](decisions.md)).
 - **Marks:** `oriath-gold stash` shows or hides them on a second layer surface that takes no key and no click. Yellow: a
   price; red with a trash can: worth less than `trash_below`; blue: not priced yet; dashed: no price.
 - **Files**, in `~/.local/state/oriath-gold/`: `stash.json` (the items and their prices) and `stash.jsonl` (every search,
@@ -446,4 +449,5 @@ Stash prices (M7, from Kalandra `app/renderer/src/web/stash-prices/`):
 - Uniques, tablets and waystones are searched, uniques by every roll that varies; Kalandra takes the price file's price.
 - Requests are paced by our limiter at 70% of every limit; no sign-in (the account search works without one).
 - Prices are kept on disk for as long as the item stays in the tab.
+- An item's price is the cheapest credible instant buyout; Kalandra shows its estimate.
 - Listings that the newest and the oldest search both miss are searched by kind.

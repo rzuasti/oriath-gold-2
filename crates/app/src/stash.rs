@@ -25,11 +25,15 @@ use crate::history::History;
 use crate::pricer::{CheckError, Found, Pricer};
 
 /// The tab is read again this often while the game is focused.
-const READ_EVERY: Duration = Duration::from_secs(10 * 60);
+const READ_EVERY: Duration = Duration::from_secs(30 * 60);
 /// The key reads it again when the last read is this old.
-const READ_ON_KEY: Duration = Duration::from_secs(60);
+const READ_ON_KEY: Duration = Duration::from_secs(5 * 60);
 /// Every listing is fetched again this often, to find the items that moved.
-const READ_ALL_EVERY: Duration = Duration::from_secs(60 * 60);
+const READ_ALL_EVERY: Duration = Duration::from_secs(2 * 60 * 60);
+/// The job waits once this many requests, the user's included, went out in [`PACE_WINDOW`] (decision 43).
+const PACE: usize = 18;
+const PACE_WINDOW: Duration = Duration::from_secs(10 * 60);
+const PACE_CHECK: Duration = Duration::from_secs(5);
 /// The wait after an error that is not about one item.
 const RETRY: Duration = Duration::from_secs(10 * 60);
 /// The wait after a block, on top of the site's; doubled for each block within [`BLOCK_MEMORY`] of the last.
@@ -54,7 +58,7 @@ enum Price {
     Waiting,
     /// From the price file; looked up again at each read.
     ByName(f64),
-    /// Estimated from listings.
+    /// The quick sale price of its search.
     Searched(f64),
     Unknown,
 }
@@ -375,7 +379,7 @@ impl<T: Transport> Stash<T> {
         Ok((query_id, ids, total))
     }
 
-    /// Sends a request once no price check is open and our share of the limits allows it.
+    /// Sends a request once no price check is open, and our pace and our share of the limits allow it.
     async fn patiently<R>(
         &self,
         request: impl AsyncFn() -> Result<R, CheckError>,
@@ -383,10 +387,13 @@ impl<T: Transport> Stash<T> {
         loop {
             loop {
                 let changed = self.changed.notified();
-                if !self.paused.get() {
+                if self.paused.get() {
+                    changed.await;
+                } else if self.pricer.sent_within(PACE_WINDOW) >= PACE {
+                    tokio::time::sleep(PACE_CHECK).await;
+                } else {
                     break;
                 }
-                changed.await;
             }
             match request().await {
                 Err(CheckError::Trade(TradeError::RateLimited {
@@ -453,9 +460,9 @@ impl<T: Transport> Stash<T> {
         self.history.searched(&preset.item, &stats, found.as_ref());
         match found {
             Ok(Found::Search {
-                estimate: Some(estimate),
+                quick_sale: Some(price),
                 ..
-            }) => Ok(Price::Searched(estimate.price)),
+            }) => Ok(Price::Searched(price)),
             Ok(_) | Err(CheckError::Query(_)) => Ok(Price::Unknown),
             // The site does not take this item's search.
             Err(CheckError::Trade(TradeError::Site { status: 400, .. })) => Ok(Price::Unknown),
@@ -491,10 +498,10 @@ impl<T: Transport> Stash<T> {
         let kind = |price: Price| match (price, rates) {
             (Price::Waiting, _) => MarkKind::Waiting,
             (Price::ByName(divines) | Price::Searched(divines), Some(rates)) => {
-                if divines < self.trash_below.divines(rates) {
-                    MarkKind::Trash
-                } else {
+                if self.trash_below.is_met_by(divines, rates) {
                     MarkKind::Priced(shown(divines, rates).text())
+                } else {
+                    MarkKind::Trash
                 }
             }
             _ => MarkKind::NoPrice,

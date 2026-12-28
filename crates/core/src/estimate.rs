@@ -11,6 +11,12 @@ use crate::trade::api::Listing;
 /// A listing that is not instant buyout and costs less than this share of the median is likely price fixing.
 const PRICE_FIXING_SHARE: f64 = 0.4;
 const MIN_SELLERS: usize = 3;
+/// For a quick sale, up to this many of the cheapest asks are outliers when below this share of the next one.
+const MAX_OUTLIERS: usize = 2;
+const OUTLIER_SHARE: f64 = 0.5;
+/// An ask up for this long did not sell at its price: a quick sale asks this share of it.
+const STALE: Duration = Duration::from_secs(24 * 60 * 60);
+const UNDERCUT_SHARE: f64 = 0.75;
 /// A search that matches more listings than this is broad: its cheapest are often worse items.
 const BROAD_SEARCH: u32 = 1000;
 const HOUR: f64 = 3600.0;
@@ -86,20 +92,7 @@ pub fn asks<'a>(
 /// the cleaning. An older ask weighs more: no one bought at its price. `matched` is how many listings the search
 /// found.
 pub fn estimate(asks: &[Ask], matched: u32) -> Option<Estimate> {
-    // Each seller once, at the cheapest ask; the first seen on a tie.
-    let mut cheapest: HashMap<&str, usize> = HashMap::new();
-    let mut sellers: Vec<&Ask> = Vec::new();
-    for ask in asks {
-        match cheapest.get(ask.account) {
-            Some(&i) if sellers[i].divines <= ask.divines => {}
-            Some(&i) => sellers[i] = ask,
-            None => {
-                cheapest.insert(ask.account, sellers.len());
-                sellers.push(ask);
-            }
-        }
-    }
-    sellers.sort_by(|a, b| a.divines.total_cmp(&b.divines));
+    let sellers = cheapest_per_seller(asks.iter());
     let median = sellers.get(sellers.len() / 2).map_or(0.0, |a| a.divines);
     let kept: Vec<&Ask> = sellers
         .iter()
@@ -135,6 +128,47 @@ pub fn estimate(asks: &[Ask], matched: u32) -> Option<Estimate> {
         sellers: kept.len() as u32,
         left_out: (sellers.len() - kept.len()) as u32,
     })
+}
+
+/// The price to sell at within a day: the cheapest instant buyout, without one or two far below the rest, and less
+/// than that when it has been up for a day. `None` for fewer than three sellers.
+pub fn quick_sale(asks: &[Ask]) -> Option<f64> {
+    let sellers = cheapest_per_seller(asks.iter().filter(|a| a.instant_buyout));
+    if sellers.len() < MIN_SELLERS {
+        return None;
+    }
+    // Two sellers at least must agree on what is left.
+    let most = MAX_OUTLIERS.min(sellers.len() - 2);
+    let outliers = (1..=most)
+        .rev()
+        .find(|&n| sellers[n - 1].divines < sellers[n].divines * OUTLIER_SHARE)
+        .unwrap_or(0);
+    let price = sellers[outliers].divines;
+    let stale = sellers[outliers..]
+        .iter()
+        .any(|a| a.divines == price && a.age >= STALE);
+    Some(if stale { price * UNDERCUT_SHARE } else { price })
+}
+
+/// Each seller once, at the cheapest ask (the first seen on a tie), the cheapest first.
+fn cheapest_per_seller<'a, 'b>(asks: impl Iterator<Item = &'b Ask<'a>>) -> Vec<&'b Ask<'a>>
+where
+    'a: 'b,
+{
+    let mut cheapest: HashMap<&str, usize> = HashMap::new();
+    let mut sellers: Vec<&Ask> = Vec::new();
+    for ask in asks {
+        match cheapest.get(ask.account) {
+            Some(&i) if sellers[i].divines <= ask.divines => {}
+            Some(&i) => sellers[i] = ask,
+            None => {
+                cheapest.insert(ask.account, sellers.len());
+                sellers.push(ask);
+            }
+        }
+    }
+    sellers.sort_by(|a, b| a.divines.total_cmp(&b.divines));
+    sellers
 }
 
 /// Each ask's weight: half at the typical age of these asks (between 15 minutes and 12 hours), near 1 when much
@@ -303,6 +337,55 @@ mod tests {
             item_level: None,
             corrupted: false,
         }
+    }
+
+    #[test]
+    fn a_quick_sale_asks_the_lowest_price_that_is_no_outlier() {
+        for (prices, expected) in [
+            // The low end, not the middle.
+            (&[3.0, 3.0, 3.0, 4.0, 5.0, 10.0][..], Some(3.0)),
+            (&[3.0, 4.0, 5.0, 5.0, 9.0], Some(3.0)),
+            // One or two far below the rest are left out.
+            (&[1.0, 5.0, 5.0, 6.0], Some(5.0)),
+            (&[1.0, 1.0, 5.0, 5.0, 6.0], Some(5.0)),
+            (&[1.0, 4.0, 10.0, 11.0], Some(10.0)),
+            // Three are the market.
+            (&[1.0, 1.0, 1.0, 5.0, 5.0, 6.0], Some(1.0)),
+            // At half the next price it is still an offer to compete with.
+            (&[1.0, 2.0, 2.0, 2.0], Some(1.0)),
+            // A lone expensive seller sets no price.
+            (&[1.0, 1.0, 20.0], Some(1.0)),
+            (&[1.0, 2.0], None),
+            (&[], None),
+        ] {
+            let fresh: Vec<(f64, f64)> = prices.iter().map(|p| (*p, 1.0)).collect();
+            assert_eq!(quick_sale(&aged(&fresh)), expected, "{prices:?}");
+        }
+    }
+
+    #[test]
+    fn a_quick_sale_undercuts_a_price_nobody_paid_for_a_day() {
+        let price = |asks: &[(f64, f64)]| quick_sale(&aged(asks));
+        assert_eq!(price(&[(4.0, 24.0), (5.0, 1.0), (6.0, 1.0)]), Some(3.0));
+        assert_eq!(price(&[(4.0, 23.9), (5.0, 90.0), (6.0, 90.0)]), Some(4.0));
+        // One of the sellers at that price is enough.
+        assert_eq!(price(&[(4.0, 1.0), (4.0, 30.0), (6.0, 1.0)]), Some(3.0));
+        // An outlier's age says nothing.
+        assert_eq!(price(&[(1.0, 90.0), (4.0, 1.0), (5.0, 1.0)]), Some(4.0));
+    }
+
+    #[test]
+    fn a_quick_sale_counts_instant_buyouts_and_each_seller_once() {
+        let fresh = |prices: &[f64]| aged(&prices.iter().map(|p| (*p, 1.0)).collect::<Vec<_>>());
+        let mut in_person = fresh(&[2.0, 5.0, 5.0, 6.0]);
+        in_person[0].instant_buyout = false;
+        assert_eq!(quick_sale(&in_person), Some(5.0));
+        // Three cheap listings of one seller are one outlier.
+        let one_seller = with_names(
+            fresh(&[1.0, 1.0, 1.0, 5.0, 5.0, 6.0]),
+            &["a", "a", "a", "b", "c", "d"],
+        );
+        assert_eq!(quick_sale(&one_seller), Some(5.0));
     }
 
     #[test]

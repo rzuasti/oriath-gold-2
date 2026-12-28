@@ -79,12 +79,14 @@ impl History {
                 request,
                 outcome,
                 estimate,
+                quick_sale,
             }) => {
                 entry["search"] = json!(request);
                 entry["query_id"] = json!(outcome.query_id);
                 entry["total"] = json!(outcome.total);
                 entry["listings"] = json!(outcome.listings);
                 entry["estimate"] = json!(estimate);
+                entry["quick_sale"] = json!(quick_sale);
             }
             Ok(Found::Exchange { request, outcome }) => {
                 entry["exchange"] = json!(request);

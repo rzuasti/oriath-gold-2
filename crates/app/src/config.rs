@@ -90,12 +90,14 @@ pub struct Threshold {
 }
 
 impl Threshold {
-    pub fn divines(self, rates: Rates) -> f64 {
-        match self.orb {
+    /// Whether a price in divines is above this one, or equal but for the rounding of the price file's rates.
+    pub fn is_met_by(self, divines: f64, rates: Rates) -> bool {
+        let threshold = match self.orb {
             Orb::Divine => self.amount,
             Orb::Exalted => self.amount / rates.exalted,
             Orb::Chaos => self.amount / rates.chaos,
-        }
+        };
+        divines >= threshold * 0.99
     }
 }
 
@@ -280,7 +282,7 @@ mod tests {
             exalted: 400.0,
             chaos: 25.0,
         };
-        let divines = |text: &str| {
+        let met = |text: &str, divines: f64| {
             StashConfig {
                 account: String::new(),
                 tab: String::new(),
@@ -289,13 +291,16 @@ mod tests {
                 trash_below: text.into(),
             }
             .trash_below()
-            .map(|t| t.divines(rates))
+            .map(|t| t.is_met_by(divines, rates))
         };
-        assert_eq!(divines("1 c").unwrap(), 0.04);
-        assert_eq!(divines("2ex").unwrap(), 0.005);
-        assert_eq!(divines("0.5 div").unwrap(), 0.5);
+        for (text, divines) in [("1 c", 0.04), ("2ex", 0.005), ("0.5 div", 0.5)] {
+            assert!(met(text, divines).unwrap(), "{text}");
+            assert!(!met(text, divines * 0.95).unwrap(), "{text}");
+        }
+        // The file's price of a Chaos Orb and its chaos rate are rounded apart.
+        assert!(met("1 c", 0.03999).unwrap());
         for bad in ["", "5", "c", "-1 c", "1 orb", "nan c"] {
-            assert!(divines(bad).is_err(), "{bad}");
+            assert!(met(bad, 1.0).is_err(), "{bad}");
         }
     }
 

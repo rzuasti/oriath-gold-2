@@ -367,3 +367,16 @@ async fn reads_when_the_game_is_focused_or_the_key_is_pressed() {
     tokio::time::advance(READ_EVERY).await;
     assert!(stash.due());
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_steady_stream_of_requests_keeps_the_pace() {
+    let site = Site::new(vec![listing(1, "loot", orbs(5))]);
+    let stash = stash(&site, "stash-pace").await;
+    let start = Instant::now();
+    while site.sent.lock().unwrap().len() < PACE {
+        stash.read(&|_| {}).await.unwrap();
+    }
+    assert!(start.elapsed() < PACE_WINDOW);
+    stash.read(&|_| {}).await.unwrap();
+    assert!(start.elapsed() >= PACE_WINDOW);
+}

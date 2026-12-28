@@ -100,6 +100,8 @@ pub enum Found {
         request: Box<SearchRequest>,
         outcome: SearchOutcome,
         estimate: Option<Estimate>,
+        /// In divines: what to ask for a sale within a day.
+        quick_sale: Option<f64>,
     },
     Exchange {
         request: ExchangeRequest,
@@ -336,26 +338,35 @@ impl<T: Transport> Pricer<T> {
                 self.recent_searches.update(&key, outcome.clone());
             }
             // Kalandra estimates no stackable: its listings ask per stack.
-            let estimate = self
-                .prices
-                .borrow()
+            let prices = self.prices.borrow();
+            let asks = prices
                 .as_ref()
                 .filter(|_| item.stack_size.is_none())
-                .and_then(|loaded| {
-                    let asks = estimate::asks(
+                .map(|loaded| {
+                    estimate::asks(
                         &outcome.listings,
                         |tag| loaded.file.divines_per(&self.data, tag),
                         SystemTime::now(),
-                    );
-                    estimate::estimate(&asks, outcome.total)
+                    )
                 });
+            let estimate = asks
+                .as_ref()
+                .and_then(|asks| estimate::estimate(asks, outcome.total));
+            let quick_sale = asks.as_deref().and_then(estimate::quick_sale);
+            drop(asks);
             Found::Search {
                 request: Box::new(request),
                 outcome,
                 estimate,
+                quick_sale,
             }
         };
         Ok(found)
+    }
+
+    /// Requests sent to the trade site in the last `window`, at most 10 minutes back.
+    pub fn sent_within(&self, window: Duration) -> usize {
+        self.client.limiter().sent_within(window)
     }
 
     /// Saves the rate limits, so the next run starts from them.
@@ -621,6 +632,7 @@ pub(crate) mod tests {
             request,
             outcome,
             estimate,
+            ..
         } = pricer
             .search(&text, &preset.item, &preset.stats)
             .await
@@ -687,12 +699,15 @@ pub(crate) mod tests {
         let preset = checked.presets.active();
         let found = pricer.search(&text, &preset.item, &preset.stats).await;
         let Ok(Found::Search {
-            request, estimate, ..
+            request,
+            estimate: Some(estimate),
+            quick_sale: Some(quick_sale),
+            ..
         }) = &found
         else {
-            panic!("not a search");
+            panic!("no prices");
         };
-        assert!(estimate.is_some());
+        assert!(*quick_sale > 0.0 && *quick_sale <= estimate.price);
 
         // The check log holds what a replay needs, without the sellers' names.
         let dir = dirs("history").state;

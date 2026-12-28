@@ -66,6 +66,7 @@ async fn check<T: Transport>(
             request,
             outcome,
             estimate,
+            quick_sale,
         } => {
             output["search"] = json!(request);
             output["outcome"] = json!({
@@ -74,6 +75,7 @@ async fn check<T: Transport>(
                 "inexact": outcome.inexact,
                 "not_fetched": outcome.rest.len(),
                 "estimate": estimate,
+                "quick_sale": quick_sale,
                 "rows": outcome.rows,
             });
         }
