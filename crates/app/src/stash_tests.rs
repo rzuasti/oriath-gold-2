@@ -380,3 +380,47 @@ async fn a_steady_stream_of_requests_keeps_the_pace() {
     stash.read(&|_| {}).await.unwrap();
     assert!(start.elapsed() >= PACE_WINDOW);
 }
+
+#[tokio::test(start_paused = true)]
+async fn reads_once_more_after_the_game_closes() {
+    let site = Site::new(Vec::new());
+    let stash = stash(&site, "stash-closed").await;
+    stash.read(&|_| {}).await.unwrap();
+    stash.set_running(false);
+    assert!(!stash.due(), "the site may not list the last items yet");
+    // A read before its time, such as one under way at the close, does not count.
+    stash.read(&|_| {}).await.unwrap();
+    tokio::time::advance(READ_AFTER_CLOSE).await;
+    assert!(stash.due());
+    stash.read(&|_| {}).await.unwrap();
+    tokio::time::advance(READ_EVERY * 2).await;
+    assert!(!stash.due(), "only once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_game_that_opens_again_needs_no_last_read() {
+    let site = Site::new(Vec::new());
+    let stash = stash(&site, "stash-reopened").await;
+    stash.set_running(false);
+    tokio::time::advance(READ_AFTER_CLOSE / 2).await;
+    stash.set_running(true);
+    tokio::time::advance(READ_AFTER_CLOSE).await;
+    assert!(!stash.due());
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_running_job_makes_the_last_read_by_itself() {
+    let site = Site::new(vec![listing(1, "loot", orbs(5))]);
+    let stash = stash(&site, "stash-last").await;
+    let publish = |_: StashMarks| {};
+    tokio::select! {
+        () = stash.run(publish) => unreachable!("it runs for good"),
+        () = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            assert!(site.sent().is_empty());
+            stash.set_running(false);
+            tokio::time::sleep(READ_AFTER_CLOSE * 2).await;
+        } => {}
+    }
+    assert_eq!(site.sent(), ["leagues", "own desc", "fetch 1"]);
+}

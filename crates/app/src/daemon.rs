@@ -22,6 +22,7 @@ enum Event {
     Request(Request, Instant),
     Copied(Result<ItemCopy, PlatformError>),
     GameFocus(bool),
+    GameRunning(bool),
     Worker(Update),
 }
 
@@ -77,6 +78,12 @@ pub fn run() -> Result<(), DaemonError> {
         let _ = focus_tx.send(Event::GameFocus(focused));
     })) {
         tracing::warn!(%error, "not watching the game's focus");
+    }
+    let running_tx = tx.clone();
+    if let Err(error) = platform.watch_game_running(Box::new(move |running| {
+        let _ = running_tx.send(Event::GameRunning(running));
+    })) {
+        tracing::warn!(%error, "not watching the game's window");
     }
     let worker_tx = tx.clone();
     let jobs = worker::spawn(config, history, move |update| {
@@ -179,6 +186,14 @@ impl Daemon<'_> {
                 }
             }
             Event::Worker(update) => self.update(update),
+            Event::GameRunning(running) => {
+                tracing::info!(running, "the game's window opened or closed");
+                if !running {
+                    // No focus change is reported when no other window takes the focus.
+                    self.handle(Event::GameFocus(false), tx);
+                }
+                self.send(Job::GameRunning(running));
+            }
             Event::GameFocus(focused) => {
                 self.send(Job::GameFocus(focused));
                 if !focused {

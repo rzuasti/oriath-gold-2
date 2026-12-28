@@ -73,6 +73,29 @@ impl Platform for Hyprland {
         })
     }
 
+    fn watch_game_running(&self, on_change: Box<dyn Fn(bool) + Send>) -> Result<(), PlatformError> {
+        let game_class = self.game_class.clone();
+        let is_open = move || {
+            let windows: Vec<Window> = ipc::request_json("clients")?;
+            Ok::<_, PlatformError>(windows.iter().any(|window| window.class == game_class))
+        };
+        let was_open = std::cell::Cell::new(is_open()?);
+        ipc::watch_events(move |line| {
+            // `closewindow>>` names only an address, so look at what is left.
+            if !line.starts_with("openwindow>>") && !line.starts_with("closewindow>>") {
+                return;
+            }
+            match is_open() {
+                Ok(open) => {
+                    if was_open.replace(open) != open {
+                        on_change(open);
+                    }
+                }
+                Err(error) => tracing::warn!(%error, "cannot list the windows"),
+            }
+        })
+    }
+
     fn open_url(&self, url: &str) -> Result<(), PlatformError> {
         if !url.starts_with("https://") {
             return Err(PlatformError::Backend(format!("not an https URL: {url}")));
@@ -101,6 +124,12 @@ struct ActiveWindow {
     size: [i32; 2],
     #[serde(default)]
     monitor: i64,
+}
+
+/// A window of `j/clients`.
+#[derive(serde::Deserialize)]
+struct Window {
+    class: String,
 }
 
 #[derive(serde::Deserialize)]

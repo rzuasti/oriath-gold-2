@@ -235,6 +235,7 @@ Before M6, at the owner's ask (2026-12-28). How it works: [stash prices](archite
 - [x] Background share of the request limits
 - [x] Background job: read the tab, price each item, keep the prices across restarts
 - [x] Marks over the tab, click-through; `oriath-gold stash` and `stash --json`
+- [x] A last read of the tab after the game closes
 - [ ] Check in the game: the marks sit on the cells, keys and clicks reach the game, Super+D works over them
 - [ ] A few hours of play without a block from the trade site
 - [x] Bind Super+F in the dotfiles

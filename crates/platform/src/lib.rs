@@ -42,6 +42,9 @@ pub trait Platform {
     /// game is focused, `false` otherwise.
     fn watch_game_focus(&self, on_change: Box<dyn Fn(bool) + Send>) -> Result<(), PlatformError>;
 
+    /// Calls `on_change` from a background thread when the game's window opens (`true`) or closes (`false`).
+    fn watch_game_running(&self, on_change: Box<dyn Fn(bool) + Send>) -> Result<(), PlatformError>;
+
     /// Opens an https URL in the user's browser.
     fn open_url(&self, url: &str) -> Result<(), PlatformError>;
 }

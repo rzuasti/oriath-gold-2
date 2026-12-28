@@ -28,6 +28,8 @@ use crate::pricer::{CheckError, Found, Pricer};
 const READ_EVERY: Duration = Duration::from_secs(30 * 60);
 /// The key reads it again when the last read is this old.
 const READ_ON_KEY: Duration = Duration::from_secs(5 * 60);
+/// The tab is read a last time this long after the game closes: the trade site may list the last items late.
+const READ_AFTER_CLOSE: Duration = Duration::from_secs(2 * 60);
 /// Every listing is fetched again this often, to find the items that moved.
 const READ_ALL_EVERY: Duration = Duration::from_secs(2 * 60 * 60);
 /// The job waits once this many requests, the user's included, went out in [`PACE_WINDOW`] (decision 43).
@@ -143,6 +145,8 @@ pub struct Stash<T> {
     note: RefCell<Option<String>>,
     focused: Cell<bool>,
     asked: Cell<bool>,
+    /// When the game closed, until the last read after it.
+    closed_at: Cell<Option<Instant>>,
     /// A price check is open.
     paused: Cell<bool>,
     read_at: Cell<Option<Instant>>,
@@ -182,6 +186,7 @@ impl<T: Transport> Stash<T> {
             note: RefCell::new(None),
             focused: Cell::new(false),
             asked: Cell::new(false),
+            closed_at: Cell::new(None),
             paused: Cell::new(false),
             read_at: Cell::new(None),
             read_all_at: Cell::new(None),
@@ -192,6 +197,12 @@ impl<T: Transport> Stash<T> {
 
     pub fn set_focused(&self, focused: bool) {
         self.focused.set(focused);
+        self.changed.notify_waiters();
+    }
+
+    /// The game closed: read the tab a last time, unless it opens again before.
+    pub fn set_running(&self, running: bool) {
+        self.closed_at.set((!running).then(Instant::now));
         self.changed.notify_waiters();
     }
 
@@ -259,13 +270,25 @@ impl<T: Transport> Stash<T> {
         let since = |at: Option<Instant>, every: Duration| {
             at.map_or(Duration::ZERO, |at| every.saturating_sub(at.elapsed()))
         };
-        if self.asked.get() {
-            since(self.read_at.get(), READ_ON_KEY)
-        } else if self.focused.get() {
-            since(self.read_at.get(), READ_EVERY)
-        } else {
-            Duration::MAX
-        }
+        let on_key = self
+            .asked
+            .get()
+            .then(|| since(self.read_at.get(), READ_ON_KEY));
+        let in_game = self
+            .focused
+            .get()
+            .then(|| since(self.read_at.get(), READ_EVERY));
+        [on_key, in_game, self.until_last_read()]
+            .into_iter()
+            .flatten()
+            .min()
+            .unwrap_or(Duration::MAX)
+    }
+
+    /// The time left until the read after the game closed, when there is one to come.
+    fn until_last_read(&self) -> Option<Duration> {
+        let closed_at = self.closed_at.get()?;
+        Some(READ_AFTER_CLOSE.saturating_sub(closed_at.elapsed()))
     }
 
     fn due(&self) -> bool {
@@ -283,6 +306,8 @@ impl<T: Transport> Stash<T> {
 
     /// Reads the tab: searches the account's listings, then fetches those not known yet.
     pub async fn read(&self, publish: &impl Fn(StashMarks)) -> Result<(), CheckError> {
+        // A read under way when the game closes is not the last one.
+        let is_last = self.until_last_read().is_some_and(|left| left.is_zero());
         self.note.replace(Some("Reading the tab…".to_owned()));
         publish(self.marks());
         let (query_id, ids, total) = self.search_tab().await?;
@@ -326,6 +351,9 @@ impl<T: Transport> Stash<T> {
         self.price_by_name();
         self.read_at.set(Some(Instant::now()));
         self.asked.set(false);
+        if is_last {
+            self.closed_at.set(None);
+        }
         if all {
             self.read_all_at.set(Some(Instant::now()));
         }

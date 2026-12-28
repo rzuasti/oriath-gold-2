@@ -37,6 +37,8 @@ pub enum Job {
     Cancel,
     /// The game got or lost focus.
     GameFocus(bool),
+    /// The game's window opened or closed.
+    GameRunning(bool),
     /// The user looks at the stash tab.
     Stash,
 }
@@ -160,6 +162,15 @@ async fn run(
                         stash = start_stash(&config, &mut pricer, &prices_tried, &send).await;
                     }
                     None => {}
+                }
+            }
+            Job::GameRunning(running) => {
+                if stash.is_none() && !running && config.stash.is_some() {
+                    stash = start_stash(&config, &mut pricer, &prices_tried, &send).await;
+                }
+                if let Some(stash) = &stash {
+                    stash.set_focused(focused);
+                    stash.set_running(running);
                 }
             }
             Job::Stash => {

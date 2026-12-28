@@ -69,6 +69,7 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
   activation" window would lose those; it must activate on show or on a click in the panel.
 - Coordinates: `Rect` is relative to the game's output here; Win32 gives virtual-screen coordinates. Placement only
   needs both rectangles in the same space, which each backend provides.
+- `watch_game_running` (M7) maps to `SetWinEventHook` on the game window's create and destroy events.
 
 ### M0 findings
 
@@ -109,6 +110,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - **Focus:** the event socket (`.socket2.sock`). The panel hides on `activewindow>>` with another class, and on any
   `workspace>>`: while the panel holds keyboard focus, a workspace switch reports no window change. When the panel
   takes focus, Hyprland reports no `activewindow` change, so it does not hide itself.
+- **Game closed** (M7): on `openwindow>>` and `closewindow>>` the daemon looks for the game's class in `j/clients`; the
+  close event names only an address.
 - **Placement:** beside the game's side panel on the cursor's side (EE2's rule; side panel = height × 370 / 600),
   a tenth of the height down. Tested in `oriath-gold`.
 - **Latency:** item text 17 ms after the keys (one poll), panel drawn 1–2 ms later. The first show after start takes
@@ -187,10 +190,10 @@ trash_below = "1 c" # div, ex or c
 ```
 
 - **Reading** (`crates/app/src/stash.rs`): every 30 minutes while the game is focused, and on the key when the last read
-  is over 5 minutes old. A search returns 50 of the account's unpriced listings, over all public tabs: the newest first,
-  then the oldest, then by kind until all are found (listings of the same time come in any order, so the first two
-  overlap after a tab is renamed). Then only the listings not known yet are fetched; all of them again every 2 hours, to
-  find items that moved.
+  is over 5 minutes old, and once more 2 minutes after the game closes. A search returns 50 of the account's unpriced
+  listings, over all public tabs: the newest first, then the oldest, then by kind until all are found (listings of the
+  same time come in any order, so the first two overlap after a tab is renamed). Then only the listings not known yet
+  are fetched; all of them again every 2 hours, to find items that moved.
 - **Pricing:** newest first, one search and one or two pages each: about 80 s an item at the pace below. The price is
   meant to sell within a day: the cheapest instant buyout, without one or two sellers far below the rest,
   and 25% less when it has been up for a day ([decision 42](decisions.md)). Fewer than three sellers give a mark
