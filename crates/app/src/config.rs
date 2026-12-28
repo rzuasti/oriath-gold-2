@@ -2,6 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
+use og_core::prices::{Orb, Rates};
 use serde::Deserialize;
 use url::Url;
 
@@ -23,6 +24,8 @@ pub enum ConfigError {
     },
     #[error("price_service must be an https URL: {0}")]
     PriceService(String),
+    #[error("stash.trash_below must be an amount of div, ex or c, such as `1 c`: {0}")]
+    TrashBelow(String),
 }
 
 /// Settings of the trade search (owner Q8: the rest is fixed to upstream defaults).
@@ -51,6 +54,70 @@ pub struct Config {
     /// The game's window class (Proton's for PoE 2 by default).
     #[serde(default = "default_game_class")]
     pub game_class: String,
+    /// The public stash tab to price in the background; off without it.
+    #[serde(default)]
+    pub stash: Option<StashConfig>,
+}
+
+/// The stash tab to price.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StashConfig {
+    /// The account with its number: `Name#1234`.
+    pub account: String,
+    /// The tab's name.
+    pub tab: String,
+    /// A quad tab (24 cells a side).
+    #[serde(default)]
+    pub quad: bool,
+    /// The tab is in a folder, whose row of tabs moves the grid down.
+    #[serde(default)]
+    pub folder: bool,
+    /// Items worth less than this are trash: an amount of `div`, `ex` or `c`.
+    #[serde(default = "default_trash_below")]
+    pub trash_below: String,
+}
+
+fn default_trash_below() -> String {
+    "1 c".to_owned()
+}
+
+/// An amount of one orb.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Threshold {
+    amount: f64,
+    orb: Orb,
+}
+
+impl Threshold {
+    pub fn divines(self, rates: Rates) -> f64 {
+        match self.orb {
+            Orb::Divine => self.amount,
+            Orb::Exalted => self.amount / rates.exalted,
+            Orb::Chaos => self.amount / rates.chaos,
+        }
+    }
+}
+
+impl StashConfig {
+    pub fn trash_below(&self) -> Result<Threshold, ConfigError> {
+        let text = self.trash_below.trim();
+        let split = text
+            .find(|c: char| c.is_ascii_alphabetic())
+            .unwrap_or(text.len());
+        let (amount, orb) = text.split_at(split);
+        let orb = match orb {
+            "div" => Some(Orb::Divine),
+            "ex" => Some(Orb::Exalted),
+            "c" => Some(Orb::Chaos),
+            _ => None,
+        };
+        let amount = amount.trim().parse::<f64>().ok();
+        match (amount.filter(|a| a.is_finite() && *a >= 0.0), orb) {
+            (Some(amount), Some(orb)) => Ok(Threshold { amount, orb }),
+            _ => Err(ConfigError::TrashBelow(self.trash_below.clone())),
+        }
+    }
 }
 
 fn default_game_class() -> String {
@@ -160,6 +227,7 @@ mod tests {
                 budget_requests: 20,
                 budget_seconds: 180,
                 game_class: "steam_app_2694490".into(),
+                stash: None,
             }
         );
     }
@@ -183,6 +251,52 @@ mod tests {
         assert!(url("http://prices.example/").is_err());
         assert!(url("https://prices.example/p?t=1").is_err());
         assert!(url("not a url").is_err());
+    }
+
+    #[test]
+    fn the_stash_needs_an_account_and_a_tab() {
+        let stash = |rest: &str| Config::parse(&format!("league = \"Standard\"\n[stash]\n{rest}"));
+        let read = stash("account = \"Name#1234\"\ntab = \"loot\"\nquad = true")
+            .unwrap()
+            .stash
+            .unwrap();
+        assert_eq!(
+            read,
+            StashConfig {
+                account: "Name#1234".into(),
+                tab: "loot".into(),
+                quad: true,
+                folder: false,
+                trash_below: "1 c".into(),
+            }
+        );
+        assert!(stash("tab = \"loot\"").is_err());
+        assert!(stash("account = \"Name#1234\"\ntab = \"loot\"\nsize = 1").is_err());
+    }
+
+    #[test]
+    fn the_trash_threshold_is_an_amount_of_an_orb() {
+        let rates = Rates {
+            exalted: 400.0,
+            chaos: 25.0,
+        };
+        let divines = |text: &str| {
+            StashConfig {
+                account: String::new(),
+                tab: String::new(),
+                quad: false,
+                folder: false,
+                trash_below: text.into(),
+            }
+            .trash_below()
+            .map(|t| t.divines(rates))
+        };
+        assert_eq!(divines("1 c").unwrap(), 0.04);
+        assert_eq!(divines("2ex").unwrap(), 0.005);
+        assert_eq!(divines("0.5 div").unwrap(), 0.5);
+        for bad in ["", "5", "c", "-1 c", "1 orb", "nan c"] {
+            assert!(divines(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

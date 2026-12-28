@@ -6,7 +6,9 @@ mod render;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use smithay_client_toolkit::compositor::{CompositorHandler, CompositorState, FrameCallbackData};
+use smithay_client_toolkit::compositor::{
+    CompositorHandler, CompositorState, FrameCallbackData, Region,
+};
 use smithay_client_toolkit::output::{OutputHandler, OutputState};
 use smithay_client_toolkit::reexports::client::globals::registry_queue_init;
 use smithay_client_toolkit::reexports::client::protocol::{
@@ -36,7 +38,17 @@ use render::Renderer;
 /// The compositor sent events. Made on the Wayland reader thread; hand it to [`Overlay::dispatch`].
 pub struct OverlayWake(());
 
-/// One panel on the overlay layer, holding keyboard focus while shown.
+/// How a panel takes part in input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// Holds keyboard focus while shown.
+    Focused,
+    /// Takes no input: keys and clicks go to the window below.
+    ClickThrough,
+}
+
+/// One panel on the overlay layer: focused while shown ([`Overlay::new`]) or only drawn
+/// ([`Overlay::click_through`]).
 ///
 /// The panel and its GPU device are made on the first show and kept: hiding unmaps the surface.
 pub struct Overlay {
@@ -49,6 +61,20 @@ pub struct Overlay {
 impl Overlay {
     /// Connects to the compositor. `wake` runs on the Wayland reader thread whenever events arrive.
     pub fn new(wake: impl Fn(OverlayWake) + Send + 'static) -> Result<Self, PlatformError> {
+        Self::connect(Mode::Focused, wake)
+    }
+
+    /// A panel that takes no key and no click, placed from the output's edges (over any bar).
+    pub fn click_through(
+        wake: impl Fn(OverlayWake) + Send + 'static,
+    ) -> Result<Self, PlatformError> {
+        Self::connect(Mode::ClickThrough, wake)
+    }
+
+    fn connect(
+        mode: Mode,
+        wake: impl Fn(OverlayWake) + Send + 'static,
+    ) -> Result<Self, PlatformError> {
         let wayland = |error: String| PlatformError::Backend(format!("Wayland: {error}"));
         let conn = Connection::connect_to_env().map_err(|e| wayland(e.to_string()))?;
         let (globals, mut queue) =
@@ -67,6 +93,7 @@ impl Overlay {
             pointer: None,
             conn: conn.clone(),
             qh,
+            mode,
             panel: None,
             repaint_after: None,
         };
@@ -202,6 +229,7 @@ struct State {
     pointer: Option<WlPointer>,
     conn: Connection,
     qh: QueueHandle<State>,
+    mode: Mode,
     panel: Option<Panel>,
     /// egui asked for a frame after this long (a countdown); the owner of the event loop wakes the panel then.
     repaint_after: Option<Duration>,
@@ -243,8 +271,19 @@ impl State {
         layer.set_anchor(Anchor::TOP | Anchor::LEFT);
         layer.set_margin(top, 0, 0, left);
         layer.set_size(width, height);
-        // The game holds a pointer constraint while focused; taking focus releases it (decision 25).
-        layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive);
+        match self.mode {
+            // The game holds a pointer constraint while focused; taking focus releases it (decision 25).
+            Mode::Focused => layer.set_keyboard_interactivity(KeyboardInteractivity::Exclusive),
+            Mode::ClickThrough => {
+                layer.set_keyboard_interactivity(KeyboardInteractivity::None);
+                layer.set_exclusive_zone(-1);
+                let nowhere = Region::new(&self.compositor)
+                    .map_err(|e| PlatformError::Backend(format!("Wayland region: {e}")))?;
+                layer
+                    .wl_surface()
+                    .set_input_region(Some(nowhere.wl_region()));
+            }
+        }
         layer.commit();
         let renderer = Renderer::new(&self.conn, layer.wl_surface())?;
         tracing::info!(elapsed = ?started.elapsed(), "panel created");

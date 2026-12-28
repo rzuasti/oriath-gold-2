@@ -7,7 +7,7 @@ use std::time::{Instant, SystemTime};
 use og_core::trade::client::TradeError;
 use og_platform::hyprland::{Hyprland, Overlay, OverlayWake};
 use og_platform::{Platform, PlatformError, Rect};
-use og_ui::{Action, Header, Panel, Results, Status};
+use og_ui::{Action, Header, Panel, Results, StashMarks, Status};
 
 use crate::config::{self, Config, ConfigError};
 use crate::history::History;
@@ -18,6 +18,7 @@ use crate::worker::{self, Job, Update};
 
 enum Event {
     Overlay(OverlayWake),
+    Marks(OverlayWake),
     Request(Request, Instant),
     Copied(Result<ItemCopy, PlatformError>),
     GameFocus(bool),
@@ -52,11 +53,19 @@ enum View {
 
 pub fn run() -> Result<(), DaemonError> {
     let config = Config::load()?;
+    if let Some(stash) = &config.stash {
+        stash.trash_below()?;
+    }
+    let in_folder = config.stash.as_ref().is_some_and(|stash| stash.folder);
     let history = History::new(config::state_dir()?);
     let (tx, rx) = mpsc::channel();
     let wake_tx = tx.clone();
     let mut overlay = Overlay::new(move |wake| {
         let _ = wake_tx.send(Event::Overlay(wake));
+    })?;
+    let marks_tx = tx.clone();
+    let mut marks_overlay = Overlay::click_through(move |wake| {
+        let _ = marks_tx.send(Event::Marks(wake));
     })?;
     let request_tx = tx.clone();
     socket::listen(&socket::default_path()?, move |request| {
@@ -73,10 +82,16 @@ pub fn run() -> Result<(), DaemonError> {
     let jobs = worker::spawn(config, history, move |update| {
         let _ = worker_tx.send(Event::Worker(update));
     });
+    if let Ok(Some(_)) = platform.focused_game_window() {
+        let _ = jobs.send(Job::GameFocus(true));
+    }
     tracing::info!("daemon ready");
 
     let mut daemon = Daemon {
         overlay: &mut overlay,
+        marks_overlay: &mut marks_overlay,
+        marks: StashMarks::default(),
+        in_folder,
         platform: &platform,
         jobs: &jobs,
         view: None,
@@ -107,6 +122,11 @@ pub fn run() -> Result<(), DaemonError> {
 
 struct Daemon<'a> {
     overlay: &'a mut Overlay,
+    /// The prices over the stash tab: only drawn, the game keeps every key and click.
+    marks_overlay: &'a mut Overlay,
+    marks: StashMarks,
+    /// The stash tab is in a folder.
+    in_folder: bool,
     platform: &'a Arc<Hyprland>,
     jobs: &'a tokio::sync::mpsc::UnboundedSender<Job>,
     view: Option<View>,
@@ -133,7 +153,11 @@ impl Daemon<'_> {
                     });
                 }
             }
-            Event::Request(Request::Hide, _) => self.hide(),
+            Event::Request(Request::Hide, _) => {
+                self.hide();
+                self.marks_overlay.hide();
+            }
+            Event::Request(Request::Stash, _) => self.toggle_marks(),
             Event::Copied(result) => {
                 self.copying = false;
                 match result {
@@ -156,10 +180,19 @@ impl Daemon<'_> {
             }
             Event::Worker(update) => self.update(update),
             Event::GameFocus(focused) => {
+                self.send(Job::GameFocus(focused));
+                if !focused {
+                    self.marks_overlay.hide();
+                }
                 if !focused && self.overlay.is_visible() {
                     tracing::info!("the game lost focus");
                     self.hide();
                 }
+            }
+            Event::Marks(wake) => {
+                let marks = &self.marks;
+                self.marks_overlay
+                    .dispatch(wake, &mut |ui| og_ui::stash_marks(ui, marks));
             }
             Event::Overlay(wake) => {
                 let mut actions = Vec::new();
@@ -202,6 +235,44 @@ impl Daemon<'_> {
                     self.redraw();
                 }
             }
+            Update::Stash(marks) => {
+                self.marks = marks;
+                if self.marks_overlay.is_visible() {
+                    let marks = &self.marks;
+                    self.marks_overlay
+                        .redraw(&mut |ui| og_ui::stash_marks(ui, marks));
+                }
+            }
+        }
+    }
+
+    /// Shows or hides the marks over the stash. Nothing is sent to the game or read from it but its window's place.
+    fn toggle_marks(&mut self) {
+        if self.marks_overlay.is_visible() {
+            self.marks_overlay.hide();
+            return;
+        }
+        let game = match self.platform.focused_game_window() {
+            Ok(Some(game)) => game,
+            Ok(None) => {
+                tracing::info!("the game is not focused");
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "no game window");
+                return;
+            }
+        };
+        self.send(Job::Stash);
+        let place = placement::stash_marks(game, self.in_folder);
+        let marks = &self.marks;
+        let shown =
+            self.marks_overlay
+                .show(place.x, place.y, place.width, place.height, &mut |ui| {
+                    og_ui::stash_marks(ui, marks)
+                });
+        if let Err(error) = shown {
+            tracing::warn!(%error, "stash prices not shown");
         }
     }
 
@@ -312,7 +383,9 @@ fn status(found: Result<Box<Found>, CheckError>) -> Status {
             },
             Found::Exchange { outcome, .. } => Results::Offers(outcome),
         }),
-        Err(CheckError::Trade(TradeError::RateLimited { until })) => Status::RateLimited { until },
+        Err(CheckError::Trade(TradeError::RateLimited { until, .. })) => {
+            Status::RateLimited { until }
+        }
         Err(error) => Status::Failed(error.to_string()),
     }
 }

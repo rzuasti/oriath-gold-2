@@ -11,6 +11,7 @@ pub mod filters;
 pub mod item;
 pub mod parser;
 pub mod prices;
+pub mod stash;
 pub mod trade;
 
 /// The item fixtures of the integration tests, for unit tests too.

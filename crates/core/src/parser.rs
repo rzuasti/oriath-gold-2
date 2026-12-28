@@ -5,7 +5,7 @@
 //! reads at most one section, and a section is read by at most one step.
 
 mod header;
-mod labels;
+pub(crate) mod labels;
 mod lookup;
 mod modifiers;
 mod properties;

@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use crate::check::stat_summary;
 use crate::pricer::{CheckError, Checked, Found};
 
-/// The log is moved to `checks.old.jsonl` at this size, replacing the one before: about 1,500 searched checks.
+/// A log is moved to `<name>.old.jsonl` at this size, replacing the one before: about 1,500 searched checks.
 const MAX_BYTES: u64 = 10 * 1024 * 1024;
 
 pub struct History {
@@ -25,8 +25,17 @@ pub struct History {
 impl History {
     /// Logs to `checks.jsonl` in this folder.
     pub fn new(dir: PathBuf) -> Self {
+        Self::named(dir, "checks.jsonl")
+    }
+
+    /// Logs the items of the stash tab to `stash.jsonl` in this folder.
+    pub fn of_stash(dir: PathBuf) -> Self {
+        Self::named(dir, "stash.jsonl")
+    }
+
+    fn named(dir: PathBuf, name: &str) -> Self {
         Self {
-            path: dir.join("checks.jsonl"),
+            path: dir.join(name),
             max_bytes: MAX_BYTES,
         }
     }

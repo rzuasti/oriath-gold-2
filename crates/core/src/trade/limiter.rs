@@ -52,6 +52,24 @@ pub struct Budget {
     pub window: Duration,
 }
 
+/// The part of every limit, the site's and our own, a caller may fill, in percent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Share(u32);
+
+impl Share {
+    pub const ALL: Self = Self(100);
+
+    /// `percent` is held to 1–100.
+    pub fn percent(percent: u32) -> Self {
+        Self(percent.clamp(1, 100))
+    }
+
+    /// The part of `max`, at least 1.
+    fn of(self, max: usize) -> usize {
+        (max * self.0 as usize / 100).max(1)
+    }
+}
+
 /// When a request may be sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wait {
@@ -101,22 +119,23 @@ impl Rule {
         }
     }
 
-    /// When the rule allows one more hit.
-    fn earliest(&mut self, now: SystemTime) -> SystemTime {
+    /// When the rule allows one more hit within `share` of its maximum.
+    fn earliest(&mut self, share: Share, now: SystemTime) -> SystemTime {
         self.prune(now);
         let count = self.hits.len();
-        if count < self.max as usize {
+        let max = share.of(self.max as usize);
+        if count < max {
             return now;
         }
         // The hit that must leave the window for the count to drop below the maximum.
-        self.hits[count - self.max as usize] + self.window + WINDOW_MARGIN
+        self.hits[count - max] + self.window + WINDOW_MARGIN
     }
 }
 
 impl Limits {
-    fn wait(&mut self, endpoint: Endpoint, now: SystemTime) -> Wait {
+    fn wait(&mut self, endpoint: Endpoint, share: Share, now: SystemTime) -> Wait {
         let mut earliest = self.restricted_until.map_or(now, |until| until.max(now));
-        earliest = earliest.max(self.within_budget(endpoint, now));
+        earliest = earliest.max(self.within_budget(endpoint, share, now));
         let Some(policy) = self
             .endpoint_policy
             .get(&endpoint)
@@ -134,7 +153,7 @@ impl Limits {
             earliest = earliest.max(until);
         }
         for rule in &mut policy.rules {
-            earliest = earliest.max(rule.earliest(now));
+            earliest = earliest.max(rule.earliest(share, now));
         }
         if earliest > now {
             Wait::Until(earliest)
@@ -143,12 +162,12 @@ impl Limits {
         }
     }
 
-    /// When the budget allows `endpoint` a request.
-    fn within_budget(&self, endpoint: Endpoint, now: SystemTime) -> SystemTime {
+    /// When `share` of the budget allows `endpoint` a request.
+    fn within_budget(&self, endpoint: Endpoint, share: Share, now: SystemTime) -> SystemTime {
         let (Some(budget), Some(needed)) = (self.budget, endpoint.budgeted()) else {
             return now;
         };
-        let max = budget.requests as usize;
+        let max = share.of(budget.requests as usize);
         let window = budget.window + WINDOW_MARGIN;
         let recent = self.sent.partition_point(|sent| *sent + window <= now);
         let count = self.sent.len() - recent;
@@ -377,12 +396,23 @@ impl Limiter {
         endpoint: Endpoint,
         refuse_after: Option<Duration>,
     ) -> Result<Permit<'_>, RateLimited> {
+        self.acquire_within(Share::ALL, endpoint, refuse_after)
+            .await
+    }
+
+    /// The same within a share of the limits, which leaves the rest to other callers.
+    pub async fn acquire_within(
+        &self,
+        share: Share,
+        endpoint: Endpoint,
+        refuse_after: Option<Duration>,
+    ) -> Result<Permit<'_>, RateLimited> {
         loop {
             let changed = self.changed.notified();
             let now = self.clock.now();
             let wait = {
                 let mut limits = self.lock();
-                let wait = limits.wait(endpoint, now);
+                let wait = limits.wait(endpoint, share, now);
                 if wait == Wait::Now {
                     limits.send(endpoint, now);
                 }
@@ -678,6 +708,36 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
+    async fn a_share_leaves_the_rest_of_every_limit_free() {
+        let share = Share::percent(70);
+        let refuse = Some(SECOND);
+        // The site's rule: 3 of 5.
+        let limiter = Limiter::new();
+        let permit = limiter.acquire(Endpoint::Search, refuse).await.unwrap();
+        permit.finish(&ip_rule(5, 10, 3));
+        assert!(
+            limiter
+                .acquire_within(share, Endpoint::Search, refuse)
+                .await
+                .is_err()
+        );
+        drop(limiter.acquire(Endpoint::Search, refuse).await.unwrap());
+
+        // Our budget: 14 of 20, with room for a search's first page.
+        let limiter = Limiter::new().with_budget(Budget {
+            requests: 20,
+            window: 180 * SECOND,
+        });
+        let mut sent = 0;
+        while let Ok(permit) = limiter.acquire_within(share, Endpoint::Fetch, refuse).await {
+            drop(permit);
+            sent += 1;
+        }
+        assert_eq!(sent, 14);
+        drop(limiter.acquire(Endpoint::Search, refuse).await.unwrap());
+    }
+
+    #[tokio::test(start_paused = true)]
     async fn retry_after_and_restrictions_hold_requests_back() {
         let limiter = Limiter::new();
         let permit = limiter.acquire(Endpoint::Search, None).await.unwrap();
@@ -798,7 +858,7 @@ mod tests {
         let now = SystemTime::now();
         limits.update(Endpoint::Search, &ip_rule(3, 10, 3), now);
         assert_eq!(
-            limits.wait(Endpoint::Search, now),
+            limits.wait(Endpoint::Search, Share::ALL, now),
             Wait::Until(now + 10 * SECOND + WINDOW_MARGIN)
         );
     }

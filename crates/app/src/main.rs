@@ -17,6 +17,8 @@ mod prices;
 mod recent;
 mod record;
 mod socket;
+mod stash;
+mod stash_command;
 mod worker;
 
 use socket::Request;
@@ -45,6 +47,12 @@ enum Command {
     },
     /// Hide the overlay (sent to the running daemon).
     Hide,
+    /// Show or hide the prices over the open stash tab (sent to the running daemon). With `--json`, read the tab from
+    /// the trade site once, without searching its items, and print it instead.
+    Stash {
+        #[arg(long)]
+        json: bool,
+    },
     /// Parse copied item text and print the item as JSON. Reads stdin when no file is given.
     Parse { file: Option<PathBuf> },
 }
@@ -67,6 +75,8 @@ fn main() -> ExitCode {
         } => check::run(file.as_deref(), record).map_err(Into::into),
         Command::Check { .. } => send(Request::Check),
         Command::Hide => send(Request::Hide),
+        Command::Stash { json: true } => stash_command::run().map_err(Into::into),
+        Command::Stash { json: false } => send(Request::Stash),
         Command::Parse { file } => parse::run(file.as_deref()).map_err(Into::into),
     };
     match result {

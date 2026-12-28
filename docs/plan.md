@@ -223,9 +223,23 @@ Exit:
 - [x] [Runbook](runbook.md): data refresh for a patch or a new league (sync, test, fix, release)
 - [x] `cargo-deny` for licenses and advisories, in `scripts/check.sh`
 - [ ] First tagged release, `0.1.0`, after the week of play ([steps](runbook.md#release), #10)
-- [ ] Remove EE2 from the dotfiles
+- [x] Remove EE2 from the dotfiles
 
 Exit: one patch and one league start handled with the runbook alone.
+
+## M7 — Stash prices
+
+Before M6, at the owner's ask (2026-12-28). How it works: [stash prices](architecture.md#stash-prices).
+
+- [x] Account search and listings with their place in the stash; listing to item text (from Kalandra)
+- [x] Background share of the request limits
+- [x] Background job: read the tab, price each item, keep the prices across restarts
+- [x] Marks over the tab, click-through; `oriath-gold stash` and `stash --json`
+- [ ] Check in the game: the marks sit on the cells, keys and clicks reach the game, Super+D works over them
+- [ ] A few hours of play without a block from the trade site
+- [x] Bind Super+F in the dotfiles
+
+Exit: a full dump tab priced and sorted with the marks alone.
 
 ## M6 — Windows
 
@@ -243,7 +257,7 @@ Exit: the M4 checklist passes on Windows with the game in windowed fullscreen.
 - Sign-in (`POESESSID`, then a webview) for per-account rate limits
 - More languages
 - Widgets (timers, images, item search)
-- Stash pricing and anything else that needs screen reading (grey area under GGG's rules; decide then)
+- Anything that needs screen reading (grey area under GGG's rules; decide then)
 - An X11 backend for other Linux desktops
 
 ## Every patch and league

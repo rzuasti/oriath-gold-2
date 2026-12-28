@@ -172,6 +172,35 @@ machine only.
 To replay the last check: `jq -rs 'map(select(.event == "check")) | last | .text' checks.jsonl | oriath-gold parse`. The
 same text, saved as a fixture, is the start of the test for a misparsed or mispriced item.
 
+## Stash prices
+
+Off unless the config has a `[stash]` table. The tab must be public and its items without a price: they are read from
+the trade site, never from the game.
+
+```toml
+[stash]
+account = "Name#1234"
+tab = "dump"
+quad = false        # 24 cells a side
+folder = false      # the tab is in a folder
+trash_below = "1 c" # div, ex or c
+```
+
+- **Reading** (`crates/app/src/stash.rs`): every 10 minutes while the game is focused, and on the key when the last read
+  is over a minute old. A search returns 50 of the account's unpriced listings, over all public tabs: the newest first,
+  then the oldest, then by kind until all are found (listings of the same time come in any order, so the first two
+  overlap after a tab is renamed). Then only the listings not known yet are fetched; all of them again every hour, to
+  find items that moved.
+- **Pricing:** newest first, one search and one or two pages each: about 26 s an item at the default budget. No estimate
+  gives a mark without a price, never a trash can. A price stays as long as the item does.
+- **Limits:** the background client shares the limiter and fills 70% of every rule and of our budget
+  ([decision 41](decisions.md)).
+- **Marks:** `oriath-gold stash` shows or hides them on a second layer surface that takes no key and no click. Yellow: a
+  price; red with a trash can: worth less than `trash_below`; blue: not priced yet; dashed: no price.
+- **Files**, in `~/.local/state/oriath-gold/`: `stash.json` (the items and their prices) and `stash.jsonl` (every search,
+  as the [check log](#check-log)).
+- `oriath-gold stash --json` reads the tab once and prints it, without searching its items. It contacts the trade site.
+
 ## Testing in the game
 
 The game runs on another machine than the one developing. `scripts/deploy.sh [host]` (default `umbu`):
@@ -207,6 +236,7 @@ What the dotfiles add (M4; the owner makes these changes):
 
    ```lua
    hl.bind("SUPER + D", hl.dsp.exec_cmd("oriath-gold check"))
+   hl.bind("SUPER + F", hl.dsp.exec_cmd("oriath-gold stash"))
    hl.layer_rule({ match = { namespace = "^oriath-gold$" }, no_anim = true })
    ```
 
@@ -223,7 +253,8 @@ The project is AGPL-3.0-only and contains ported code under two licenses.
 - AGPL sources: Kalandra. Take only what [port-scope](port-scope.md) lists (decisions 5 and 26).
 - Synced data keeps its origin in `data/PROVENANCE`.
 - Pinned references: EE2 `a025aebee21c7cda8076186806df482bba791204`, Kalandra
-  `32381f70069ef7021dad83526360d75bbadbcad9`. Update the pins here when porting from a newer commit.
+  `32381f70069ef7021dad83526360d75bbadbcad9` (stash prices: `584d817`). Update the pins here when
+  porting from a newer commit.
 - Ports are redesigned, not translated ([porting process](plan.md#porting-process)). The header still applies: the
   code remains derived from its source.
 
@@ -407,3 +438,12 @@ Prices (M3):
   result); the user's own listings are not left out (no account name in the config); listing times are read by a
   strict parser of the site's one format; every ask weighs the same when every age is 0 (Kalandra's weights are all
   0 then, which gives the second cheapest). No estimate for exchange offers or stackables, as Kalandra.
+
+Stash prices (M7, from Kalandra `app/renderer/src/web/stash-prices/`):
+
+- The marks go where the config says the grid is; Kalandra finds the open tab in a screenshot, and hides the marks when
+  the tab changes.
+- Uniques, tablets and waystones are searched, uniques by every roll that varies; Kalandra takes the price file's price.
+- Requests are paced by our limiter at 70% of every limit; no sign-in (the account search works without one).
+- Prices are kept on disk for as long as the item stays in the tab.
+- Listings that the newest and the oldest search both miss are searched by kind.

@@ -3,6 +3,7 @@
 // TradeData.ts (the requests) @ a025aebe (MIT).
 //! Requests to the trade site, each through the rate limiter; responses checked as untrusted input.
 
+use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
@@ -12,7 +13,8 @@ use super::api::{
     ErrorBody, ExchangeRequest, ExchangeResponse, FetchResponse, League, LeaguesResponse, Listing,
     Offer, SearchRequest, SearchResponse,
 };
-use super::limiter::{Endpoint, Headers, Limiter, RateLimited};
+use super::limiter::{Endpoint, Headers, Limiter, RateLimited, Share};
+use super::own::{self, OwnListing};
 use super::transport::{Method, Request, Transport, TransportError};
 
 const SITE: &str = "https://www.pathofexile.com";
@@ -27,7 +29,11 @@ const DATA_BODY_LIMIT: usize = 8 * 1024 * 1024;
 #[derive(Debug, thiserror::Error)]
 pub enum TradeError {
     #[error("rate limited until {until:?}")]
-    RateLimited { until: SystemTime },
+    RateLimited {
+        until: SystemTime,
+        /// The site refused a request, rather than our limiter holding it back.
+        by_site: bool,
+    },
     #[error("trade site error {code} (HTTP {status}): {message}")]
     Site {
         status: u16,
@@ -50,18 +56,33 @@ impl From<RateLimited> for TradeError {
     fn from(limited: RateLimited) -> Self {
         Self::RateLimited {
             until: limited.until,
+            by_site: false,
         }
     }
 }
 
 pub struct Client<T> {
-    transport: T,
-    limiter: Limiter,
+    transport: Arc<T>,
+    limiter: Arc<Limiter>,
+    share: Share,
 }
 
 impl<T: Transport> Client<T> {
     pub fn new(transport: T, limiter: Limiter) -> Self {
-        Self { transport, limiter }
+        Self {
+            transport: Arc::new(transport),
+            limiter: Arc::new(limiter),
+            share: Share::ALL,
+        }
+    }
+
+    /// A client over the same limiter that fills only `share` of the limits.
+    pub fn within(&self, share: Share) -> Self {
+        Self {
+            transport: Arc::clone(&self.transport),
+            limiter: Arc::clone(&self.limiter),
+            share,
+        }
     }
 
     pub fn limiter(&self) -> &Limiter {
@@ -107,6 +128,14 @@ impl<T: Transport> Client<T> {
         league: &str,
         request: &SearchRequest,
     ) -> Result<SearchResponse, TradeError> {
+        self.search_body(league, request).await
+    }
+
+    async fn search_body(
+        &self,
+        league: &str,
+        request: &impl Serialize,
+    ) -> Result<SearchResponse, TradeError> {
         let url = api_url(&["search", league]);
         let body = self
             .send(
@@ -140,6 +169,25 @@ impl<T: Transport> Client<T> {
         ids: &[String],
         wait_limit: Option<Duration>,
     ) -> Result<Vec<Listing>, TradeError> {
+        let Some(body) = self.fetch_body(query_id, ids, wait_limit).await? else {
+            return Ok(Vec::new());
+        };
+        let response: FetchResponse = serde_json::from_slice(&body)?;
+        Ok(response
+            .result
+            .into_iter()
+            .flatten()
+            .map(Listing::from)
+            .collect())
+    }
+
+    /// `None` when no id is one the site gives.
+    async fn fetch_body(
+        &self,
+        query_id: &str,
+        ids: &[String],
+        wait_limit: Option<Duration>,
+    ) -> Result<Option<Vec<u8>>, TradeError> {
         let ids: Vec<&str> = ids
             .iter()
             .map(String::as_str)
@@ -147,7 +195,7 @@ impl<T: Transport> Client<T> {
             .take(FETCH_PAGE)
             .collect();
         if ids.is_empty() || !valid_id(query_id) {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let mut url = api_url(&["fetch", &ids.join(",")]);
         url.query_pairs_mut().append_pair("query", query_id);
@@ -161,13 +209,35 @@ impl<T: Transport> Client<T> {
                 BODY_LIMIT,
             )
             .await?;
-        let response: FetchResponse = serde_json::from_slice(&body)?;
-        Ok(response
-            .result
-            .into_iter()
-            .flatten()
-            .map(Listing::from)
-            .collect())
+        Ok(Some(body))
+    }
+
+    /// Searches an account's listings without a price, of one of [`own::CATEGORIES`] or all, newest or oldest first.
+    pub async fn own_listings(
+        &self,
+        league: &str,
+        account: &str,
+        category: Option<&str>,
+        oldest_first: bool,
+    ) -> Result<SearchResponse, TradeError> {
+        self.search_body(league, &own::search(account, category, oldest_first))
+            .await
+    }
+
+    /// The listings of up to [`FETCH_PAGE`] ids that are still for sale without a price, with their place in the
+    /// stash.
+    pub async fn fetch_own(
+        &self,
+        query_id: &str,
+        ids: &[String],
+    ) -> Result<Vec<OwnListing>, TradeError> {
+        let Some(body) = self
+            .fetch_body(query_id, ids, Some(SEARCH_WAIT_LIMIT))
+            .await?
+        else {
+            return Ok(Vec::new());
+        };
+        own::read(&body).map_err(Into::into)
     }
 
     /// Bulk exchange offers, as listed; refused like a search.
@@ -209,7 +279,13 @@ impl<T: Transport> Client<T> {
         body: Option<Vec<u8>>,
         body_limit: usize,
     ) -> Result<Vec<u8>, TradeError> {
-        let permit = self.limiter.acquire(endpoint, wait_limit).await?;
+        // In the background a page waits its turn: refusing it would waste the search it belongs to.
+        let wait_limit =
+            wait_limit.filter(|_| endpoint != Endpoint::Fetch || self.share == Share::ALL);
+        let permit = self
+            .limiter
+            .acquire_within(self.share, endpoint, wait_limit)
+            .await?;
         tracing::debug!(?endpoint, path = url.path(), "trade request");
         // On a transport error the permit is dropped unfinished: the endpoint is free again.
         let response = self
@@ -232,6 +308,7 @@ impl<T: Transport> Client<T> {
             tracing::warn!(?sent, "requests sent in the last 1, 2, 3, 5 and 10 minutes");
             return Err(TradeError::RateLimited {
                 until: restricted.unwrap_or_else(SystemTime::now),
+                by_site: true,
             });
         }
         if let Ok(ErrorBody { error }) = serde_json::from_slice::<ErrorBody>(&response.body) {

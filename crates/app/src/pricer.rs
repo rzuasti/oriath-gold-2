@@ -11,10 +11,11 @@ use og_core::filters::{self, FilterOptions, ItemFilters, Presets, StatFilter};
 use og_core::item::{Item, ItemCategory, Rarity};
 use og_core::parser::{self, ParseError};
 use og_core::prices::{self, PriceKey};
-use og_core::trade::api::{ExchangeRequest, SearchRequest};
+use og_core::trade::api::{ExchangeRequest, SearchRequest, SearchResponse};
 use og_core::trade::check::{ExchangeResult, SearchOutcome};
 use og_core::trade::client::{Client, DataList, TradeError};
-use og_core::trade::limiter::{Budget, Limiter, LimiterState};
+use og_core::trade::limiter::{Budget, Limiter, LimiterState, Share};
+use og_core::trade::own::OwnListing;
 use og_core::trade::query::{self, QueryError, QueryRefs, TradeOptions};
 use og_core::trade::transport::{HttpTransport, Transport};
 use serde::Serialize;
@@ -106,9 +107,14 @@ pub enum Found {
     },
 }
 
+/// The part of every request limit that background searches may fill (decision 41).
+const BACKGROUND_PERCENT: u32 = 70;
+
 /// Runs price checks: owns the game data, the trade client and its limits, and the price file.
 pub struct Pricer<T> {
     client: Client<T>,
+    /// The same client for searches nobody waits for.
+    background: Client<T>,
     data: GameData,
     trade_data: Option<TradeData>,
     refs: QueryRefs,
@@ -142,6 +148,7 @@ impl<T: Transport> Pricer<T> {
         let data = GameData::embedded()?;
         let refs = QueryRefs::new(&data)?;
         Ok(Self {
+            background: client.within(Share::percent(BACKGROUND_PERCENT)),
             client,
             data,
             trade_data,
@@ -208,7 +215,9 @@ impl<T: Transport> Pricer<T> {
         filters: &ItemFilters,
         stats: &[StatFilter],
     ) -> Result<Found, CheckError> {
-        let found = self.search_with(text, filters, stats, false).await;
+        let found = self
+            .search_with(&self.client, text, filters, stats, false)
+            .await;
         self.save_limits();
         found
     }
@@ -220,26 +229,81 @@ impl<T: Transport> Pricer<T> {
         filters: &ItemFilters,
         stats: &[StatFilter],
     ) -> Result<Found, CheckError> {
-        let found = self.search_with(text, filters, stats, true).await;
+        let found = self
+            .search_with(&self.client, text, filters, stats, true)
+            .await;
         self.save_limits();
         found
     }
 
+    /// The same search, leaving part of every limit to the user's own checks.
+    pub async fn search_in_background(
+        &self,
+        text: &str,
+        filters: &ItemFilters,
+        stats: &[StatFilter],
+    ) -> Result<Found, CheckError> {
+        let found = self
+            .search_with(&self.background, text, filters, stats, false)
+            .await;
+        self.save_limits();
+        found
+    }
+
+    /// Whether these filters ask the exchange, whose offers give no estimate.
+    pub fn trades_in_bulk(&self, text: &str, stats: &[StatFilter]) -> Result<bool, CheckError> {
+        Ok(query::uses_exchange(&self.parse(text)?, stats))
+    }
+
+    /// The account's listings without a price, in the background.
+    pub async fn own_listings(
+        &self,
+        account: &str,
+        category: Option<&str>,
+        oldest_first: bool,
+    ) -> Result<SearchResponse, CheckError> {
+        self.check_league(&self.background).await?;
+        let found = self
+            .background
+            .own_listings(&self.league, account, category, oldest_first)
+            .await;
+        self.save_limits();
+        Ok(found?)
+    }
+
+    /// Up to 10 of them, with their place in the stash.
+    pub async fn fetch_own(
+        &self,
+        query_id: &str,
+        ids: &[String],
+    ) -> Result<Vec<OwnListing>, CheckError> {
+        let listings = self.background.fetch_own(query_id, ids).await;
+        self.save_limits();
+        Ok(listings?)
+    }
+
+    /// Checks once that the trade site has the league.
+    async fn check_league(&self, client: &Client<T>) -> Result<(), CheckError> {
+        if !self.league_listed.get() {
+            let listed = client.leagues().await?;
+            if !listed.iter().any(|l| l.id == self.league) && !is_private(&self.league) {
+                return Err(TradeError::LeagueNotListed(self.league.clone()).into());
+            }
+            self.league_listed.set(true);
+        }
+        Ok(())
+    }
+
     async fn search_with(
         &self,
+        client: &Client<T>,
         text: &str,
         filters: &ItemFilters,
         stats: &[StatFilter],
         more: bool,
     ) -> Result<Found, CheckError> {
         let item = self.parse(text)?;
-        if !self.league_listed.get() {
-            let listed = self.client.leagues().await?;
-            if !listed.iter().any(|l| l.id == self.league) && !is_private(&self.league) {
-                return Err(TradeError::LeagueNotListed(self.league.clone()).into());
-            }
-            self.league_listed.set(true);
-        }
+        self.check_league(client).await?;
         let league = &self.league;
         let found = if query::uses_exchange(&item, stats)
             && let Some(request) = query::build_exchange(&item, filters)
@@ -248,8 +312,7 @@ impl<T: Transport> Pricer<T> {
             let outcome = match self.recent_exchanges.get(&key, Instant::now()) {
                 Some(outcome) => outcome,
                 None => {
-                    let outcome =
-                        og_core::trade::check::exchange(&self.client, league, &request).await?;
+                    let outcome = og_core::trade::check::exchange(client, league, &request).await?;
                     self.recent_exchanges
                         .keep(key, outcome.clone(), Instant::now());
                     outcome
@@ -262,15 +325,14 @@ impl<T: Transport> Pricer<T> {
             let mut outcome = match self.recent_searches.get(&key, Instant::now()) {
                 Some(outcome) => outcome,
                 None => {
-                    let outcome =
-                        og_core::trade::check::search(&self.client, league, &request).await?;
+                    let outcome = og_core::trade::check::search(client, league, &request).await?;
                     self.recent_searches
                         .keep(key.clone(), outcome.clone(), Instant::now());
                     outcome
                 }
             };
             if more {
-                og_core::trade::check::more(&self.client, &mut outcome).await?;
+                og_core::trade::check::more(client, &mut outcome).await?;
                 self.recent_searches.update(&key, outcome.clone());
             }
             // Kalandra estimates no stackable: its listings ask per stack.
@@ -442,7 +504,7 @@ fn entries(body: &str) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::history::History;
     use std::sync::Mutex;
@@ -500,7 +562,7 @@ mod tests {
         }
     }
 
-    fn config(smart_defaults: bool) -> Config {
+    pub(crate) fn config(smart_defaults: bool) -> Config {
         Config {
             league: "Conquerors of Wraeclast".into(),
             smart_defaults,
@@ -510,11 +572,12 @@ mod tests {
             budget_requests: 20,
             budget_seconds: 180,
             game_class: String::new(),
+            stash: None,
         }
     }
 
     /// Folders with empty, fresh trade lists, so nothing is downloaded.
-    fn dirs(name: &str) -> Dirs {
+    pub(crate) fn dirs(name: &str) -> Dirs {
         let root = std::env::temp_dir().join(format!("og-pricer-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -531,7 +594,7 @@ mod tests {
         std::fs::read_to_string(format!("../core/tests/fixtures/game/{name}.txt")).unwrap()
     }
 
-    fn price_file() -> Loaded {
+    pub(crate) fn price_file() -> Loaded {
         let body = include_bytes!("../../prices/tests/fixtures/price_file.json");
         Loaded {
             file: og_core::prices::PriceFile::parse(body).unwrap(),

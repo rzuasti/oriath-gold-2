@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 pub enum Request {
     Check,
     Hide,
+    /// Show or hide the prices over the stash tab.
+    Stash,
 }
 
 impl Request {
@@ -16,6 +18,7 @@ impl Request {
         match self {
             Self::Check => "check",
             Self::Hide => "hide",
+            Self::Stash => "stash",
         }
     }
 
@@ -23,6 +26,7 @@ impl Request {
         match text.trim() {
             "check" => Some(Self::Check),
             "hide" => Some(Self::Hide),
+            "stash" => Some(Self::Stash),
             _ => None,
         }
     }
@@ -106,7 +110,7 @@ mod tests {
 
     #[test]
     fn requests_round_trip_through_text() {
-        for request in [Request::Check, Request::Hide] {
+        for request in [Request::Check, Request::Hide, Request::Stash] {
             assert_eq!(Request::parse(request.as_str()), Some(request));
         }
         assert_eq!(Request::parse("check\n"), Some(Request::Check));

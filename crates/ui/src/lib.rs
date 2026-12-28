@@ -6,7 +6,9 @@
 pub use egui;
 
 pub mod panel;
+pub mod stash;
 pub mod view;
 
 pub use panel::{Action, Header, Panel, Results, Status};
+pub use stash::{Mark, MarkKind, StashMarks, stash_marks};
 pub use view::{message, price_check};

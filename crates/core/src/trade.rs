@@ -4,6 +4,7 @@ pub mod api;
 pub mod check;
 pub mod client;
 pub mod limiter;
+pub mod own;
 #[cfg(test)]
 mod property_filters;
 pub mod query;

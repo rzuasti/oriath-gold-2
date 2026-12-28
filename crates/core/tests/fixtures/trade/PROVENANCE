@@ -2,7 +2,9 @@
 # Recorded responses of www.pathofexile.com/api/trade2/data/items and /data/stats, for tests only.
 # fetch.json: copied from Kalandra renderer/specs/docs/fetchResponses.json @ 32381f70 (AGPL-3.0), EE2's recorded
 # fetch response with the account names scrubbed.
+# fetch-newer.json: from Kalandra app/renderer/specs/docs/fetchResponses2.json @ 584d817 (AGPL-3.0), tokens removed.
 sha256:
   8988c3d5e828b0012b003fc96c2fef614fdab7e89653fd97a00dff53163df56e  items.json
   36c597bbf14e8516c2cd2ec6701fadad506f4cbfa47f2d3c053745485b42467a  stats.json
   55e03d843449e9369e8eccec6dedf01f828e5eb6087ed72ef5b4b3e714a05bbb  fetch.json
+  5ecd81ee460585f9a0a245c4efb9b97ede740bf0401536d6706a1a136b77cb96  fetch-newer.json

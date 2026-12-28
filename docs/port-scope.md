@@ -197,6 +197,14 @@ From [ports/m3-prices-and-estimate](ports/m3-prices-and-estimate.md), approved b
 - Dropped: the service's league list and multi-league cycle; it prices one league set by `--league`.
 - New: a disk cache of the price file in the app.
 
+## Stash prices (2026-12-28)
+
+From Kalandra @ `584d817`, `app/renderer/src/web/stash-prices/`:
+
+- Port: the listing-to-item-text conversion with its tests, the account search and the listing's place, the grid
+  measures.
+- Drop: finding the tab on the screen, its Vue views, its queue and settings.
+
 ## Owner answers (2026-12-26)
 
 | # | Question | Answer |
