@@ -26,8 +26,8 @@ pub enum Results {
     Listings {
         query_id: String,
         total: u32,
-        /// The rate limits stopped the paging early.
-        partial: bool,
+        /// Listings found but not loaded.
+        left: usize,
         rows: Vec<Row>,
         estimate: Option<Estimate>,
     },
@@ -63,6 +63,8 @@ pub enum Action {
         generation: u64,
         item: Box<ItemFilters>,
         stats: Vec<StatFilter>,
+        /// With the next page of listings.
+        more: bool,
     },
     Open(String),
     Close,
@@ -74,6 +76,8 @@ pub struct Panel {
     pub header: Header,
     pub presets: Presets,
     pub status: Status,
+    /// Loading more listings under the results; never `Done`.
+    pub more: Status,
     /// Exalted and Chaos Orbs per divine, when the price file is loaded.
     pub rates: Option<Rates>,
     pub league: String,
@@ -88,6 +92,7 @@ impl Panel {
             header,
             presets,
             status: Status::Ready,
+            more: Status::Ready,
             rates,
             league,
             show_hidden: false,
@@ -101,22 +106,46 @@ impl Panel {
 
     /// Starts a search with the active preset's filters; results of earlier searches are dropped from now on.
     pub fn search(&mut self) -> Action {
-        self.generation += 1;
         self.status = Status::Searching;
+        self.more = Status::Ready;
+        self.request(false)
+    }
+
+    /// Asks for the next page of listings; the ones shown stay.
+    pub fn load_more(&mut self) -> Action {
+        self.more = Status::Searching;
+        self.request(true)
+    }
+
+    fn request(&mut self, more: bool) -> Action {
+        self.generation += 1;
         let preset = self.presets.active();
         Action::Search {
             generation: self.generation,
             item: Box::new(preset.item.clone()),
             stats: preset.stats.clone(),
+            more,
         }
     }
 
     /// A search's outcome; `false` when a later search replaced it.
     pub fn finish(&mut self, generation: u64, status: Status) -> bool {
-        if generation != self.generation || self.status != Status::Searching {
+        if generation != self.generation {
             return false;
         }
-        self.status = status;
+        if self.status == Status::Searching {
+            self.status = status;
+        } else if self.more == Status::Searching {
+            match status {
+                Status::Done(_) => {
+                    self.status = status;
+                    self.more = Status::Ready;
+                }
+                _ => self.more = status,
+            }
+        } else {
+            return false;
+        }
         true
     }
 
@@ -124,6 +153,7 @@ impl Panel {
     pub fn edited(&mut self) {
         self.generation += 1;
         self.status = Status::Ready;
+        self.more = Status::Ready;
     }
 
     pub fn choose(&mut self, kind: PresetKind) {
@@ -157,15 +187,12 @@ impl Panel {
             path_segment(results.query_id())
         ))
     }
+}
 
-    /// Seconds left before a search can be sent, rounded up; `None` when not rate limited.
-    pub fn wait(&self, now: SystemTime) -> Option<u64> {
-        let Status::RateLimited { until } = self.status else {
-            return None;
-        };
-        let left = until.duration_since(now).unwrap_or(Duration::ZERO);
-        Some(left.as_secs() + u64::from(left.subsec_nanos() > 0))
-    }
+/// Seconds left before a request can be sent, rounded up.
+pub fn seconds_left(until: SystemTime, now: SystemTime) -> u64 {
+    let left = until.duration_since(now).unwrap_or(Duration::ZERO);
+    left.as_secs() + u64::from(left.subsec_nanos() > 0)
 }
 
 /// Percent-encodes everything but unreserved characters, for one URL path segment.
@@ -217,7 +244,7 @@ pub(crate) mod tests {
         Status::Done(Results::Listings {
             query_id: "abc".into(),
             total: 0,
-            partial: false,
+            left: 90,
             rows: Vec::new(),
             estimate: None,
         })
@@ -292,16 +319,30 @@ pub(crate) mod tests {
 
     #[test]
     fn counts_down_the_rate_limit_in_whole_seconds() {
-        let mut panel = panel();
         let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
-        let generation = generation(panel.search());
-        panel.finish(
-            generation,
-            Status::RateLimited {
-                until: now + Duration::from_millis(2500),
-            },
-        );
-        assert_eq!(panel.wait(now), Some(3));
-        assert_eq!(panel.wait(now + Duration::from_secs(5)), Some(0));
+        let until = now + Duration::from_millis(2500);
+        assert_eq!(seconds_left(until, now), 3);
+        assert_eq!(seconds_left(until, now + Duration::from_secs(5)), 0);
+    }
+
+    #[test]
+    fn the_results_stay_while_more_load() {
+        let mut panel = panel();
+        let first = generation(panel.search());
+        panel.finish(first, done());
+        let action = panel.load_more();
+        assert!(matches!(action, Action::Search { more: true, .. }));
+        let second = generation(action);
+        assert_eq!((&panel.status, &panel.more), (&done(), &Status::Searching));
+        let failed = Status::Failed("offline".into());
+        assert!(panel.finish(second, failed.clone()));
+        assert_eq!((&panel.status, &panel.more), (&done(), &failed));
+        let third = generation(panel.load_more());
+        assert!(panel.finish(third, done()));
+        assert_eq!(panel.more, Status::Ready);
+        // An edit drops the page still loading.
+        let fourth = generation(panel.load_more());
+        panel.edited();
+        assert!(!panel.finish(fourth, done()));
     }
 }

@@ -1,5 +1,5 @@
 // Ported from Exiled Exchange 2 renderer/src/web/price-check/trade/trade-api.ts @ a025aebe (MIT).
-//! One search: the listings of its first pages, fetched until there are enough to price from, and grouped by seller.
+//! One search: the listings of its first page, more on request, grouped by seller.
 
 use serde::Serialize;
 
@@ -11,20 +11,18 @@ use super::transport::Transport;
 const SHOW_OFFERS: usize = 8;
 /// Listings fetched at most.
 const FETCH_LIMIT: usize = 100;
-/// Fetching goes on while fewer rows than this were listed at most twice…
-const MIN_NOT_GROUPED: usize = 7;
-/// …or fewer rows than this were found.
-const MIN_GROUPED: usize = 10;
+/// Fewer rows than this on the first page fetch the second.
+const MIN_ROWS: usize = 5;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct SearchOutcome {
     pub query_id: String,
     pub total: u32,
     pub inexact: bool,
-    /// A page would have waited too long for the rate limits: the rest were not fetched.
-    pub partial: bool,
     pub listings: Vec<Listing>,
     pub rows: Vec<Row>,
+    /// Ids of the listings not fetched yet, cheapest first.
+    pub rest: Vec<String>,
 }
 
 /// Listings of one seller at one price (or listed one after the other), as one row.
@@ -35,59 +33,46 @@ pub struct Row {
     pub listed_times: u32,
 }
 
-/// Searches and fetches listings: the first two pages at once, then a page at a time while too few rows came back.
+/// Searches and fetches the first page of listings, and the second when the first says too little. Each request counts
+/// against the site's limits: the rest wait for [`more`].
 pub async fn search<T: Transport>(
     client: &Client<T>,
     league: &str,
     request: &SearchRequest,
 ) -> Result<SearchOutcome, TradeError> {
     let found = client.search(league, request).await?;
-    let ids: Vec<String> = found.result.iter().take(FETCH_LIMIT).cloned().collect();
-    let mut pages = ids.chunks(FETCH_PAGE);
-    let query_id = found.id.as_str();
-
-    let mut listings = Vec::new();
-    let mut partial = false;
-    let (first, second) = tokio::join!(
-        fetch(client, query_id, pages.next()),
-        fetch(client, query_id, pages.next())
-    );
-    // Without the cheapest listings there is nothing to show.
-    listings.extend(first?);
-    match second {
-        Ok(page) => listings.extend(page),
-        Err(TradeError::RateLimited { .. }) => partial = true,
-        Err(error) => return Err(error),
-    }
-    while !partial && needs_more(&group(&listings)) {
-        let Some(page) = pages.next() else { break };
-        match fetch(client, query_id, Some(page)).await {
-            Ok(page) => listings.extend(page),
-            // A page that would wait too long ends the search with what it has.
-            Err(TradeError::RateLimited { .. }) => partial = true,
+    let mut outcome = SearchOutcome {
+        query_id: found.id,
+        total: found.total,
+        inexact: found.inexact,
+        listings: Vec::new(),
+        rows: Vec::new(),
+        rest: found.result.into_iter().take(FETCH_LIMIT).collect(),
+    };
+    more(client, &mut outcome).await?;
+    if outcome.rows.len() < MIN_ROWS {
+        match more(client, &mut outcome).await {
+            // The first page still stands.
+            Ok(()) | Err(TradeError::RateLimited { .. }) => {}
             Err(error) => return Err(error),
         }
     }
-    Ok(SearchOutcome {
-        query_id: found.id.clone(),
-        total: found.total,
-        inexact: found.inexact,
-        partial,
-        rows: group(&listings),
-        listings,
-    })
+    Ok(outcome)
 }
 
-/// A page of listings, refused when it would wait too long; no page, no listings.
-async fn fetch<T: Transport>(
+/// Fetches the next page of a search's listings; refused when it would wait too long. An error changes nothing.
+pub async fn more<T: Transport>(
     client: &Client<T>,
-    query_id: &str,
-    page: Option<&[String]>,
-) -> Result<Vec<Listing>, TradeError> {
-    match page {
-        Some(ids) => client.fetch(query_id, ids, Some(SEARCH_WAIT_LIMIT)).await,
-        None => Ok(Vec::new()),
-    }
+    outcome: &mut SearchOutcome,
+) -> Result<(), TradeError> {
+    let page = &outcome.rest[..outcome.rest.len().min(FETCH_PAGE)];
+    let listings = client
+        .fetch(&outcome.query_id, page, Some(SEARCH_WAIT_LIMIT))
+        .await?;
+    outcome.rest.drain(..page.len());
+    outcome.listings.extend(listings);
+    outcome.rows = group(&outcome.listings);
+    Ok(())
 }
 
 /// The offers of an exchange, by the currency they ask.
@@ -152,11 +137,6 @@ fn split(have: &[String], outcome: ExchangeOutcome) -> ExchangeResult {
         total: outcome.total,
         currencies,
     }
-}
-
-fn needs_more(rows: &[Row]) -> bool {
-    let not_grouped = rows.iter().filter(|r| r.listed_times <= 2).count();
-    not_grouped < MIN_NOT_GROUPED || rows.len() < MIN_GROUPED
 }
 
 /// A listing joins a row of the same seller at the same price, or of the same seller among the last two rows.
@@ -254,7 +234,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn two_pages_are_enough_when_every_seller_differs() {
+    async fn one_page_is_enough_when_sellers_differ_and_more_come_on_request() {
         let mut replay = Replay::default();
         for name in [
             "search-rare-helmet",
@@ -264,12 +244,18 @@ mod tests {
             replay = recorded(replay, &fixture(name));
         }
         let client = Client::new(replay, Limiter::new());
-        let outcome = search(&client, "Conquerors of Wraeclast", &request())
+        let mut outcome = search(&client, "Conquerors of Wraeclast", &request())
             .await
             .unwrap();
+        assert_eq!(outcome.listings.len(), 10);
+        let left = outcome.rest.len();
+        assert!(outcome.rows.iter().all(|r| r.listed_times == 1));
+        more(&client, &mut outcome).await.unwrap();
         assert_eq!(outcome.listings.len(), 20);
-        assert!(!outcome.partial);
-        assert!(outcome.rows.len() >= MIN_GROUPED);
+        assert_eq!(outcome.rest.len(), left - 10);
+        // The recorded pages have the same ten sellers.
+        assert_eq!(outcome.rows.len(), 10);
+        assert!(outcome.rows.iter().all(|r| r.listed_times == 2));
     }
 
     /// A fetch answer of these listing ids, all from one seller at one price.
@@ -284,48 +270,49 @@ mod tests {
         format!(r#"{{"result":[{}]}}"#, listings.join(","))
     }
 
-    #[tokio::test(start_paused = true)]
-    async fn too_few_rows_fetch_another_page() {
+    /// A search that found 30 listings.
+    fn thirty() -> Replay {
         let ids: Vec<String> = (0..30).map(|i| format!("\"l{i}\"")).collect();
-        let replay = Replay::default()
-            .answer(
-                200,
-                &[],
-                &format!(r#"{{"id":"q1","result":[{}],"total":30}}"#, ids.join(",")),
-            )
+        let body = format!(r#"{{"id":"q1","result":[{}],"total":30}}"#, ids.join(","));
+        Replay::default().answer(200, &[], &body)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn too_few_rows_fetch_one_more_page() {
+        let replay = thirty()
             .answer(200, &[], &one_seller(0..10))
             .answer(200, &[], &one_seller(10..20))
             .answer(200, &[], &one_seller(20..30));
         let client = Client::new(replay, Limiter::new());
-        let outcome = search(&client, "Standard", &request()).await.unwrap();
-        assert_eq!(outcome.listings.len(), 30);
+        let mut outcome = search(&client, "Standard", &request()).await.unwrap();
+        assert_eq!(outcome.listings.len(), 20);
         assert_eq!(outcome.rows.len(), 1);
+        assert_eq!(outcome.rest.len(), 10);
+        more(&client, &mut outcome).await.unwrap();
         assert_eq!(outcome.rows[0].listed_times, 30);
-        assert!(!outcome.partial);
+        assert!(outcome.rest.is_empty());
+        // Nothing left: no request.
+        more(&client, &mut outcome).await.unwrap();
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_rate_limited_page_ends_the_search_with_what_it_has() {
-        let replay = recorded(Replay::default(), &fixture("search-rare-helmet"));
-        let replay = recorded(replay, &fixture("fetch-rare-helmet-1"));
-        let replay = replay.answer(429, &[("retry-after", "10")], "{}");
+    async fn a_rate_limited_second_page_keeps_the_first() {
+        let replay = thirty().answer(200, &[], &one_seller(0..10)).answer(
+            429,
+            &[("retry-after", "10")],
+            "{}",
+        );
         let client = Client::new(replay, Limiter::new());
-        let outcome = search(&client, "Conquerors of Wraeclast", &request())
-            .await
-            .unwrap();
+        let outcome = search(&client, "Standard", &request()).await.unwrap();
         assert_eq!(outcome.listings.len(), 10);
-        assert!(outcome.partial);
+        assert_eq!(outcome.rest.len(), 20);
     }
 
     #[tokio::test(start_paused = true)]
     async fn a_rate_limited_first_page_is_an_error() {
-        let replay = recorded(Replay::default(), &fixture("search-rare-helmet"));
-        let limited = [("retry-after", "600")];
-        let replay = replay.answer(429, &limited, "").answer(429, &limited, "");
+        let replay = thirty().answer(429, &[("retry-after", "600")], "");
         let client = Client::new(replay, Limiter::new());
-        let error = search(&client, "Conquerors of Wraeclast", &request())
-            .await
-            .unwrap_err();
+        let error = search(&client, "Standard", &request()).await.unwrap_err();
         assert!(matches!(error, TradeError::RateLimited { .. }));
     }
 
@@ -385,12 +372,5 @@ mod tests {
             (rows[0].listing.stack_size, rows[0].listed_times),
             (Some(15), 1)
         );
-    }
-
-    #[test]
-    fn ten_rows_of_different_sellers_are_enough() {
-        let listings: Vec<_> = (0..10).map(|i| listing(&i.to_string(), 1.0)).collect();
-        assert!(!needs_more(&group(&listings)));
-        assert!(needs_more(&group(&listings[..9])));
     }
 }

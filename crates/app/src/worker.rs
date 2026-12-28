@@ -26,6 +26,8 @@ pub enum Job {
         generation: u64,
         item: Box<ItemFilters>,
         stats: Vec<StatFilter>,
+        /// With the next page of listings.
+        more: bool,
     },
     /// Drop the running search.
     Cancel,
@@ -104,6 +106,7 @@ async fn run(
                 generation,
                 item,
                 stats,
+                more,
             } => {
                 if let Some(running) = search.take() {
                     running.abort();
@@ -114,8 +117,15 @@ async fn run(
                 let send = Rc::clone(&send);
                 let text = text.clone();
                 let task = tokio::task::spawn_local(async move {
-                    let found = pricer.search(&text, &item, &stats).await.map(Box::new);
-                    send(Update::Found { generation, found });
+                    let found = if more {
+                        pricer.more(&text, &item, &stats).await
+                    } else {
+                        pricer.search(&text, &item, &stats).await
+                    };
+                    send(Update::Found {
+                        generation,
+                        found: found.map(Box::new),
+                    });
                 });
                 search = Some(task.abort_handle());
             }

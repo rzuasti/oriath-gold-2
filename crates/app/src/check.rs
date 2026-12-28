@@ -72,7 +72,7 @@ async fn check<T: Transport>(
                 "query_id": outcome.query_id,
                 "total": outcome.total,
                 "inexact": outcome.inexact,
-                "partial": outcome.partial,
+                "not_fetched": outcome.rest.len(),
                 "estimate": estimate,
                 "rows": outcome.rows,
             });

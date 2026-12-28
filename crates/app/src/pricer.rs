@@ -14,7 +14,7 @@ use og_core::prices::{self, PriceKey};
 use og_core::trade::api::{ExchangeRequest, SearchRequest};
 use og_core::trade::check::{ExchangeResult, SearchOutcome};
 use og_core::trade::client::{Client, DataList, TradeError};
-use og_core::trade::limiter::{Limiter, LimiterState};
+use og_core::trade::limiter::{Budget, Limiter, LimiterState};
 use og_core::trade::query::{self, QueryError, QueryRefs, TradeOptions};
 use og_core::trade::transport::{HttpTransport, Transport};
 use serde::Serialize;
@@ -87,7 +87,8 @@ pub struct Checked {
     pub item: ItemSummary,
     pub presets: Presets,
     pub reference: Option<Reference>,
-    /// Whether to search without being asked: not for an exchange item the price file has (decision 36).
+    /// Whether to search without being asked: not with a price from the file, nor for rares and magic items, whose
+    /// filters are worth a look first (decision 37).
     pub search_now: bool,
 }
 
@@ -132,7 +133,11 @@ impl<T: Transport> Pricer<T> {
         dirs: &Dirs,
     ) -> Result<Self, CheckError> {
         let limits_path = dirs.state.join("rate-limits.json");
-        let client = Client::new(transport, load_limiter(&limits_path));
+        let budget = Budget {
+            requests: config.budget_requests,
+            window: Duration::from_secs(config.budget_seconds.into()),
+        };
+        let client = Client::new(transport, load_limiter(&limits_path).with_budget(budget));
         let trade_data = trade_data(&client, &dirs.cache).await?;
         let data = GameData::embedded()?;
         let refs = QueryRefs::new(&data)?;
@@ -181,7 +186,7 @@ impl<T: Transport> Pricer<T> {
         let presets = filters::presets(&item, &self.data, &self.options);
         let reference = self.reference(&item);
         let search_now =
-            reference.is_none() || !query::uses_exchange(&item, &presets.active().stats);
+            reference.is_none() && !matches!(item.rarity, Some(Rarity::Rare | Rarity::Magic));
         Ok(Checked {
             item: ItemSummary {
                 name: item.base.name.clone(),
@@ -203,7 +208,19 @@ impl<T: Transport> Pricer<T> {
         filters: &ItemFilters,
         stats: &[StatFilter],
     ) -> Result<Found, CheckError> {
-        let found = self.search_with(text, filters, stats).await;
+        let found = self.search_with(text, filters, stats, false).await;
+        self.save_limits();
+        found
+    }
+
+    /// The same search with its next page of listings.
+    pub async fn more(
+        &self,
+        text: &str,
+        filters: &ItemFilters,
+        stats: &[StatFilter],
+    ) -> Result<Found, CheckError> {
+        let found = self.search_with(text, filters, stats, true).await;
         self.save_limits();
         found
     }
@@ -213,6 +230,7 @@ impl<T: Transport> Pricer<T> {
         text: &str,
         filters: &ItemFilters,
         stats: &[StatFilter],
+        more: bool,
     ) -> Result<Found, CheckError> {
         let item = self.parse(text)?;
         if !self.league_listed.get() {
@@ -241,19 +259,20 @@ impl<T: Transport> Pricer<T> {
         } else {
             let request = query::build_search(filters, stats, &self.trade, &self.refs)?;
             let key = request_key(&request);
-            let outcome = match self.recent_searches.get(&key, Instant::now()) {
+            let mut outcome = match self.recent_searches.get(&key, Instant::now()) {
                 Some(outcome) => outcome,
                 None => {
                     let outcome =
                         og_core::trade::check::search(&self.client, league, &request).await?;
-                    // A search the rate limits cut short is worth asking again.
-                    if !outcome.partial {
-                        self.recent_searches
-                            .keep(key, outcome.clone(), Instant::now());
-                    }
+                    self.recent_searches
+                        .keep(key.clone(), outcome.clone(), Instant::now());
                     outcome
                 }
             };
+            if more {
+                og_core::trade::check::more(&self.client, &mut outcome).await?;
+                self.recent_searches.update(&key, outcome.clone());
+            }
             // Kalandra estimates no stackable: its listings ask per stack.
             let estimate = self
                 .prices
@@ -487,6 +506,8 @@ mod tests {
             stat_range: 10,
             collapse_by_account: true,
             price_service: None,
+            budget_requests: 20,
+            budget_seconds: 180,
             game_class: String::new(),
         }
     }
@@ -562,6 +583,19 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(transport.sent.lock().unwrap().len(), sent);
+        // More listings cost one request, and are kept too.
+        for _ in 0..2 {
+            let found = if transport.sent.lock().unwrap().len() == sent {
+                pricer.more(&text, &preset.item, &preset.stats).await
+            } else {
+                pricer.search(&text, &preset.item, &preset.stats).await
+            };
+            let Ok(Found::Search { outcome, .. }) = found else {
+                panic!("not a search");
+            };
+            assert_eq!(outcome.listings.len(), 20);
+            assert_eq!(transport.sent.lock().unwrap().len(), sent + 1);
+        }
         // Other filters search again; the league is checked once.
         pricer.search(&text, &preset.item, &[]).await.unwrap();
         let sent = transport.sent.lock().unwrap();
@@ -615,7 +649,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_exchange_item_with_a_price_waits_for_the_button() {
+    async fn priced_items_rares_and_magic_items_wait_for_the_button() {
         let transport = Recorded::new(&[]);
         let pricer = Pricer::new(
             &transport,
@@ -633,7 +667,12 @@ mod tests {
         // Not in the price file: only a search can tell.
         let checked = pricer.check(&orb).unwrap();
         assert!(checked.reference.is_none() && checked.search_now);
-        assert!(pricer.check(&game("rare")).unwrap().search_now);
+        for waits in ["rare", "magic", "waystone", "tablet"] {
+            assert!(!pricer.check(&game(waits)).unwrap().search_now, "{waits}");
+        }
+        // A unique waits only with a price.
+        let unique = pricer.check(&game("unique")).unwrap();
+        assert_eq!(unique.search_now, unique.reference.is_none());
     }
 
     #[tokio::test]

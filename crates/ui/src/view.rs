@@ -12,7 +12,7 @@ use og_core::prices::{Rates, rounded, shown};
 use og_core::trade::api::Online;
 use og_core::trade::check::{ExchangeResult, Row};
 
-use crate::panel::{Action, Panel, Results, Status};
+use crate::panel::{Action, Panel, Results, Status, seconds_left};
 
 const DIM: Color32 = Color32::from_gray(140);
 
@@ -51,7 +51,12 @@ pub fn price_check(ui: &mut Ui, panel: &mut Panel, now: SystemTime) -> Vec<Actio
         }
     });
     let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
-    if enter && matches!(panel.status, Status::Ready | Status::Failed(_)) {
+    let can_search = match &panel.status {
+        Status::Ready | Status::Failed(_) => true,
+        Status::RateLimited { until } => seconds_left(*until, now) == 0,
+        Status::Searching | Status::Done(_) => false,
+    };
+    if enter && can_search {
         actions.push(panel.search());
     }
     actions
@@ -404,52 +409,52 @@ fn optional_number(ui: &mut Ui, id: egui::Id, value: &mut Option<f64>) -> (bool,
 
 fn status(ui: &mut Ui, panel: &mut Panel, now: SystemTime, actions: &mut Vec<Action>) {
     match &panel.status {
-        Status::Ready => {
-            if ui.button("Search").clicked() {
-                actions.push(panel.search());
-            }
-        }
-        Status::Searching => {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label("Searching…");
-            });
-        }
-        Status::RateLimited { .. } => {
-            let left = panel.wait(now).unwrap_or(0);
-            if left == 0 {
-                panel.status = Status::Ready;
-            } else {
-                ui.label(format!("Rate limited: search again in {left} s"));
-                ui.ctx().request_repaint_after(Duration::from_secs(1));
-            }
-        }
-        Status::Failed(error) => {
-            ui.colored_label(Color32::from_rgb(230, 110, 90), error);
-            if ui.button("Search again").clicked() {
-                actions.push(panel.search());
-            }
-        }
         Status::Done(Results::Listings {
-            total,
-            partial,
-            rows,
-            ..
+            total, left, rows, ..
         }) => {
-            let more = if *partial {
-                ", more left out by the rate limits"
-            } else {
-                ""
-            };
-            ui.label(RichText::new(format!("{total} matched{more}")).color(DIM));
+            ui.label(RichText::new(format!("{total} matched")).color(DIM));
             if rows.is_empty() {
                 ui.label("No listings match.");
             } else {
                 listings(ui, rows, now);
             }
+            if *left > 0 && pending(ui, &panel.more, "Load more", now) {
+                actions.push(panel.load_more());
+            }
         }
         Status::Done(Results::Offers(offers)) => exchange(ui, offers),
+        status => {
+            if pending(ui, status, "Search", now) {
+                actions.push(panel.search());
+            }
+        }
     }
+}
+
+/// A request not answered yet: its button, or why it waits. `true` when the button was clicked.
+fn pending(ui: &mut Ui, status: &Status, button: &str, now: SystemTime) -> bool {
+    match status {
+        Status::Searching => {
+            ui.horizontal(|ui| {
+                ui.spinner();
+                ui.label("Searching…");
+            });
+            return false;
+        }
+        Status::RateLimited { until } => {
+            let left = seconds_left(*until, now);
+            if left > 0 {
+                ui.label(format!("Rate limited: try again in {left} s"));
+                ui.ctx().request_repaint_after(Duration::from_secs(1));
+                return false;
+            }
+        }
+        Status::Failed(error) => {
+            ui.colored_label(Color32::from_rgb(230, 110, 90), error);
+        }
+        Status::Ready | Status::Done(_) => {}
+    }
+    ui.button(button).clicked()
 }
 
 fn estimate_labels(ui: &mut Ui, estimate: &Estimate, rates: Option<Rates>) {
@@ -656,7 +661,7 @@ mod tests {
         panel.status = Status::Done(Results::Listings {
             query_id: "abc".into(),
             total: 9,
-            partial: false,
+            left: 0,
             rows: Vec::new(),
             estimate: Some(Estimate {
                 price: 3.0,
@@ -701,6 +706,88 @@ mod tests {
                 .count();
             assert_eq!(circles, 1, "{online:?}");
         }
+    }
+
+    /// Clicks a label's middle and returns what the panel asked for.
+    fn click(panel: &mut Panel, label: &str) -> Vec<Action> {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(460.0, 600.0));
+        let mut run = |events: Vec<egui::Event>| {
+            let mut actions = Vec::new();
+            let input = egui::RawInput {
+                screen_rect: Some(screen),
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                actions = price_check(ui, panel, SystemTime::now());
+            });
+            output.textures_delta.clear();
+            let at = output.shapes.iter().find_map(|s| match &s.shape {
+                egui::Shape::Text(text) if text.galley.job.text == label => {
+                    Some(text.pos + text.galley.size() / 2.0)
+                }
+                _ => None,
+            });
+            (at, actions)
+        };
+        run(Vec::new());
+        let at = run(Vec::new()).0.expect("the label is drawn");
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        run(vec![egui::Event::PointerMoved(at)]);
+        run(vec![button(true)]);
+        run(vec![button(false)]).1
+    }
+
+    #[test]
+    fn more_listings_load_from_a_button_while_some_are_left() {
+        let listings = |left| {
+            Status::Done(Results::Listings {
+                query_id: "abc".into(),
+                total: 40,
+                left,
+                rows: Vec::new(),
+                estimate: None,
+            })
+        };
+        let shows = |panel: &mut Panel, text: &str| texts(panel).iter().any(|(_, t)| t == text);
+        let mut panel = panel();
+        panel.status = listings(0);
+        assert!(!shows(&mut panel, "Load more"));
+        panel.status = listings(30);
+        let actions = click(&mut panel, "Load more");
+        assert!(matches!(actions[..], [Action::Search { more: true, .. }]));
+        assert!(shows(&mut panel, "Searching…") && shows(&mut panel, "40 matched"));
+        // A refusal counts down under the results, a failure offers the button again.
+        panel.more = Status::RateLimited {
+            until: SystemTime::now() + Duration::from_secs(60),
+        };
+        assert!(
+            texts(&mut panel)
+                .iter()
+                .any(|(_, t)| t.starts_with("Rate limited: try again in "))
+        );
+        assert!(!shows(&mut panel, "Load more") && shows(&mut panel, "40 matched"));
+        panel.more = Status::Failed("offline".into());
+        assert!(shows(&mut panel, "offline") && shows(&mut panel, "Load more"));
+    }
+
+    #[test]
+    fn a_failed_search_says_why_and_can_be_sent_again() {
+        let mut panel = panel();
+        panel.status = Status::Failed("cannot reach the trade site".into());
+        assert!(
+            texts(&mut panel)
+                .iter()
+                .any(|(_, t)| t == "cannot reach the trade site")
+        );
+        let actions = click(&mut panel, "Search");
+        assert!(matches!(actions[..], [Action::Search { more: false, .. }]));
     }
 
     #[test]

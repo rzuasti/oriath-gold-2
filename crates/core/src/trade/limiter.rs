@@ -3,6 +3,8 @@
 //! Limits are kept per policy (`X-Rate-Limit-Policy`); each endpoint uses the policy its last response named. An
 //! endpoint with no known policy sends one request at a time until headers arrive. Nothing is retried: a request that
 //! would break a limit waits, or is refused when the caller does not want to wait.
+//!
+//! On top of the site's limits, an optional [`Budget`] of our own covers every endpoint together.
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Mutex, MutexGuard, PoisonError};
@@ -16,6 +18,8 @@ const WINDOW_MARGIN: Duration = Duration::from_secs(2);
 /// Bounds for a saved state; anything outside is not trusted.
 const MAX_WINDOW: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_SAVED_HITS: usize = 1000;
+/// How long sent requests are remembered at least, to log them with a refusal.
+const REMEMBERED: Duration = Duration::from_secs(10 * 60);
 
 /// The trade site's endpoints, each limited by a policy the site names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -26,6 +30,26 @@ pub enum Endpoint {
     Exchange,
     Leagues,
     Data,
+}
+
+impl Endpoint {
+    /// Requests the budget must have room for; `None` when it does not hold the endpoint back.
+    fn budgeted(self) -> Option<usize> {
+        match self {
+            // A search is of no use without its first page of listings.
+            Self::Search => Some(2),
+            Self::Fetch | Self::Exchange => Some(1),
+            // A few per start, and nothing works without them.
+            Self::Leagues | Self::Data => None,
+        }
+    }
+}
+
+/// The most requests we send to the whole site in any window of this length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Budget {
+    pub requests: u32,
+    pub window: Duration,
 }
 
 /// When a request may be sent.
@@ -45,6 +69,9 @@ struct Limits {
     in_flight: HashMap<Endpoint, u32>,
     /// A `Retry-After` that named no policy: it holds back every endpoint.
     restricted_until: Option<SystemTime>,
+    budget: Option<Budget>,
+    /// Send times of every request, oldest first.
+    sent: VecDeque<SystemTime>,
 }
 
 #[derive(Debug, Default)]
@@ -88,21 +115,21 @@ impl Rule {
 
 impl Limits {
     fn wait(&mut self, endpoint: Endpoint, now: SystemTime) -> Wait {
-        let site = self.restricted_until.filter(|until| *until > now);
+        let mut earliest = self.restricted_until.map_or(now, |until| until.max(now));
+        earliest = earliest.max(self.within_budget(endpoint, now));
         let Some(policy) = self
             .endpoint_policy
             .get(&endpoint)
             .and_then(|name| self.policies.get_mut(name))
         else {
-            return if let Some(until) = site {
-                Wait::Until(until)
+            return if earliest > now {
+                Wait::Until(earliest)
             } else if self.in_flight.get(&endpoint).copied().unwrap_or(0) > 0 {
                 Wait::ForResponse
             } else {
                 Wait::Now
             };
         };
-        let mut earliest = site.unwrap_or(now);
         if let Some(until) = policy.restricted_until {
             earliest = earliest.max(until);
         }
@@ -116,7 +143,28 @@ impl Limits {
         }
     }
 
+    /// When the budget allows `endpoint` a request.
+    fn within_budget(&self, endpoint: Endpoint, now: SystemTime) -> SystemTime {
+        let (Some(budget), Some(needed)) = (self.budget, endpoint.budgeted()) else {
+            return now;
+        };
+        let max = budget.requests as usize;
+        let window = budget.window + WINDOW_MARGIN;
+        let recent = self.sent.partition_point(|sent| *sent + window <= now);
+        let count = self.sent.len() - recent;
+        // How many must leave the window first.
+        match (count + needed.min(max)).saturating_sub(max) {
+            0 => now,
+            leaving => self.sent[recent + leaving - 1] + window,
+        }
+    }
+
     fn send(&mut self, endpoint: Endpoint, now: SystemTime) {
+        let kept = self
+            .budget
+            .map_or(REMEMBERED, |b| REMEMBERED.max(b.window + WINDOW_MARGIN));
+        self.sent.retain(|sent| *sent + kept > now);
+        self.sent.push_back(now);
         *self.in_flight.entry(endpoint).or_default() += 1;
         if let Some(policy) = self
             .endpoint_policy
@@ -310,6 +358,19 @@ impl Limiter {
         }
     }
 
+    /// Adds our own budget; one of no requests is no budget.
+    pub fn with_budget(self, budget: Budget) -> Self {
+        self.lock().budget = Some(budget).filter(|b| b.requests > 0);
+        self
+    }
+
+    /// Requests sent to the site in the last `window`, at most 10 minutes back.
+    pub fn sent_within(&self, window: Duration) -> usize {
+        let now = self.clock.now();
+        let limits = self.lock();
+        limits.sent.iter().filter(|s| **s + window > now).count()
+    }
+
     /// Waits until `endpoint` may send. A wait longer than `refuse_after` is refused instead.
     pub async fn acquire(
         &self,
@@ -353,6 +414,7 @@ impl Limiter {
         let limits = self.lock();
         LimiterState {
             restricted_until: limits.restricted_until.map(millis),
+            sent: limits.sent.iter().copied().map(millis).collect(),
             policies: limits
                 .policies
                 .iter()
@@ -390,6 +452,13 @@ impl Limiter {
         };
         let mut limits = self.lock();
         limits.restricted_until = restored(state.restricted_until);
+        if state.sent.len() <= MAX_SAVED_HITS {
+            // The clock may have been set back: a later time counts as now.
+            let mut sent: Vec<SystemTime> =
+                state.sent.into_iter().map(|t| time(t).min(now)).collect();
+            sent.sort();
+            limits.sent = sent.into();
+        }
         for saved in state.policies {
             if !valid_name(&saved.name) {
                 tracing::warn!("saved rate-limit policy with an unreadable name");
@@ -503,6 +572,9 @@ pub struct LimiterState {
     /// The whole site's restriction.
     #[serde(default)]
     pub restricted_until: Option<u64>,
+    /// Every request, for the budget.
+    #[serde(default)]
+    pub sent: Vec<u64>,
     pub policies: Vec<PolicyState>,
     pub endpoints: Vec<(Endpoint, String)>,
 }
@@ -666,6 +738,60 @@ mod tests {
         );
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn the_budget_covers_every_endpoint_and_a_restart() {
+        let budget = Budget {
+            requests: 4,
+            window: 180 * SECOND,
+        };
+        let limiter = Limiter::new().with_budget(budget);
+        let start = limiter.clock.now();
+        for endpoint in [Endpoint::Leagues, Endpoint::Search, Endpoint::Fetch] {
+            drop(limiter.acquire(endpoint, Some(SECOND)).await.unwrap());
+            tokio::time::sleep(10 * SECOND).await;
+        }
+        assert_eq!(limiter.sent_within(25 * SECOND), 2);
+
+        let restarted = Limiter::new().with_budget(budget);
+        restarted.restore(limiter.state());
+        for limiter in [&limiter, &restarted] {
+            // One request left: too few for a search and its listings, enough for more listings.
+            let refused = limiter.acquire(Endpoint::Search, Some(SECOND)).await;
+            let until = start + 180 * SECOND + WINDOW_MARGIN;
+            assert_eq!(millis(refused.err().unwrap().until), millis(until));
+            drop(
+                limiter
+                    .acquire(Endpoint::Fetch, Some(SECOND))
+                    .await
+                    .unwrap(),
+            );
+            assert!(
+                limiter
+                    .acquire(Endpoint::Fetch, Some(SECOND))
+                    .await
+                    .is_err()
+            );
+            // Counted, never held back.
+            drop(limiter.acquire(Endpoint::Data, Some(SECOND)).await.unwrap());
+        }
+        tokio::time::sleep(300 * SECOND).await;
+        drop(
+            limiter
+                .acquire(Endpoint::Search, Some(SECOND))
+                .await
+                .unwrap(),
+        );
+
+        // No requests: no budget.
+        let off = Limiter::new().with_budget(Budget {
+            requests: 0,
+            ..budget
+        });
+        for _ in 0..30 {
+            drop(off.acquire(Endpoint::Search, Some(SECOND)).await.unwrap());
+        }
+    }
+
     #[test]
     fn site_hits_we_did_not_send_count() {
         let mut limits = Limits::default();
@@ -736,6 +862,7 @@ mod tests {
         };
         limiter.restore(LimiterState {
             restricted_until: Some(millis(limiter.clock.now() + 2 * MAX_WINDOW)),
+            sent: vec![millis(limiter.clock.now() + 60 * SECOND)],
             policies: vec![
                 policy("zero-max", vec![rule(0, 10, 0)]),
                 policy("huge-window", vec![rule(5, 10_000_000, 0)]),
@@ -752,6 +879,7 @@ mod tests {
         assert_eq!(limits.policies.keys().collect::<Vec<_>>(), ["good"]);
         assert_eq!(limits.endpoint_policy.len(), 1);
         assert_eq!(limits.restricted_until, None);
+        assert!(limits.sent.len() == 1 && limits.sent[0] <= limiter.clock.now());
     }
 
     /// The site's side of a rule: counts requests in its window and answers 429 past the maximum.

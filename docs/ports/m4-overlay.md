@@ -55,7 +55,7 @@ Top to bottom (the must-have cut of the inventory, §7):
    with the reliability in its colour. Values in divines, with the exalted or chaos form when below one divine (the
    M3 deferred display conversion, ported here from Kalandra's `autoCurrency` rule).
 5. Results: the listings table (price, stack, item level, age, seller's online state; grouped rows show "×n") or
-   the exchange table (rate, stock, per currency); the total matched; "partial" when the limits stopped paging.
+   the exchange table (rate, stock, per currency); the total matched; "Load more" while some are left.
 6. Footer: open on the trade site, close.
 
 States: loading (spinner over the last results), no results ("No listings match"), rate limited ("Rate limited,
@@ -64,8 +64,9 @@ failure ("Not an item", with the first line of the text), no game focus (nothing
 
 ### Searching
 
-- On a check, every kind searches at once (decision 32), but for exchange items the price file has: those wait for
-  Search or Enter (decision 36).
+- On a check, items with a poe.ninja price, rares and magic items wait for Search or Enter; the others search at
+  once (decision 37).
+- A search loads 10 listings; "Load more" adds the next 10 below them (decision 37).
 - After a filter edit the results clear and a Search button shows; it or Enter searches (answer 1, as EE2).
 - Open on the trade site: `https://www.pathofexile.com/trade2/search/poe2/<league>/<query id>` (or `exchange/…`),
   opened through a new `Platform::open_url` (`xdg-open` on Hyprland). The panel hides after.
@@ -79,6 +80,7 @@ failure ("Not an item", with the first line of the text), no game focus (nothing
 
 - `game_class` (default `steam_app_2694490`); replaces `OG_GAME_CLASS`.
 - `price_service` (M3, done).
+- `budget_requests` and `budget_seconds` (default 20 in 180; decision 38).
 - **Question 2** for the GPU key and the hotkey line of the plan.
 
 ### Packaging

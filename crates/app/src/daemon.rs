@@ -210,10 +210,12 @@ impl Daemon<'_> {
                     generation,
                     item,
                     stats,
+                    more,
                 } => self.send(Job::Search {
                     generation,
                     item,
                     stats,
+                    more,
                 }),
                 Action::Open(url) => {
                     if let Err(error) = self.platform.open_url(&url) {
@@ -302,7 +304,7 @@ fn status(found: Result<Box<Found>, CheckError>) -> Status {
             } => Results::Listings {
                 query_id: outcome.query_id,
                 total: outcome.total,
-                partial: outcome.partial,
+                left: outcome.rest.len(),
                 rows: outcome.rows,
                 estimate,
             },

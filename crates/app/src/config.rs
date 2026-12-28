@@ -43,6 +43,11 @@ pub struct Config {
     /// The price service's folder of price files (https); no reference prices or estimate without it.
     #[serde(default)]
     pub price_service: Option<String>,
+    /// Requests sent to the trade site at most in `budget_seconds`, below what its edge blocks; 0 for no budget.
+    #[serde(default = "default_budget_requests")]
+    pub budget_requests: u32,
+    #[serde(default = "default_budget_seconds")]
+    pub budget_seconds: u32,
     /// The game's window class (Proton's for PoE 2 by default).
     #[serde(default = "default_game_class")]
     pub game_class: String,
@@ -50,6 +55,14 @@ pub struct Config {
 
 fn default_game_class() -> String {
     og_platform::hyprland::DEFAULT_GAME_CLASS.to_owned()
+}
+
+fn default_budget_requests() -> u32 {
+    20
+}
+
+fn default_budget_seconds() -> u32 {
+    180
 }
 
 fn yes() -> bool {
@@ -144,6 +157,8 @@ mod tests {
                 stat_range: 10,
                 collapse_by_account: true,
                 price_service: None,
+                budget_requests: 20,
+                budget_seconds: 180,
                 game_class: "steam_app_2694490".into(),
             }
         );

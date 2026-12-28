@@ -117,7 +117,11 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 ## Trade site
 
 - Endpoints: `/api/trade2/search`, `/api/trade2/fetch`, `/api/trade2/exchange`, `/api/trade2/data/*`.
-- The rate limiter reads `X-Rate-Limit-*` and `Retry-After` from every response and never guesses limits.
+- The rate limiter reads `X-Rate-Limit-*` and `Retry-After` from every response and never guesses the site's
+  limits.
+  - Our own budget comes on top (`budget_requests` in `budget_seconds`, 20 in 180 by default, 0 for none): every
+    request counts, across endpoints and restarts, and a search needs room for its first page too
+    ([decision 38](decisions.md)). A refusal logs how many requests we had sent.
   - It keeps its state across price checks and across daemon restarts.
   - A `Retry-After` that names no policy (a block at the site's edge: 600 s seen on 2026-12-28) holds back every
     request. Each 429 is logged with its rate-limit headers.
@@ -321,8 +325,9 @@ Filters (M2):
 Query and search (M2):
 
 - The request is typed; a value that is not a finite number fails the query instead of being sent as `null`.
-- Search pages: the first two at once, then one at a time while too few rows came back, as EE2; a page that would
-  wait more than 1.5 s for the rate limits ends the search with what it has (`partial`). EE2 queues it.
+- Search pages: the first, the second only when the first gives fewer than 5 rows, and more on request
+  ([decision 37](decisions.md)); EE2 fetches two at once and goes on while it has fewer than 10 rows. A page that
+  would wait more than 1.5 s for the rate limits is refused; EE2 queues it.
 - A filter whose stat has no trade id for its type is shown but left out of the search (logged at debug); EE2 reads
   `tradeId[0]` of an empty list and throws.
 - A radius jewel's ring stat without a roll range is searched as `id|option`; EE2 asserts the range and throws.

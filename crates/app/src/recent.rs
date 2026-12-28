@@ -25,6 +25,13 @@ impl<T: Clone> Recent<T> {
         fresh(*at, now).then(|| result.clone())
     }
 
+    /// Replaces a kept result, which stays as old as it was.
+    pub fn update(&self, request: &str, result: T) {
+        if let Some((_, kept)) = self.results.borrow_mut().get_mut(request) {
+            *kept = result;
+        }
+    }
+
     /// Keeps a result, and drops the old ones.
     pub fn keep(&self, request: String, result: T, now: Instant) {
         let mut results = self.results.borrow_mut();
@@ -48,6 +55,8 @@ mod tests {
         recent.keep("a".into(), 1, start);
         assert_eq!(recent.get("a", start + Duration::from_secs(299)), Some(1));
         assert_eq!(recent.get("b", start), None);
+        recent.update("a", 3);
+        assert_eq!(recent.get("a", start), Some(3));
         let later = start + LIFETIME;
         assert_eq!(recent.get("a", later), None);
         recent.keep("b".into(), 2, later);

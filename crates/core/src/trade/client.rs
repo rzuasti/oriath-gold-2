@@ -227,6 +227,9 @@ impl<T: Transport> Client<T> {
         tracing::debug!(?endpoint, status, "trade response");
         if status == 429 {
             log_rate_limited(endpoint, &response.headers);
+            let sent =
+                [1, 2, 3, 5, 10].map(|m| self.limiter.sent_within(Duration::from_secs(m * 60)));
+            tracing::warn!(?sent, "requests sent in the last 1, 2, 3, 5 and 10 minutes");
             return Err(TradeError::RateLimited {
                 until: restricted.unwrap_or_else(SystemTime::now),
             });

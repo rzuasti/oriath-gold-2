@@ -67,6 +67,7 @@ Run inside `nix develop` (clippy and rustfmt are only in the dev shell).
 ### Trade site and game
 
 - Follow the `X-Rate-Limit-*` and `Retry-After` headers. Never hard-code limits or retry around them.
+  One exception: our own request budget, which only makes us send less ([decision 38](docs/decisions.md)).
 - **No test and no CI job may contact the trade site or poe.ninja.** Tests replay recorded responses.
 - Live calls while developing: one at a time, by hand.
 - Only the price service calls poe.ninja. The app never does.
