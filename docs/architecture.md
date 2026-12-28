@@ -198,6 +198,8 @@ trash_below = "1 c" # div, ex or c
   meant to sell within a day: the cheapest instant buyout, without one or two sellers far below the rest,
   and 25% less when it has been up for a day ([decision 42](decisions.md)). Fewer than three sellers give a mark
   without a price, never a trash can. A price stays as long as the item does.
+- **Modifiers** (`og-core::stash`): the smart defaults, plus every modifier of tier 1 or 2 that is no filler
+  ([decision 44](decisions.md)); uniques by every roll that varies.
 - **Limits:** the background client shares the limiter and fills 70% of every rule and of our budget
   ([decision 41](decisions.md)), and waits while 18 requests went out in the last 10 minutes
   ([decision 43](decisions.md)).
@@ -452,5 +454,6 @@ Stash prices (M7, from Kalandra `app/renderer/src/web/stash-prices/`):
 - Uniques, tablets and waystones are searched, uniques by every roll that varies; Kalandra takes the price file's price.
 - Requests are paced by our limiter at 70% of every limit; no sign-in (the account search works without one).
 - Prices are kept on disk for as long as the item stays in the tab.
+- Modifiers of tier 1 or 2 are searched besides the value filters, unless they are filler.
 - An item's price is the cheapest credible instant buyout; Kalandra shows its estimate.
 - Listings that the newest and the oldest search both miss are searched by kind.

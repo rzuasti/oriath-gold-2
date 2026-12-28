@@ -9,9 +9,8 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::time::{Duration, SystemTime};
 
-use og_core::item::Rarity;
 use og_core::prices::shown;
-use og_core::stash::{item_text, priced_by_name, search_every_roll};
+use og_core::stash::{item_text, priced_by_name};
 use og_core::trade::client::{FETCH_PAGE, TradeError};
 use og_core::trade::own::{CATEGORIES, Cells, OwnListing};
 use og_core::trade::transport::Transport;
@@ -465,10 +464,7 @@ impl<T: Transport> Stash<T> {
     async fn price(&self, text: &str) -> Result<Price, CheckError> {
         let checked = self.pricer.check(text)?;
         let preset = checked.presets.active();
-        let mut stats = preset.stats.clone();
-        if checked.item.rarity == Some(Rarity::Unique) {
-            search_every_roll(&mut stats);
-        }
+        let stats = self.pricer.stats_that_sell(text, &checked)?;
         if self.pricer.trades_in_bulk(text, &stats)? {
             return Ok(Price::Unknown);
         }

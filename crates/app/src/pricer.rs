@@ -11,6 +11,7 @@ use og_core::filters::{self, FilterOptions, ItemFilters, Presets, StatFilter};
 use og_core::item::{Item, ItemCategory, Rarity};
 use og_core::parser::{self, ParseError};
 use og_core::prices::{self, PriceKey};
+use og_core::stash::search_what_sells;
 use og_core::trade::api::{ExchangeRequest, SearchRequest, SearchResponse};
 use og_core::trade::check::{ExchangeResult, SearchOutcome};
 use og_core::trade::client::{Client, DataList, TradeError};
@@ -250,6 +251,17 @@ impl<T: Transport> Pricer<T> {
             .await;
         self.save_limits();
         found
+    }
+
+    /// The active preset's stat filters, with what sets the item's price turned on for a search nobody edits.
+    pub fn stats_that_sell(
+        &self,
+        text: &str,
+        checked: &Checked,
+    ) -> Result<Vec<StatFilter>, CheckError> {
+        let mut stats = checked.presets.active().stats.clone();
+        search_what_sells(&mut stats, &self.parse(text)?);
+        Ok(stats)
     }
 
     /// Whether these filters ask the exchange, whose offers give no estimate.
