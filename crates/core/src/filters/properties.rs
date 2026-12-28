@@ -179,7 +179,8 @@ fn weapon_props(ctx: &mut Context) {
         }
 
         if nonzero_f(weapon.physical).is_some() {
-            let low = share_below(pdps.value, 0.67);
+            let low = share_below(pdps.value, 0.15);
+            let main = !share_below(pdps.value, 0.67);
             let prop = PropRoll {
                 roll: pdps,
                 sources: physical.sources.clone(),
@@ -190,7 +191,7 @@ fn weapon_props(ctx: &mut Context) {
                     InternalId::PhysicalDps,
                     "Physical DPS: #",
                     prop,
-                    physical_dps_matters(item) && !low,
+                    physical_dps_matters(item) && main,
                 )
             }
             .filter(ctx);
@@ -410,6 +411,37 @@ mod tests {
         assert_eq!(value(&filters, InternalId::Crit), 4.0);
         assert_eq!(value(&filters, InternalId::ReloadTime), 100.0);
         assert_eq!(value(&filters, InternalId::Spirit), 100.0);
+    }
+
+    #[test]
+    fn a_small_part_of_the_dps_is_hidden() {
+        let state = |physical: f64, fire: f64| {
+            let filters = props(&crossbow(WeaponProps {
+                aps: Some(1.0),
+                physical: Some(physical),
+                elemental: Some(fire),
+                fire: Some(fire),
+                ..WeaponProps::default()
+            }));
+            [InternalId::PhysicalDps, InternalId::ElementalDps].map(|id| {
+                let filter = filters
+                    .iter()
+                    .find(|f| f.search.target == Target::Internal(id))
+                    .unwrap();
+                (filter.search.enabled, filter.view.hidden)
+            })
+        };
+        // Physical counts at 20% quality: 120 of 220, 240 of 340, 12 of 112, 120 of 130.
+        assert_eq!(state(100.0, 100.0), [(false, None), (true, None)]);
+        assert_eq!(state(200.0, 100.0), [(true, None), (true, None)]);
+        assert_eq!(
+            state(10.0, 100.0),
+            [(false, Some(HideReason::PhysicalDps)), (true, None)]
+        );
+        assert_eq!(
+            state(100.0, 10.0),
+            [(true, None), (false, Some(HideReason::ElementalDps))]
+        );
     }
 
     #[test]

@@ -4,7 +4,9 @@ use std::time::{Duration, SystemTime};
 
 use egui::{Color32, RichText, Ui};
 use og_core::estimate::{Estimate, Reliability, listed_at};
-use og_core::filters::{Element, Extra, Flag, ItemFilters, Numeric, PresetKind, Slot, StatFilter};
+use og_core::filters::{
+    Element, Extra, Flag, HideReason, ItemFilters, Numeric, PresetKind, Slot, StatFilter,
+};
 use og_core::item::Rarity;
 use og_core::prices::{Rates, rounded, shown};
 use og_core::trade::api::Online;
@@ -233,6 +235,29 @@ fn stat_filters(ui: &mut Ui, panel: &mut Panel) -> bool {
     edited
 }
 
+fn hide_reason(reason: HideReason) -> &'static str {
+    match reason {
+        HideReason::ConstRoll => "every copy has the same roll",
+        HideReason::ForMap => "waystones are searched by their properties",
+        HideReason::Revives => "few buyers care about revives",
+        HideReason::ForCrafting => "the same stat is searched as an explicit modifier",
+        HideReason::NotMaxLevel => "the skill is below level 19",
+        HideReason::EmptyModifier => "open modifier slots rarely set the price",
+        HideReason::Anointment => "the anointment can still be changed",
+        HideReason::LowItemLevel => "the item level is low for a crafting base",
+        HideReason::NotCannon => "only leaves out cannons",
+        HideReason::FlaskEnchant => "flask enchants rarely set the price",
+        HideReason::TotalAllResistances | HideReason::ElementalResistance => {
+            "the total elemental resistance is offered instead"
+        }
+        HideReason::CraftedChaos => "it comes from a rune only",
+        HideReason::AttributeSameSecondAndThird | HideReason::AttributeSmallestTotal => {
+            "small next to the item's highest attribute"
+        }
+        HideReason::ElementalDps | HideReason::PhysicalDps => "under 15% of the total DPS",
+    }
+}
+
 fn stat_row(ui: &mut Ui, index: usize, filter: &mut StatFilter) -> bool {
     let mut edited = false;
     let text = match &filter.view.roll {
@@ -255,7 +280,7 @@ fn stat_row(ui: &mut Ui, index: usize, filter: &mut StatFilter) -> bool {
             filter
                 .view
                 .hidden
-                .map(|r| format!(", hidden: {r:?}"))
+                .map(|r| format!("\nHidden: {}", hide_reason(r)))
                 .unwrap_or_default()
         ))
         .changed();
@@ -454,20 +479,38 @@ fn listings(ui: &mut Ui, rows: &[Row], now: SystemTime) {
                         .unwrap_or_default(),
                 );
                 ui.label(age(&listing.indexed, now));
-                let (dot, colour) = match listing.online {
-                    Online::Online => ("●", Color32::from_rgb(110, 200, 110)),
-                    Online::Afk => ("●", Color32::from_rgb(220, 200, 90)),
-                    Online::Offline => ("○", DIM),
-                };
-                let times = if row.listed_times > 1 {
-                    format!(" ×{}", row.listed_times)
-                } else {
-                    String::new()
-                };
-                ui.label(RichText::new(format!("{dot}{times}")).color(colour));
+                ui.horizontal(|ui| {
+                    seller_dot(ui, listing.online);
+                    if row.listed_times > 1 {
+                        ui.label(RichText::new(format!("×{}", row.listed_times)).color(DIM));
+                    }
+                });
                 ui.end_row();
             }
         });
+}
+
+/// The seller's status, painted: the bundled fonts have no usable circles.
+fn seller_dot(ui: &mut Ui, online: Online) {
+    const RADIUS: f32 = 4.0;
+    let (rect, response) =
+        ui.allocate_exact_size(egui::Vec2::splat(RADIUS * 2.0 + 2.0), egui::Sense::hover());
+    let (centre, painter) = (rect.center(), ui.painter());
+    let text = match online {
+        Online::Online => {
+            painter.circle_filled(centre, RADIUS, Color32::from_rgb(110, 200, 110));
+            "Seller online"
+        }
+        Online::Afk => {
+            painter.circle_filled(centre, RADIUS, Color32::from_rgb(220, 200, 90));
+            "Seller away"
+        }
+        Online::Offline => {
+            painter.circle_stroke(centre, RADIUS, egui::Stroke::new(1.0, DIM));
+            "Seller offline"
+        }
+    };
+    response.on_hover_text(text);
 }
 
 /// How long ago a listing was listed: `5m`, `3h`, `2d`.
@@ -548,6 +591,21 @@ mod tests {
             until: SystemTime::now() + Duration::from_secs(5),
         };
         frame(&mut panel, Vec::new());
+    }
+
+    #[test]
+    fn the_seller_status_is_painted() {
+        for online in [Online::Online, Online::Afk, Online::Offline] {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| seller_dot(ui, online));
+            output.textures_delta.clear();
+            let circles = output
+                .shapes
+                .iter()
+                .filter(|s| matches!(s.shape, egui::Shape::Circle(_)))
+                .count();
+            assert_eq!(circles, 1, "{online:?}");
+        }
     }
 
     #[test]

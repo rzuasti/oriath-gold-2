@@ -285,6 +285,8 @@ Filters (M2):
 - Elemental and physical DPS count as a low share when the weapon has no DPS; EE2 divides by zero and, since
   comparisons with `NaN` are false, turns them on.
 - Empty modifier counts stop at 0.
+- Physical DPS under 67% of the total is off but shown, and hidden only under 15%, as elemental DPS; EE2 hides it
+  under 67%.
 - Reload time counts `#% increased Reload speed` (Kalandra's fix).
 - The tablet uses total counts Vaal Beacons too (Kalandra adds it).
 - Defences start on without EE2's always-true `isSingleAttrArmour`; spirit is labelled `Spirit: #`, not `#%`.
