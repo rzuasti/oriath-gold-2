@@ -139,6 +139,10 @@ impl Daemon<'_> {
                         self.place = Some((game, cursor));
                         match text {
                             Ok(text) => self.send(Job::Check { text }),
+                            Err(PlatformError::ClipboardTimeout) => self.show(View::Message(
+                                "The game copied no item. Point at an item and press the key again."
+                                    .to_owned(),
+                            )),
                             Err(error) => {
                                 self.show(View::Message(format!("No item text: {error}")))
                             }
@@ -223,12 +227,17 @@ impl Daemon<'_> {
     }
 
     fn show(&mut self, view: View) {
+        let message = matches!(view, View::Message(_));
         self.view = Some(view);
         let Some((game, cursor)) = self.place else {
             return;
         };
         let (left, top) = placement::panel_origin(game, cursor, PANEL_WIDTH);
-        let height = placement::panel_height(game);
+        let height = if message {
+            placement::MESSAGE_HEIGHT
+        } else {
+            placement::panel_height(game)
+        };
         let mut actions = Vec::new();
         let view = &mut self.view;
         let now = SystemTime::now();

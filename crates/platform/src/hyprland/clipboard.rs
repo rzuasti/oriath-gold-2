@@ -43,6 +43,9 @@ fn poll_item_text(started: Instant) -> Result<String, PlatformError> {
             return Ok(text);
         }
         if started.elapsed() >= POLL_LIMIT {
+            // The marker still there: the game copied nothing.
+            let marker_left = read_text().as_deref() == Some(MARKER);
+            tracing::warn!(marker_left, "no item text reached the clipboard");
             return Err(PlatformError::ClipboardTimeout);
         }
     }

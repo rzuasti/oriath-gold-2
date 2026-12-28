@@ -14,8 +14,13 @@ if ssh-add -l >/dev/null 2>&1; [[ $? -eq 2 ]]; then
   if [[ -n "$forwarded" ]]; then export SSH_AUTH_SOCK="$forwarded"; fi
 fi
 
-# path: includes uncommitted and untracked files, unlike the git flake.
-out="$(nix build --no-link --print-out-paths "path:$root#default")"
+# Uncommitted and untracked files count, ignored ones do not: Nix would read all of target/.
+src="$(mktemp -d)"
+trap 'rm -rf "$src"' EXIT
+(cd "$root" && git ls-files -z --cached --others --exclude-standard |
+  while IFS= read -r -d '' file; do [[ -e "$file" ]] && printf '%s\0' "$file"; done |
+  tar --null --files-from=- -c) | tar -x -C "$src"
+out="$(nix build --no-link --print-out-paths "path:$src#default")"
 nix copy --to "ssh://$host" "$out"
 
 ssh "$host" bash -s -- "$out" "$link" "$unit" <<'EOF'

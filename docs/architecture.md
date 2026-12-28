@@ -158,7 +158,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 
 The game runs on another machine than the one developing. `scripts/deploy.sh [host]` (default `umbu`):
 
-1. builds the flake's `oriath-gold` package from the working tree (`path:`, so uncommitted files count);
+1. builds the flake's `oriath-gold` package from a copy of the working tree without ignored files (uncommitted
+   files count);
 2. copies it with `nix copy` (the host lists the user in `nix.settings.trusted-users`);
 3. links it to `~/.local/state/oriath-gold/dev` there, a GC root;
 4. restarts the daemon as the transient user unit `oriath-gold-dev` (logs: `journalctl --user -u oriath-gold-dev`).

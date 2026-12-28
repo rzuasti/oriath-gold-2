@@ -5,6 +5,9 @@ use og_platform::Rect;
 /// Panel width in logical pixels.
 pub const PANEL_WIDTH: u32 = 460;
 
+/// Height of a panel that only shows a message.
+pub const MESSAGE_HEIGHT: u32 = 110;
+
 /// Panel height: most of the game window below the panel's top, within readable limits.
 pub fn panel_height(game: Rect) -> u32 {
     (game.height * 4 / 5).clamp(360, 900)
