@@ -178,13 +178,13 @@ impl Daemon<'_> {
                         name: checked.item.name.clone(),
                         base: checked.item.ref_name.clone(),
                         rarity: checked.item.rarity,
+                        stack: checked.item.stack,
                         reference: checked.reference.as_ref().map(|r| r.divines),
                     };
                     let mut panel = Panel::new(header, checked.presets, rates, league);
-                    // Every kind searches at once (decision 32).
-                    let search = panel.search();
+                    let search = checked.search_now.then(|| panel.search());
                     self.show(View::Check(Box::new(panel)));
-                    self.act(vec![search]);
+                    self.act(search.into_iter().collect());
                 }
                 Err(error) => self.show(View::Message(error)),
             },

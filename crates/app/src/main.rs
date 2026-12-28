@@ -13,6 +13,7 @@ mod parse;
 mod placement;
 mod pricer;
 mod prices;
+mod recent;
 mod record;
 mod socket;
 mod worker;

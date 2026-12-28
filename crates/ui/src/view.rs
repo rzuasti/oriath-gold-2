@@ -89,9 +89,36 @@ fn header(ui: &mut Ui, panel: &Panel) {
             ui.label(RichText::new(&header.base).color(DIM));
         }
     });
-    if let Some(divines) = header.reference {
-        ui.label(format!("poe.ninja: {}", money(divines, panel.rates)));
+    let estimate = match &panel.status {
+        Status::Done(Results::Listings { estimate, .. }) => estimate.as_ref(),
+        _ => None,
+    };
+    if header.reference.is_none() && estimate.is_none() {
+        return;
     }
+    ui.horizontal(|ui| {
+        if let Some(divines) = header.reference {
+            ui.label("poe.ninja");
+            ui.label(price(money(divines, panel.rates)));
+            if let Some(count) = header.stack.filter(|count| *count > 1) {
+                ui.label("each");
+                ui.separator();
+                ui.label(price(money(divines * f64::from(count), panel.rates)));
+                ui.label(format!("for {count}"));
+            }
+        }
+        if header.reference.is_some() && estimate.is_some() {
+            ui.separator();
+        }
+        if let Some(estimate) = estimate {
+            estimate_labels(ui, estimate, panel.rates);
+        }
+    });
+}
+
+/// A price that stands out.
+fn price(text: String) -> RichText {
+    RichText::new(text).size(16.0).strong()
 }
 
 fn presets(ui: &mut Ui, panel: &mut Panel) {
@@ -407,12 +434,8 @@ fn status(ui: &mut Ui, panel: &mut Panel, now: SystemTime, actions: &mut Vec<Act
             total,
             partial,
             rows,
-            estimate,
             ..
         }) => {
-            if let Some(estimate) = estimate {
-                estimate_line(ui, estimate, panel.rates);
-            }
             let more = if *partial {
                 ", more left out by the rate limits"
             } else {
@@ -429,7 +452,7 @@ fn status(ui: &mut Ui, panel: &mut Panel, now: SystemTime, actions: &mut Vec<Act
     }
 }
 
-fn estimate_line(ui: &mut Ui, estimate: &Estimate, rates: Option<Rates>) {
+fn estimate_labels(ui: &mut Ui, estimate: &Estimate, rates: Option<Rates>) {
     let (word, colour) = match estimate.reliability {
         Reliability::High => ("high", Color32::from_rgb(110, 200, 110)),
         Reliability::Medium => ("medium", Color32::from_rgb(220, 200, 90)),
@@ -442,15 +465,14 @@ fn estimate_line(ui: &mut Ui, estimate: &Estimate, rates: Option<Rates>) {
     } else {
         format!("{low} – {high}")
     };
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(format!("Estimate ~{}", money(estimate.price, rates))).strong());
-        ui.label(format!("({range})"));
-        ui.label(RichText::new(word).color(colour))
-            .on_hover_text(format!(
-                "{} sellers, {} left out as price fixing",
-                estimate.sellers, estimate.left_out
-            ));
-    });
+    ui.label("Estimate");
+    ui.label(price(format!("~{}", money(estimate.price, rates))));
+    ui.label(format!("({range})"));
+    ui.label(RichText::new(word).color(colour))
+        .on_hover_text(format!(
+            "{} sellers, {} left out as price fixing",
+            estimate.sellers, estimate.left_out
+        ));
 }
 
 fn listings(ui: &mut Ui, rows: &[Row], now: SystemTime) {
@@ -591,6 +613,79 @@ mod tests {
             until: SystemTime::now() + Duration::from_secs(5),
         };
         frame(&mut panel, Vec::new());
+    }
+
+    /// The texts one frame of the panel draws, top to bottom.
+    fn texts(panel: &mut Panel) -> Vec<(f32, String)> {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(460.0, 600.0),
+            )),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            price_check(ui, panel, SystemTime::now());
+        });
+        output.textures_delta.clear();
+        output
+            .shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Text(text) => Some((text.pos.y, text.galley.job.text.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_prices_share_a_line_above_the_filters() {
+        let mut panel = panel();
+        panel.header.reference = Some(2.0);
+        let y = |texts: &[(f32, String)], text: &str| {
+            texts.iter().find(|(_, t)| t == text).map(|(y, _)| *y)
+        };
+        // Known before and without any search.
+        panel.status = Status::RateLimited {
+            until: SystemTime::now() + Duration::from_secs(550),
+        };
+        let limited = texts(&mut panel);
+        assert!(y(&limited, "poe.ninja").is_some() && y(&limited, "2 div").is_some());
+
+        panel.status = Status::Done(Results::Listings {
+            query_id: "abc".into(),
+            total: 9,
+            partial: false,
+            rows: Vec::new(),
+            estimate: Some(Estimate {
+                price: 3.0,
+                low: 3.0,
+                high: 4.0,
+                reliability: Reliability::High,
+                sellers: 9,
+                left_out: 0,
+            }),
+        });
+        let done = texts(&mut panel);
+        assert_eq!(y(&done, "2 div").unwrap(), y(&done, "~3 div").unwrap());
+        assert!(y(&done, "~3 div") < y(&done, "9 matched"));
+    }
+
+    #[test]
+    fn a_stack_shows_the_price_of_one_and_of_all() {
+        let mut panel = panel();
+        panel.header.reference = Some(2.0);
+        let drawn = |panel: &mut Panel| -> Vec<String> {
+            texts(panel).into_iter().map(|(_, text)| text).collect()
+        };
+        panel.header.stack = Some(15);
+        let stack = drawn(&mut panel);
+        for text in ["2 div", "each", "30 div", "for 15"] {
+            assert!(stack.iter().any(|t| t == text), "{text}");
+        }
+        panel.header.stack = Some(1);
+        assert!(!drawn(&mut panel).iter().any(|t| t == "each"));
     }
 
     #[test]

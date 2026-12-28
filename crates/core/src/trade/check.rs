@@ -52,13 +52,12 @@ pub async fn search<T: Transport>(
         fetch(client, query_id, pages.next()),
         fetch(client, query_id, pages.next())
     );
-    for page in [first, second] {
-        match page {
-            Ok(page) if !partial => listings.extend(page),
-            Ok(_) => {}
-            Err(TradeError::RateLimited { .. }) => partial = true,
-            Err(error) => return Err(error),
-        }
+    // Without the cheapest listings there is nothing to show.
+    listings.extend(first?);
+    match second {
+        Ok(page) => listings.extend(page),
+        Err(TradeError::RateLimited { .. }) => partial = true,
+        Err(error) => return Err(error),
     }
     while !partial && needs_more(&group(&listings)) {
         let Some(page) = pages.next() else { break };
@@ -316,6 +315,18 @@ mod tests {
             .unwrap();
         assert_eq!(outcome.listings.len(), 10);
         assert!(outcome.partial);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_rate_limited_first_page_is_an_error() {
+        let replay = recorded(Replay::default(), &fixture("search-rare-helmet"));
+        let limited = [("retry-after", "600")];
+        let replay = replay.answer(429, &limited, "").answer(429, &limited, "");
+        let client = Client::new(replay, Limiter::new());
+        let error = search(&client, "Conquerors of Wraeclast", &request())
+            .await
+            .unwrap_err();
+        assert!(matches!(error, TradeError::RateLimited { .. }));
     }
 
     fn listing(account: &str, amount: f64) -> Listing {

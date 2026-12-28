@@ -3,7 +3,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use og_core::data::{DataError, GameData, TradeData};
 use og_core::estimate::{self, Estimate};
@@ -22,6 +22,7 @@ use serde_json::Value;
 
 use crate::config::{self, Config, ConfigError};
 use crate::prices::Loaded;
+use crate::recent::Recent;
 
 /// The trade lists are downloaded again when older than this (owner answer 16).
 const TRADE_DATA_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -67,6 +68,8 @@ pub struct ItemSummary {
     pub ref_name: String,
     pub category: Option<ItemCategory>,
     pub rarity: Option<Rarity>,
+    /// How many the stack holds.
+    pub stack: Option<u32>,
 }
 
 /// The item's price in the price file.
@@ -84,6 +87,8 @@ pub struct Checked {
     pub item: ItemSummary,
     pub presets: Presets,
     pub reference: Option<Reference>,
+    /// Whether to search without being asked: not for an exchange item the price file has (decision 36).
+    pub search_now: bool,
 }
 
 /// What a search found.
@@ -114,6 +119,8 @@ pub struct Pricer<T> {
     options: FilterOptions,
     trade: TradeOptions,
     limits_path: PathBuf,
+    recent_searches: Recent<SearchOutcome>,
+    recent_exchanges: Recent<ExchangeResult>,
 }
 
 impl<T: Transport> Pricer<T> {
@@ -145,6 +152,8 @@ impl<T: Transport> Pricer<T> {
                 collapse: config.collapse_by_account,
             },
             limits_path,
+            recent_searches: Recent::new(),
+            recent_exchanges: Recent::new(),
         })
     }
 
@@ -169,15 +178,21 @@ impl<T: Transport> Pricer<T> {
     /// Parses item text into its presets and reference price. No request.
     pub fn check(&self, text: &str) -> Result<Checked, CheckError> {
         let item = self.parse(text)?;
+        let presets = filters::presets(&item, &self.data, &self.options);
+        let reference = self.reference(&item);
+        let search_now =
+            reference.is_none() || !query::uses_exchange(&item, &presets.active().stats);
         Ok(Checked {
             item: ItemSummary {
                 name: item.base.name.clone(),
                 ref_name: item.base.ref_name.clone(),
                 category: item.category,
                 rarity: item.rarity,
+                stack: item.stack_size.map(|stack| stack.value),
             },
-            presets: filters::presets(&item, &self.data, &self.options),
-            reference: self.reference(&item),
+            presets,
+            reference,
+            search_now,
         })
     }
 
@@ -211,11 +226,34 @@ impl<T: Transport> Pricer<T> {
         let found = if query::uses_exchange(&item, stats)
             && let Some(request) = query::build_exchange(&item, filters)
         {
-            let outcome = og_core::trade::check::exchange(&self.client, league, &request).await?;
+            let key = request_key(&request);
+            let outcome = match self.recent_exchanges.get(&key, Instant::now()) {
+                Some(outcome) => outcome,
+                None => {
+                    let outcome =
+                        og_core::trade::check::exchange(&self.client, league, &request).await?;
+                    self.recent_exchanges
+                        .keep(key, outcome.clone(), Instant::now());
+                    outcome
+                }
+            };
             Found::Exchange { request, outcome }
         } else {
             let request = query::build_search(filters, stats, &self.trade, &self.refs)?;
-            let outcome = og_core::trade::check::search(&self.client, league, &request).await?;
+            let key = request_key(&request);
+            let outcome = match self.recent_searches.get(&key, Instant::now()) {
+                Some(outcome) => outcome,
+                None => {
+                    let outcome =
+                        og_core::trade::check::search(&self.client, league, &request).await?;
+                    // A search the rate limits cut short is worth asking again.
+                    if !outcome.partial {
+                        self.recent_searches
+                            .keep(key, outcome.clone(), Instant::now());
+                    }
+                    outcome
+                }
+            };
             // Kalandra estimates no stackable: its listings ask per stack.
             let estimate = self
                 .prices
@@ -260,6 +298,11 @@ impl<T: Transport> Pricer<T> {
             key,
         })
     }
+}
+
+/// What a request asks, to find its recent result; the league is fixed per pricer.
+fn request_key(request: &impl Serialize) -> String {
+    serde_json::to_string(request).expect("request types serialize")
 }
 
 /// The league's price file, when the config names a price service; private leagues have none.
@@ -512,16 +555,18 @@ mod tests {
         assert_eq!(outcome.total, 5901);
         assert!(!outcome.rows.is_empty());
         assert!(estimate.is_none(), "no price file, no estimate");
-        // The league is checked once.
+        // The same search again sends nothing.
+        let sent = transport.sent.lock().unwrap().len();
         pricer
             .search(&text, &preset.item, &preset.stats)
             .await
             .unwrap();
+        assert_eq!(transport.sent.lock().unwrap().len(), sent);
+        // Other filters search again; the league is checked once.
+        pricer.search(&text, &preset.item, &[]).await.unwrap();
         let sent = transport.sent.lock().unwrap();
-        assert_eq!(
-            sent.iter().filter(|u| u.contains("data/leagues")).count(),
-            1
-        );
+        let count = |part: &str| sent.iter().filter(|u| u.contains(part)).count();
+        assert_eq!((count("/search/"), count("data/leagues")), (2, 1));
     }
 
     #[tokio::test]
@@ -567,6 +612,28 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(found, Found::Exchange { .. }));
+    }
+
+    #[tokio::test]
+    async fn an_exchange_item_with_a_price_waits_for_the_button() {
+        let transport = Recorded::new(&[]);
+        let pricer = Pricer::new(
+            &transport,
+            &config(true),
+            Some(price_file()),
+            &dirs("search-now"),
+        )
+        .await
+        .unwrap();
+        let orb = game("currency");
+        let priced = orb.replace("Artificer's Orb", "Orb of Alchemy");
+        let checked = pricer.check(&priced).unwrap();
+        assert!(checked.reference.is_some() && !checked.search_now);
+        assert_eq!(checked.item.stack, Some(27));
+        // Not in the price file: only a search can tell.
+        let checked = pricer.check(&orb).unwrap();
+        assert!(checked.reference.is_none() && checked.search_now);
+        assert!(pricer.check(&game("rare")).unwrap().search_now);
     }
 
     #[tokio::test]

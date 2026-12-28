@@ -159,7 +159,7 @@ end to end before starting the next.
       one real item of each MVP kind checked 2026-12-27, the logbook waits for #9)
 - [x] Review after, per item kind: findings fixed, differences from upstream recorded
 
-Deferred ([port-scope](port-scope.md)): listing tooltip (until a view needs it), result cache. Dropped: PoE 1 kinds,
+Deferred ([port-scope](port-scope.md)): listing tooltip (until a view needs it). Result cache: added in M4 (decision 35). Dropped: PoE 1 kinds,
 Kalandra's not-cannon filter and its duplicate waystone code, sign-in.
 
 Exit:

@@ -50,9 +50,10 @@ Top to bottom (the must-have cut of the inventory, §7):
 3. Stat filters: one row each with a checkbox, the text, tier badge, min and max fields (typing; focusing a field
    turns the filter on; right-click clears it); element and empty-slot choices; hidden filters behind a "show
    hidden (n)" line with each reason; unknown modifiers listed, greyed.
-4. Estimate line (Kalandra): "~X div (low–high)" and the reliability in its colour; the reference price from the
-   price file beside it ("ninja: X div"). Values in divines, with the exalted or chaos form when below one divine
-   (the M3 deferred display conversion, ported here from Kalandra's `autoCurrency` rule).
+4. Prices, on one line under the header (owner, 2026-12-28; not above the results): the reference price from the price
+   file ("poe.ninja X div"; for a stack "X div each | Y div for n"), then the estimate (Kalandra), "~X div (low–high)"
+   with the reliability in its colour. Values in divines, with the exalted or chaos form when below one divine (the
+   M3 deferred display conversion, ported here from Kalandra's `autoCurrency` rule).
 5. Results: the listings table (price, stack, item level, age, seller's online state; grouped rows show "×n") or
    the exchange table (rate, stock, per currency); the total matched; "partial" when the limits stopped paging.
 6. Footer: open on the trade site, close.
@@ -63,7 +64,8 @@ failure ("Not an item", with the first line of the text), no game focus (nothing
 
 ### Searching
 
-- On a check, every kind searches at once (decision 32).
+- On a check, every kind searches at once (decision 32), but for exchange items the price file has: those wait for
+  Search or Enter (decision 36).
 - After a filter edit the results clear and a Search button shows; it or Enter searches (answer 1, as EE2).
 - Open on the trade site: `https://www.pathofexile.com/trade2/search/poe2/<league>/<query id>` (or `exchange/…`),
   opened through a new `Platform::open_url` (`xdg-open` on Hyprland). The panel hides after.

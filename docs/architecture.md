@@ -119,6 +119,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - Endpoints: `/api/trade2/search`, `/api/trade2/fetch`, `/api/trade2/exchange`, `/api/trade2/data/*`.
 - The rate limiter reads `X-Rate-Limit-*` and `Retry-After` from every response and never guesses limits.
   - It keeps its state across price checks and across daemon restarts.
+  - A `Retry-After` that names no policy (a block at the site's edge: 600 s seen on 2026-12-28) holds back every
+    request. Each 429 is logged with its rate-limit headers.
 - The User-Agent names the tool, its version and the repository URL as contact.
 - No sign-in in the MVP.
 

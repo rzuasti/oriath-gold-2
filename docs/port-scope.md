@@ -119,7 +119,7 @@ Test helpers: `specs/helper.ts` (151) port; `specs/vitest.setup.ts` (172, Electr
 | Rate limiter | `trade/RateLimiter.ts`, `trade/common.ts` (`adjustRateLimits`, `preventQueueCreation`, `RATE_LIMIT_RULES`) | 295 | none upstream | — | Track `X-Rate-Limit-*` rules and state; queue requests | seeds each limiter at 1 req / 5 s before headers | port | Redesign with state kept across restarts; with no known rules, one request at a time until headers arrive (Q12) |
 | Search kind | `trade/common.ts` (`apiToSatisfySearch`, `tradeTag`, `TradeResponse`) | 42 | — | item model | Choose bulk exchange vs search | none | port | Stackables |
 | Account type | `trade/common.ts` (`Account`) | 8 | — | — | Logged-in account | sign-in | drop | No sign-in |
-| Result cache | `trade/Cache.ts` | 33 | — | `object-hash` | Cache search results for a TTL | none | defer | Useful later to save requests |
+| Result cache | `trade/Cache.ts` | 33 | — | `object-hash` | Cache search results for a TTL | none | own | Our own, with EE2's 5 minutes (decision 35) |
 | Artificial slowdown | `trade/artificial-slowdown.ts` | 31 | — | Vue | Delay showing results | Electron/Vue plumbing | drop | UI-only |
 | Leagues | `src/web/background/Leagues.ts` (fetch and filter) | 60 | — | trade client | League list from `api/trade2/data/leagues` | — | port | Validate the configured league |
 | Leagues, Vue state | `Leagues.ts` (global state, retries) | 36 | — | — | — | Electron/Vue plumbing | drop | — |
@@ -241,6 +241,6 @@ Code lines (approx), by proposal, after the owner's answers. Tests and fixtures 
 | Kalandra price service (tests, support, fixtures) | 1,549 | 0 | 116 |
 
 - Kalandra totals include the duplicate waystone code (219 lines) as drop.
-- Deferred: the listing tooltip (an M4 view; its fixtures are reusable as replays), the result cache, the estimate
+- Deferred: the listing tooltip (an M4 view; its fixtures are reusable as replays), the result cache (added in M4, decision 35), the estimate
   text, price history.
 - Upstream test gaps: EE2 bulk exchange and the rate limiter have no tests; we write them.

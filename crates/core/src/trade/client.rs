@@ -226,6 +226,7 @@ impl<T: Transport> Client<T> {
         let status = response.status;
         tracing::debug!(?endpoint, status, "trade response");
         if status == 429 {
+            log_rate_limited(endpoint, &response.headers);
             return Err(TradeError::RateLimited {
                 until: restricted.unwrap_or_else(SystemTime::now),
             });
@@ -245,6 +246,19 @@ impl<T: Transport> Client<T> {
         }
         Ok(response.body)
     }
+}
+
+/// Logs what the site says about a refused request: the limits only, no other header.
+fn log_rate_limited(endpoint: Endpoint, headers: &[(String, String)]) {
+    let said: Vec<String> = headers
+        .iter()
+        .filter(|(name, _)| {
+            let name = name.to_ascii_lowercase();
+            name.starts_with("x-rate-limit-") || name == "retry-after" || name == "server"
+        })
+        .map(|(name, value)| format!("{name}: {value}"))
+        .collect();
+    tracing::warn!(?endpoint, ?said, "rate limited by the site");
 }
 
 /// The trade site's lists of item types and stats.

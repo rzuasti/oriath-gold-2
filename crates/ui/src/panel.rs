@@ -14,7 +14,9 @@ pub struct Header {
     pub name: String,
     pub base: String,
     pub rarity: Option<Rarity>,
-    /// Its price in the price file, in divines.
+    /// How many the stack holds.
+    pub stack: Option<u32>,
+    /// The price of one in the price file, in divines.
     pub reference: Option<f64>,
 }
 
@@ -199,6 +201,7 @@ pub(crate) mod tests {
                 name: "Doom Crown".into(),
                 base: "Kamasan Tiara".into(),
                 rarity: Some(Rarity::Rare),
+                stack: None,
                 reference: None,
             },
             Presets {
