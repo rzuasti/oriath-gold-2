@@ -130,8 +130,14 @@ async fn run(
                 search = Some(task.abort_handle());
             }
             Job::Cancel => {
-                if let Some(running) = search.take() {
+                if let Some(running) = search.take()
+                    && !running.is_finished()
+                {
                     running.abort();
+                    // Its requests still count.
+                    if let Some(pricer) = &pricer {
+                        pricer.save_limits();
+                    }
                 }
             }
         }

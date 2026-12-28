@@ -1,6 +1,7 @@
 # Plan
 
-**Status:** M0, PS, M1, M2 and M3 done (a real logbook still to check, #9). Next: M4 (test the panel in the game).
+**Status:** M0, PS, M1, M2 and M3 done (a real logbook still to check, #9). M4 is built and tested in the game; left: the
+owner's dotfiles change and a week of play. Next: M5.
 
 Background: [assessment](assessment.md), [decisions](decisions.md), [architecture](architecture.md).
 
@@ -198,8 +199,8 @@ Exit:
 
 - [x] Design: panel, daemon, search flow, config, packaging ([design](ports/m4-overlay.md), [decision 34](decisions.md))
 - [x] Price-check panel: item header, filters with toggles and min/max, listings, estimate and reliability
-- [ ] States: loading, no results, rate-limited (with countdown), offline, parse failure
-- [ ] Search again from the Search button or Enter after a filter change (EE2); cancel requests when hidden
+- [x] States: loading, no results, rate-limited (with countdown), offline, parse failure
+- [x] Search again from the Search button or Enter after a filter change (EE2); cancel requests when hidden
 - [x] Open the search on the trade site in the browser
 - [x] Config file: league, game window class, price service URL (no GPU or hotkey keys: decision 34)
 - [x] Panel placed on the cursor's side of the game window
@@ -212,7 +213,8 @@ Exit:
 Exit:
 
 - A week of normal play using only this tool, with every wrong price check captured as a fixture.
-- Idle memory and CPU are recorded and beat EE2's.
+- Idle memory and CPU are recorded (2026-12-28: 162 MB resident, 35 MB of it private; no measurable CPU over 20 s).
+  The owner dropped the comparison with EE2.
 
 ## M5 — Hardening
 

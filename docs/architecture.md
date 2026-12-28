@@ -188,11 +188,16 @@ What the dotfiles add (M4; the owner makes these changes):
    };
    ```
 
-3. The Hyprland bind, now to the package on the PATH: `bind = SUPER, D, exec, oriath-gold check`.
-4. A layer rule so the panel opens without the compositor's animation: `layerrule = noanim, oriath-gold` (the
-   panel's layer namespace).
-5. Keep EE2 installed as a fallback until M4's exit (a week of play with this tool only).
-6. Stop the dev daemon from `deploy.sh` once the service runs: `systemctl --user stop oriath-gold-dev`.
+3. The Hyprland bind, now to the package on the PATH, and a layer rule so the panel opens without the compositor's
+   animation:
+
+   ```lua
+   hl.bind("SUPER + D", hl.dsp.exec_cmd("oriath-gold check"))
+   hl.layer_rule({ match = { namespace = "^oriath-gold$" }, no_anim = true })
+   ```
+
+4. Keep EE2 installed as a fallback until M4's exit (a week of play with this tool only).
+5. Stop the dev daemon from `deploy.sh` once the service runs: `systemctl --user stop oriath-gold-dev`.
 
 ## Provenance
 

@@ -24,7 +24,7 @@ in {
         league = "Conquerors of Wraeclast";
         price_service = "https://prices.example/prices/";
       };
-      description = "config.toml: league (required), price_service, game_class, smart_defaults, stat_range, collapse_by_account.";
+      description = "config.toml: league (required), price_service, game_class, smart_defaults, stat_range, collapse_by_account, budget_requests, budget_seconds.";
     };
   };
 
