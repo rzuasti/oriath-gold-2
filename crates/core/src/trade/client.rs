@@ -25,6 +25,8 @@ pub const FETCH_PAGE: usize = 10;
 const BODY_LIMIT: usize = 4 * 1024 * 1024;
 /// The stat list is about 1 MB today.
 const DATA_BODY_LIMIT: usize = 8 * 1024 * 1024;
+/// A search id is the packed query, so it grows with the filters.
+const MAX_ID_LENGTH: usize = 4096;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TradeError {
@@ -44,7 +46,7 @@ pub enum TradeError {
     NotJson { status: u16 },
     #[error("trade site answered HTTP {status}")]
     UnexpectedStatus { status: u16 },
-    #[error("trade site sent a search id with unexpected characters")]
+    #[error("trade site sent a search id that is empty, too long or has unexpected characters")]
     BadId,
     #[error("unexpected trade site response: {0}")]
     BadResponse(#[from] serde_json::Error),
@@ -355,7 +357,7 @@ fn json(value: &impl Serialize) -> Vec<u8> {
 
 /// Ids from the site go into URLs: only letters, digits, `-` and `_` (URL-safe base64) are taken.
 fn valid_id(id: &str) -> bool {
-    (1..=512).contains(&id.len())
+    (1..=MAX_ID_LENGTH).contains(&id.len())
         && id
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
@@ -407,6 +409,24 @@ mod tests {
             String::from_utf8(requests[0].body.clone().unwrap()).unwrap(),
             r#"{"query":{"status":{"option":"securable"},"type":"Rider Bow","stats":[{"type":"and","filters":[]}]},"sort":{"price":"asc"}}"#
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn takes_the_long_id_of_a_search_with_many_filters() {
+        // The id is the packed query: an item with nine modifiers gave 536 characters.
+        let long = "a".repeat(536);
+        let too_long = "a".repeat(MAX_ID_LENGTH + 1);
+        let body = |id: &str| format!(r#"{{"id":"{id}","result":["a1"],"total":1}}"#);
+        let replay =
+            Replay::default()
+                .answer(200, &[], &body(&long))
+                .answer(200, &[], &body(&too_long));
+        let client = client(replay);
+        let request = search_request();
+        let response = client.search("Standard", &request).await.unwrap();
+        assert_eq!(response.id, long);
+        let error = client.search("Standard", &request).await.unwrap_err();
+        assert!(matches!(error, TradeError::BadId), "{error}");
     }
 
     #[tokio::test(start_paused = true)]
