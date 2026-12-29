@@ -46,8 +46,6 @@ pub const ENERGY_SHIELD: &str = "Energy Shield: ";
 pub const RUNIC_WARD: &str = "Runic Ward: ";
 pub const BLOCK_CHANCE: &str = "Block chance: ";
 pub const BASE_SPIRIT: &str = "Spirit: ";
-pub const CHARM_SLOTS: &str = "Charm Slots: ";
-pub const TIMELESS_RADIUS: &str = "Radius: ";
 pub const SOCKETS: &str = "Sockets: ";
 pub const HYPHEN: char = '-';
 
@@ -66,8 +64,6 @@ pub const TRIAL_COUNT: &str = "Number of Trials: ";
 pub const ULTIMATUM_VICTORIOUS: &str = "Victorious";
 pub const ULTIMATUM_COWARDLY: &str = "Cowardly";
 pub const ULTIMATUM_DEADLY: &str = "Deadly";
-/// `Currently has 3 Charges`.
-pub const FLASK_CHARGES: (&str, &str) = ("Currently has ", " Charges");
 
 pub const GRANTS_SKILL: &str = "Grants Skill: ";
 pub const UNSCALABLE_VALUE: &str = " — Unscalable Value";

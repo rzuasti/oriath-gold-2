@@ -8,6 +8,6 @@ pub mod own;
 #[cfg(test)]
 mod property_filters;
 pub mod query;
-#[cfg(test)]
-pub(crate) mod replay;
+#[cfg(any(test, feature = "test-support"))]
+pub mod replay;
 pub mod transport;

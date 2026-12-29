@@ -21,6 +21,12 @@ impl Loaded {
     pub fn age(&self, now: SystemTime) -> Duration {
         now.duration_since(self.downloaded).unwrap_or_default()
     }
+
+    /// Whether to download it again. A file dated in the future (a clock set back) counts as stale.
+    pub fn is_stale(&self, now: SystemTime) -> bool {
+        !now.duration_since(self.downloaded)
+            .is_ok_and(|age| age < MAX_AGE)
+    }
 }
 
 /// The price file of `league` from the cache in `dir`, downloaded from `service` when missing or 31 minutes old.
@@ -41,12 +47,7 @@ pub async fn load<T: Transport>(
     };
     let path = dir.join(name);
     let cached = cached(&path);
-    // A file dated in the future (a clock set back) counts as stale.
-    if let Some(loaded) = &cached
-        && now
-            .duration_since(loaded.downloaded)
-            .is_ok_and(|age| age < MAX_AGE)
-    {
+    if cached.as_ref().is_some_and(|loaded| !loaded.is_stale(now)) {
         return cached;
     }
     let downloaded = prices::download(transport, service, league)
@@ -54,7 +55,7 @@ pub async fn load<T: Transport>(
         .and_then(|body| Ok((PriceFile::parse(&body)?, body)));
     match downloaded {
         Ok((file, body)) => {
-            if let Err(error) = crate::config::write_atomic(&path, &body) {
+            if let Err(error) = og_core::files::write_atomic(&path, &body) {
                 tracing::warn!(%error, "cannot cache the price file");
             }
             Some(Loaded {
@@ -127,29 +128,23 @@ mod tests {
         Url::parse("https://prices.example/prices/").unwrap()
     }
 
-    fn temp_dir(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("og-prices-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
-        dir
-    }
-
     fn exalted(loaded: &Loaded) -> Option<f64> {
         loaded.file.rate("exalted")
     }
 
     #[tokio::test]
     async fn downloads_and_caches_the_file_then_reads_the_cache_while_fresh() {
-        let dir = temp_dir("fresh");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let now = SystemTime::now();
         let transport = Fixed::new(200, PRICE_FILE);
-        let loaded = load(&transport, &service(), "Standard", &dir, now)
+        let loaded = load(&transport, &service(), "Standard", dir, now)
             .await
             .unwrap();
         assert_eq!(exalted(&loaded), Some(541.6));
         assert!(dir.join("standard.json").exists());
         let later = SystemTime::now() + Duration::from_secs(60);
-        let again = load(&transport, &service(), "Standard", &dir, later)
+        let again = load(&transport, &service(), "Standard", dir, later)
             .await
             .unwrap();
         assert_eq!(exalted(&again), Some(541.6));
@@ -158,11 +153,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_stale_file_is_downloaded_again_and_kept_when_that_fails() {
-        let dir = temp_dir("stale");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         std::fs::write(dir.join("standard.json"), PRICE_FILE).unwrap();
         let later = SystemTime::now() + Duration::from_secs(2 * 3600);
         let failing = Fixed::new(503, "");
-        let loaded = load(&failing, &service(), "Standard", &dir, later)
+        let loaded = load(&failing, &service(), "Standard", dir, later)
             .await
             .unwrap();
         assert_eq!(failing.sent(), 1);
@@ -172,11 +168,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_bad_file_does_not_replace_the_cached_one() {
-        let dir = temp_dir("bad");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         std::fs::write(dir.join("standard.json"), PRICE_FILE).unwrap();
         let later = SystemTime::now() + Duration::from_secs(2 * 3600);
         let bad = Fixed::new(200, "{\"core\":1}");
-        let loaded = load(&bad, &service(), "Standard", &dir, later)
+        let loaded = load(&bad, &service(), "Standard", dir, later)
             .await
             .unwrap();
         assert_eq!(exalted(&loaded), Some(541.6));
@@ -188,20 +185,22 @@ mod tests {
 
     #[tokio::test]
     async fn a_cached_file_serves_its_own_league_only() {
-        let dir = temp_dir("league");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         std::fs::write(dir.join("standard.json"), PRICE_FILE).unwrap();
         let failing = Fixed::new(404, "");
-        let other = load(&failing, &service(), "Hardcore", &dir, SystemTime::now()).await;
+        let other = load(&failing, &service(), "Hardcore", dir, SystemTime::now()).await;
         assert!(other.is_none());
     }
 
     #[tokio::test]
     async fn a_file_dated_in_the_future_is_downloaded_again() {
-        let dir = temp_dir("future");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         std::fs::write(dir.join("standard.json"), PRICE_FILE).unwrap();
         let earlier = SystemTime::now() - Duration::from_secs(3600);
         let transport = Fixed::new(200, PRICE_FILE);
-        load(&transport, &service(), "Standard", &dir, earlier)
+        load(&transport, &service(), "Standard", dir, earlier)
             .await
             .unwrap();
         assert_eq!(transport.sent(), 1);
@@ -209,10 +208,11 @@ mod tests {
 
     #[tokio::test]
     async fn no_file_and_no_service_answer_gives_none() {
-        let dir = temp_dir("none");
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path();
         let failing = Fixed::new(404, "");
         assert!(
-            load(&failing, &service(), "Standard", &dir, SystemTime::now())
+            load(&failing, &service(), "Standard", dir, SystemTime::now())
                 .await
                 .is_none()
         );

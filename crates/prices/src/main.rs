@@ -4,7 +4,6 @@
 //! Runs once and exits; a systemd timer runs it hourly and a web server serves the output folder.
 
 mod cycle;
-mod files;
 mod ninja;
 mod transform;
 
@@ -22,7 +21,9 @@ use crate::ninja::{NinjaClient, Pause, Sleep};
 const USER_AGENT: &str = concat!(
     "og-prices/",
     env!("CARGO_PKG_VERSION"),
-    " (+https://github.com/rzuasti/oriath-gold-2)"
+    " (+",
+    env!("CARGO_PKG_REPOSITORY"),
+    ")"
 );
 
 /// Writes `<league>.json` and `index.json` into the output folder.
@@ -76,7 +77,7 @@ async fn run<T: Transport, P: Pause>(
     match cycle::run(&mut client, CATEGORIES, &args.league, &args.output, now).await {
         Ok(_) => ExitCode::SUCCESS,
         Err(error) => {
-            tracing::error!("{error}");
+            tracing::error!(league = args.league, "{error}");
             ExitCode::FAILURE
         }
     }
@@ -88,7 +89,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::ninja::fake::{FakeNinja, Recorded, fixture, ok, reply};
+    use crate::ninja::fake::{FakeNinja, Recorded, ok, recorded_routes, reply};
 
     fn args(output: &std::path::Path) -> Args {
         Args::try_parse_from([
@@ -101,24 +102,12 @@ mod tests {
         .unwrap()
     }
 
+    /// The recorded overviews, and an empty one for every other category.
     fn routes() -> FakeNinja {
-        FakeNinja::default()
-            .route(
-                "type=Currency",
-                vec![ok(&fixture("exchange_currency.json"))],
-            )
-            .route(
-                "type=UniqueWeapons",
-                vec![ok(&fixture("stash_unique_weapons.json"))],
-            )
-            .route(
-                "type=PrecursorTablets",
-                vec![ok(&fixture("stash_precursor_tablets.json"))],
-            )
-            .route(
-                "type=",
-                vec![ok(r#"{"core": {"primary": "divine"}, "lines": []}"#)],
-            )
+        recorded_routes(FakeNinja::default()).route(
+            "type=",
+            vec![ok(r#"{"core": {"primary": "divine"}, "lines": []}"#)],
+        )
     }
 
     #[tokio::test]

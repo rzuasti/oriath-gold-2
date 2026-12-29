@@ -5,12 +5,12 @@ use super::model::{
     FilterRoll, FilterTag, InternalId, ItemFilters, Preset, PresetKind, Range, StatFilter,
     StatSearch, StatView, Target,
 };
-use super::stats::{Calc, item_stats, search, stat_filter};
-use crate::data::Decimals;
+use super::stat::stat_filter;
+use super::stats::{Calc, item_stats};
 use crate::item::{Item, ModifierType, StatRoll, StatSource};
 
-pub const MAGEBLOOD: &str = "Mageblood";
-pub const LEGACY: &str = "Legacy of #";
+pub use crate::names::items::MAGEBLOOD;
+pub use crate::names::stats::LEGACY;
 const LEGACY_EFFECT: &str = "All Mage's Legacies";
 /// A Mageblood has four Legacies.
 pub const LEGACIES: u32 = 4;
@@ -34,10 +34,8 @@ pub fn preset(item: &Item, item_filters: ItemFilters, stat_range: u32) -> Preset
         let first = calc.sources.first()?;
         calc.sources = vec![StatSource {
             contributes: Some(StatRoll {
-                value: 0.0,
-                min: 0.0,
-                max: 0.0,
                 option: first.contributes.and_then(|c| c.option),
+                ..StatRoll::fixed(0.0)
             }),
             ..*first
         }];
@@ -65,28 +63,18 @@ fn duplicates(legacies: &[Calc]) -> StatFilter {
     StatFilter {
         search: StatSearch {
             min: Some(count),
-            ..search(Target::Internal(InternalId::MagebloodDuplicates), true)
+            ..StatSearch::new(Target::Internal(InternalId::MagebloodDuplicates), true)
         },
         view: StatView {
-            stat_ref: "Duplicates: #".into(),
-            text: "Duplicates: #".into(),
-            tag: FilterTag::Property,
-            hidden: None,
             roll: Some(FilterRoll {
-                value: count,
-                default: Range {
-                    min: count,
-                    max: count,
-                },
                 bounds: Some(Range { min: 0.0, max: 3.0 }),
-                dp: Decimals::None,
-                negated: false,
+                ..FilterRoll::fixed(count)
             }),
             sources: legacies
                 .iter()
                 .flat_map(|c| c.sources.iter().copied())
                 .collect(),
-            oils: None,
+            ..StatView::new("Duplicates: #", "Duplicates: #", FilterTag::Property)
         },
     }
 }
@@ -96,7 +84,7 @@ mod tests {
     // Ported from Kalandra renderer/specs/web/price-check/filters/mageblood.test.ts @ 32381f70 (AGPL-3.0).
     use super::*;
     use crate::filters::Presets;
-    use crate::filters::test_support::{DATA, OPTIONS, parse};
+    use crate::test_support::{DATA, OPTIONS, parse};
     use crate::trade::api::{self, GroupType, StatGroup};
     use crate::trade::query::{QueryError, QueryRefs, TradeOptions, build_search};
 

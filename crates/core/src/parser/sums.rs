@@ -6,9 +6,11 @@ use super::{ParseError, ParseState};
 use crate::item::{
     Modifier, ModifierInfo, ModifierType, ParsedStat, StatRoll, StatSource, StatSum,
 };
+use crate::names;
+use crate::rounding::truncated;
 
 /// Stats that stay apart per text: each names a different passive.
-const PER_TEXT: [&str; 2] = ["Allocates #", "Legacy of #"];
+const PER_TEXT: [&str; 2] = [names::stats::ALLOCATES, names::stats::LEGACY];
 
 pub fn sum_stats(state: &mut ParseState) -> Result<(), ParseError> {
     state.item.stats = sum_by_type(&state.item.modifiers);
@@ -98,21 +100,18 @@ fn contribution(info: &ModifierInfo, stat: &ParsedStat) -> Option<StatRoll> {
 
 /// `value` raised by `percent`, truncated to `decimals`.
 fn increase(value: f64, percent: f64, decimals: i32) -> f64 {
-    let raised = value + value * percent / 100.0;
-    let scale = 10f64.powi(decimals);
-    ((raised + f64::EPSILON) * scale).trunc() / scale
+    truncated(value + value * percent / 100.0, decimals)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::GameData;
     use crate::item::Rarity;
     use crate::parser::parse;
 
     fn sums(text: &str) -> Vec<(String, ModifierType, Vec<f64>)> {
-        let data = GameData::embedded().unwrap();
-        let item = parse(text, &data, None).unwrap();
+        let data = &*crate::test_support::DATA;
+        let item = parse(text, data, None).unwrap();
         assert_eq!(item.unknown_modifiers, []);
         item.stats
             .iter()
@@ -163,11 +162,11 @@ mod tests {
 
     #[test]
     fn allocations_stay_apart() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         let text = "Item Class: Jewels\nRarity: Rare\nX\nTime-Lost Diamond\n--------\nItem Level: 80\n--------\n\
                     { Prefix Modifier }\nAllocates Heavy Buffer\n{ Prefix Modifier }\nAllocates Heavy Buffer\n\
                     { Suffix Modifier }\nAllocates Dreamcatcher\n";
-        let item = parse(text, &data, None).unwrap();
+        let item = parse(text, data, None).unwrap();
         assert_eq!(item.rarity, Some(Rarity::Rare));
         let allocations: Vec<_> = item
             .stats

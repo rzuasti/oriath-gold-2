@@ -4,36 +4,36 @@
 //! These are the only trade requests without a key press (decision 41). They fill a part of the request limits, wait
 //! while a price check is open, and stop for longer after each block.
 
+mod schedule;
+mod tab;
+
 use std::cell::{Cell, RefCell};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
+use og_core::files::write_atomic;
 use og_core::prices::shown;
-use og_core::stash::{item_text, priced_by_name};
+use og_core::stash::priced_by_name;
 use og_core::trade::client::{FETCH_PAGE, TradeError};
-use og_core::trade::own::{CATEGORIES, Cells, OwnListing};
+use og_core::trade::own::CATEGORIES;
 use og_core::trade::transport::Transport;
 use og_ui::{Mark, MarkKind, StashMarks};
-use serde::{Deserialize, Serialize};
+use schedule::Schedule;
+use tab::{Price, Tab};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
-use crate::config::{self, ConfigError, StashConfig, Threshold};
+use crate::config::StashConfig;
 use crate::history::History;
-use crate::pricer::{CheckError, Found, Pricer};
+use crate::pricer::{CheckError, Found, Mode, Pricer};
 
-/// The tab is read again this often while the game is focused.
-const READ_EVERY: Duration = Duration::from_secs(30 * 60);
-/// The key reads it again when the last read is this old.
-const READ_ON_KEY: Duration = Duration::from_secs(5 * 60);
-/// The tab is read a last time this long after the game closes: the trade site may list the last items late.
-const READ_AFTER_CLOSE: Duration = Duration::from_secs(2 * 60);
-/// Every listing is fetched again this often, to find the items that moved.
-const READ_ALL_EVERY: Duration = Duration::from_secs(2 * 60 * 60);
 /// The job waits once this many requests, the user's included, went out in [`PACE_WINDOW`] (decision 43).
 const PACE: usize = 18;
 const PACE_WINDOW: Duration = Duration::from_secs(10 * 60);
+// The limiter forgets older requests.
+const _: () = assert!(PACE_WINDOW.as_secs() <= og_core::trade::limiter::REMEMBERED.as_secs());
 const PACE_CHECK: Duration = Duration::from_secs(5);
 /// The wait after an error that is not about one item.
 const RETRY: Duration = Duration::from_secs(10 * 60);
@@ -41,126 +41,26 @@ const RETRY: Duration = Duration::from_secs(10 * 60);
 const AFTER_BLOCK: Duration = Duration::from_secs(10 * 60);
 const BLOCK_MEMORY: Duration = Duration::from_secs(4 * 60 * 60);
 
-/// An item of the tab.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-struct Entry {
-    id: String,
-    indexed: String,
-    cells: Cells,
-    /// `None` for an item that cannot be read.
-    text: Option<String>,
-    price: Price,
-}
-
-/// In divines, for the whole stack.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Price {
-    Waiting,
-    /// From the price file; looked up again at each read.
-    ByName(f64),
-    /// The quick sale price of its search.
-    Searched(f64),
-    Unknown,
-}
-
-/// What is known of the tab; saved, so a restart searches nothing again.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-struct Tab {
-    league: String,
-    account: String,
-    name: String,
-    /// Newest first.
-    items: Vec<Entry>,
-    /// Listings that are not in the tab, so they are not fetched at each read.
-    elsewhere: BTreeSet<String>,
-    /// The names of the tabs those are in.
-    other_tabs: BTreeSet<String>,
-    /// The account's listings that no search returned.
-    unseen: usize,
-}
-
-impl Tab {
-    /// Takes in fetched listings: `asked` for, and those that came back.
-    fn update(&mut self, asked: &[String], listings: Vec<OwnListing>) {
-        for id in asked {
-            self.elsewhere.insert(id.clone());
-        }
-        let mut found = Vec::new();
-        for listing in listings {
-            if listing.tab != self.name {
-                self.other_tabs.insert(listing.tab);
-                continue;
-            }
-            self.elsewhere.remove(&listing.id);
-            let text = item_text(&listing.item)
-                .inspect_err(|error| tracing::info!(%error, "stash item left without a price"))
-                .ok();
-            let price = self
-                .items
-                .iter()
-                .find(|item| item.id == listing.id && item.text == text)
-                .map_or(Price::Waiting, |item| item.price);
-            found.push(Entry {
-                price: if text.is_some() {
-                    price
-                } else {
-                    Price::Unknown
-                },
-                id: listing.id,
-                indexed: listing.indexed,
-                cells: listing.cells,
-                text,
-            });
-        }
-        // An item asked for that did not come back is sold, priced or in another tab.
-        self.items.retain(|item| !asked.contains(&item.id));
-        self.items.extend(found);
-        self.items.sort_by(|a, b| b.indexed.cmp(&a.indexed));
-    }
-
-    /// Forgets what is not among the account's listings; for searches that returned all of them.
-    fn keep_only(&mut self, listed: &BTreeSet<String>) {
-        self.items.retain(|item| listed.contains(&item.id));
-        self.elsewhere.retain(|id| listed.contains(id));
-    }
-
-    fn set_price(&mut self, id: &str, price: Price) {
-        if let Some(item) = self.items.iter_mut().find(|item| item.id == id) {
-            item.price = price;
-        }
-    }
-}
-
 /// Reads and prices the tab. Shares the pricer with the user's price checks.
 pub struct Stash<T> {
-    pricer: std::rc::Rc<Pricer<T>>,
+    pricer: Rc<Pricer<T>>,
     config: StashConfig,
-    trash_below: Threshold,
     path: PathBuf,
     history: History,
     tab: RefCell<Tab>,
     /// What the job is doing, when it is not pricing.
     note: RefCell<Option<String>>,
-    focused: Cell<bool>,
-    asked: Cell<bool>,
-    /// When the game closed, until the last read after it.
-    closed_at: Cell<Option<Instant>>,
+    schedule: Schedule,
     /// A price check is open.
     paused: Cell<bool>,
-    read_at: Cell<Option<Instant>>,
-    read_all_at: Cell<Option<Instant>>,
+    /// Blocks by the site in a row, and when the last one was.
     blocks: Cell<Option<(u32, Instant)>>,
     changed: Notify,
 }
 
 impl<T: Transport> Stash<T> {
     /// Starts from the prices saved in `state` for the same league, account and tab.
-    pub fn new(
-        pricer: std::rc::Rc<Pricer<T>>,
-        config: StashConfig,
-        state: PathBuf,
-    ) -> Result<Self, ConfigError> {
+    pub fn new(pricer: Rc<Pricer<T>>, config: StashConfig, state: PathBuf) -> Self {
         let path = state.join("stash.json");
         let empty = Tab {
             league: pricer.league().to_owned(),
@@ -170,38 +70,40 @@ impl<T: Transport> Stash<T> {
         };
         let saved = std::fs::read(&path)
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Tab>(&bytes).ok())
+            .and_then(|bytes| {
+                serde_json::from_slice::<Tab>(&bytes)
+                    .inspect_err(|error| {
+                        tracing::warn!(%error, "saved stash prices unreadable; pricing the tab again");
+                    })
+                    .ok()
+            })
             .filter(|saved| {
                 (&saved.league, &saved.account, &saved.name)
                     == (&empty.league, &empty.account, &empty.name)
             });
-        Ok(Self {
-            trash_below: config.trash_below()?,
+        let tab = saved.unwrap_or(empty);
+        Self {
             pricer,
             config,
             path,
             history: History::of_stash(state),
-            tab: RefCell::new(saved.unwrap_or(empty)),
+            schedule: Schedule::new(tab.since_read_all(SystemTime::now())),
+            tab: RefCell::new(tab),
             note: RefCell::new(None),
-            focused: Cell::new(false),
-            asked: Cell::new(false),
-            closed_at: Cell::new(None),
             paused: Cell::new(false),
-            read_at: Cell::new(None),
-            read_all_at: Cell::new(None),
             blocks: Cell::new(None),
             changed: Notify::new(),
-        })
+        }
     }
 
     pub fn set_focused(&self, focused: bool) {
-        self.focused.set(focused);
+        self.schedule.set_focused(focused);
         self.changed.notify_waiters();
     }
 
     /// The game closed: read the tab a last time, unless it opens again before.
     pub fn set_running(&self, running: bool) {
-        self.closed_at.set((!running).then(Instant::now));
+        self.schedule.set_running(running);
         self.changed.notify_waiters();
     }
 
@@ -213,7 +115,7 @@ impl<T: Transport> Stash<T> {
 
     /// The user looks at the tab: read it again unless that just happened.
     pub fn ask(&self) {
-        self.asked.set(true);
+        self.schedule.ask();
         self.changed.notify_waiters();
     }
 
@@ -241,8 +143,8 @@ impl<T: Transport> Stash<T> {
                 Some(wait) => tokio::time::sleep(wait).await,
                 None => {
                     let changed = self.changed.notified();
-                    if !self.due() {
-                        let _ = tokio::time::timeout(self.until_due(), changed).await;
+                    if !self.schedule.due() {
+                        let _ = tokio::time::timeout(self.schedule.until_due(), changed).await;
                     }
                 }
             }
@@ -252,7 +154,7 @@ impl<T: Transport> Stash<T> {
     /// One read when it is due, and a price for every item that waits for one.
     async fn round(&self, publish: &impl Fn(StashMarks)) -> Result<(), CheckError> {
         loop {
-            if self.due() {
+            if self.schedule.due() {
                 self.read(publish).await?;
             }
             let Some((id, text)) = self.next() else {
@@ -263,35 +165,6 @@ impl<T: Transport> Stash<T> {
             self.save();
             publish(self.marks());
         }
-    }
-
-    fn until_due(&self) -> Duration {
-        let since = |at: Option<Instant>, every: Duration| {
-            at.map_or(Duration::ZERO, |at| every.saturating_sub(at.elapsed()))
-        };
-        let on_key = self
-            .asked
-            .get()
-            .then(|| since(self.read_at.get(), READ_ON_KEY));
-        let in_game = self
-            .focused
-            .get()
-            .then(|| since(self.read_at.get(), READ_EVERY));
-        [on_key, in_game, self.until_last_read()]
-            .into_iter()
-            .flatten()
-            .min()
-            .unwrap_or(Duration::MAX)
-    }
-
-    /// The time left until the read after the game closed, when there is one to come.
-    fn until_last_read(&self) -> Option<Duration> {
-        let closed_at = self.closed_at.get()?;
-        Some(READ_AFTER_CLOSE.saturating_sub(closed_at.elapsed()))
-    }
-
-    fn due(&self) -> bool {
-        self.until_due().is_zero()
     }
 
     /// The newest item without a price.
@@ -305,17 +178,13 @@ impl<T: Transport> Stash<T> {
 
     /// Reads the tab: searches the account's listings, then fetches those not known yet.
     pub async fn read(&self, publish: &impl Fn(StashMarks)) -> Result<(), CheckError> {
-        // A read under way when the game closes is not the last one.
-        let is_last = self.until_last_read().is_some_and(|left| left.is_zero());
+        let read = self.schedule.begin();
         self.note.replace(Some("Reading the tab…".to_owned()));
         publish(self.marks());
         let (query_id, ids, total) = self.search_tab().await?;
         let listed: BTreeSet<String> = ids.iter().cloned().collect();
         let complete = listed.len() >= total;
-        let all = self
-            .read_all_at
-            .get()
-            .is_none_or(|at| at.elapsed() >= READ_ALL_EVERY);
+        let all = read.all;
 
         let mut wanted = Vec::new();
         {
@@ -344,17 +213,13 @@ impl<T: Transport> Stash<T> {
                 .patiently(async || self.pricer.fetch_own(&query_id, page).await)
                 .await?;
             self.tab.borrow_mut().update(page, listings);
-            self.price_by_name();
+            self.price_by_name(false);
             publish(self.marks());
         }
-        self.price_by_name();
-        self.read_at.set(Some(Instant::now()));
-        self.asked.set(false);
-        if is_last {
-            self.closed_at.set(None);
-        }
-        if all {
-            self.read_all_at.set(Some(Instant::now()));
+        self.price_by_name(true);
+        self.schedule.finish(read);
+        if read.all {
+            self.tab.borrow_mut().read_all(SystemTime::now());
         }
         self.note.replace(None);
         self.save();
@@ -436,11 +301,17 @@ impl<T: Transport> Stash<T> {
         }
     }
 
-    /// Prices what the price file knows by name; no request.
-    fn price_by_name(&self) {
+    /// Prices what the price file knows by name; no request. `again` looks up the items priced so before too: the
+    /// file may have changed.
+    fn price_by_name(&self, again: bool) {
         let mut tab = self.tab.borrow_mut();
         for item in &mut tab.items {
-            if !matches!(item.price, Price::Waiting | Price::ByName(_)) {
+            let wanted = match item.price {
+                Price::Waiting => true,
+                Price::ByName(_) => again,
+                Price::Searched(_) | Price::Unknown => false,
+            };
+            if !wanted {
                 continue;
             }
             let Some(text) = &item.text else { continue };
@@ -462,19 +333,15 @@ impl<T: Transport> Stash<T> {
 
     /// Prices one item with a search. Errors are those that concern every item.
     async fn price(&self, text: &str) -> Result<Price, CheckError> {
-        let checked = self.pricer.check(text)?;
-        let preset = checked.presets.active();
-        let stats = self.pricer.stats_that_sell(text, &checked)?;
-        if self.pricer.trades_in_bulk(text, &stats)? {
+        let (checked, Some(stats)) = self.pricer.check_to_sell(text)? else {
             return Ok(Price::Unknown);
-        }
-        let found = self
-            .patiently(async || {
-                self.pricer
-                    .search_in_background(text, &preset.item, &stats)
-                    .await
-            })
-            .await;
+        };
+        let preset = checked.presets.active();
+        let search = async || {
+            let mode = Mode::Background;
+            self.pricer.search(text, &preset.item, &stats, mode).await
+        };
+        let found = self.patiently(search).await;
         self.history.checked(
             text,
             self.pricer.league(),
@@ -510,7 +377,7 @@ impl<T: Transport> Stash<T> {
 
     fn save(&self) {
         let tab = serde_json::to_vec(&*self.tab.borrow()).expect("the tab serializes");
-        if let Err(error) = config::write_atomic(&self.path, &tab) {
+        if let Err(error) = write_atomic(&self.path, &tab) {
             tracing::warn!(%error, "cannot save the stash prices");
         }
     }
@@ -522,7 +389,7 @@ impl<T: Transport> Stash<T> {
         let kind = |price: Price| match (price, rates) {
             (Price::Waiting, _) => MarkKind::Waiting,
             (Price::ByName(divines) | Price::Searched(divines), Some(rates)) => {
-                if self.trash_below.is_met_by(divines, rates) {
+                if self.config.trash_below.is_met_by(divines, rates) {
                     MarkKind::Priced(shown(divines, rates).text())
                 } else {
                     MarkKind::Trash
@@ -553,7 +420,7 @@ impl<T: Transport> Stash<T> {
         if !has_rates {
             return "No price file: set price_service in the config".to_owned();
         }
-        if self.read_at.get().is_none() && marks.marks.is_empty() {
+        if self.schedule.never_read() && marks.marks.is_empty() {
             return "Not read yet".to_owned();
         }
         if marks.marks.is_empty() {
@@ -584,5 +451,4 @@ impl<T: Transport> Stash<T> {
 }
 
 #[cfg(test)]
-#[path = "stash_tests.rs"]
 mod tests;

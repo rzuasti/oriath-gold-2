@@ -7,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use og_core::data::{DataError, GameData, TradeData};
 use og_core::estimate::{self, Estimate};
+use og_core::files::write_atomic;
 use og_core::filters::{self, FilterOptions, ItemFilters, Presets, StatFilter};
 use og_core::item::{Item, ItemCategory, Rarity};
 use og_core::parser::{self, ParseError};
@@ -22,7 +23,8 @@ use og_core::trade::transport::{HttpTransport, Transport};
 use serde::Serialize;
 use serde_json::Value;
 
-use crate::config::{self, Config, ConfigError};
+use crate::config::{Config, ConfigError};
+use crate::dirs::Dirs;
 use crate::prices::Loaded;
 use crate::recent::Recent;
 
@@ -43,24 +45,6 @@ pub enum CheckError {
     Query(#[from] QueryError),
     #[error(transparent)]
     Trade(#[from] TradeError),
-}
-
-/// Where the pricer keeps its files.
-#[derive(Debug, Clone)]
-pub struct Dirs {
-    /// Rate limits.
-    pub state: PathBuf,
-    /// Trade lists.
-    pub cache: PathBuf,
-}
-
-impl Dirs {
-    pub fn from_xdg() -> Result<Self, ConfigError> {
-        Ok(Self {
-            state: config::state_dir()?,
-            cache: config::cache_dir()?,
-        })
-    }
 }
 
 /// What the panel shows of an item before any search.
@@ -113,6 +97,17 @@ pub enum Found {
 /// The part of every request limit that background searches may fill (decision 41).
 const BACKGROUND_PERCENT: u32 = 70;
 
+/// How a search is run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// For the user, who waits for it.
+    Now,
+    /// The same search with its next page of listings.
+    More,
+    /// For nobody in particular: it leaves part of every limit to the user's own checks.
+    Background,
+}
+
 /// Runs price checks: owns the game data, the trade client and its limits, and the price file.
 pub struct Pricer<T> {
     client: Client<T>,
@@ -131,6 +126,15 @@ pub struct Pricer<T> {
     limits_path: PathBuf,
     recent_searches: Recent<SearchOutcome>,
     recent_exchanges: Recent<ExchangeResult>,
+}
+
+impl Pricer<HttpTransport> {
+    /// The pricer of the daemon and the commands: over HTTPS, with the league's price file.
+    pub async fn from_config(config: &Config, dirs: &Dirs) -> Result<Self, CheckError> {
+        let transport = HttpTransport::new().map_err(TradeError::from)?;
+        let prices = load_prices(config, dirs).await?;
+        Self::new(transport, config, prices, dirs).await
+    }
 }
 
 impl<T: Transport> Pricer<T> {
@@ -181,6 +185,12 @@ impl<T: Transport> Pricer<T> {
         self.prices.borrow().as_ref().map(|loaded| loaded.age(now))
     }
 
+    /// Whether the price file is missing or due for another download.
+    pub fn prices_stale(&self, now: SystemTime) -> bool {
+        let prices = self.prices.borrow();
+        prices.as_ref().is_none_or(|loaded| loaded.is_stale(now))
+    }
+
     /// The Exalted and Chaos Orb rates of the price file.
     pub fn orb_rates(&self) -> Option<og_core::prices::Rates> {
         self.prices.borrow().as_ref()?.file.orb_rates()
@@ -192,12 +202,29 @@ impl<T: Transport> Pricer<T> {
 
     /// Parses item text into its presets and reference price. No request.
     pub fn check(&self, text: &str) -> Result<Checked, CheckError> {
+        Ok(self.checked(&self.parse(text)?))
+    }
+
+    /// The same, with the stat filters of a search nobody edits: what sets the item's price turned on. `None` for
+    /// an item the exchange prices, whose offers give no estimate.
+    pub fn check_to_sell(
+        &self,
+        text: &str,
+    ) -> Result<(Checked, Option<Vec<StatFilter>>), CheckError> {
         let item = self.parse(text)?;
-        let presets = filters::presets(&item, &self.data, &self.options);
-        let reference = self.reference(&item);
+        let checked = self.checked(&item);
+        let mut stats = checked.presets.active().stats.clone();
+        search_what_sells(&mut stats, &item);
+        let stats = (!query::uses_exchange(&item, &stats)).then_some(stats);
+        Ok((checked, stats))
+    }
+
+    fn checked(&self, item: &Item) -> Checked {
+        let presets = filters::presets(item, &self.data, &self.options);
+        let reference = self.reference(item);
         let search_now =
             reference.is_none() && !matches!(item.rarity, Some(Rarity::Rare | Rarity::Magic));
-        Ok(Checked {
+        Checked {
             item: ItemSummary {
                 name: item.base.name.clone(),
                 ref_name: item.base.ref_name.clone(),
@@ -208,7 +235,7 @@ impl<T: Transport> Pricer<T> {
             presets,
             reference,
             search_now,
-        })
+        }
     }
 
     /// Searches the item with these filters: on the exchange for a stackable with no stat filter on, else a search.
@@ -217,56 +244,16 @@ impl<T: Transport> Pricer<T> {
         text: &str,
         filters: &ItemFilters,
         stats: &[StatFilter],
+        mode: Mode,
     ) -> Result<Found, CheckError> {
-        let found = self
-            .search_with(&self.client, text, filters, stats, false)
-            .await;
+        let client = match mode {
+            Mode::Now | Mode::More => &self.client,
+            Mode::Background => &self.background,
+        };
+        let more = mode == Mode::More;
+        let found = self.search_with(client, text, filters, stats, more).await;
         self.save_limits();
         found
-    }
-
-    /// The same search with its next page of listings.
-    pub async fn more(
-        &self,
-        text: &str,
-        filters: &ItemFilters,
-        stats: &[StatFilter],
-    ) -> Result<Found, CheckError> {
-        let found = self
-            .search_with(&self.client, text, filters, stats, true)
-            .await;
-        self.save_limits();
-        found
-    }
-
-    /// The same search, leaving part of every limit to the user's own checks.
-    pub async fn search_in_background(
-        &self,
-        text: &str,
-        filters: &ItemFilters,
-        stats: &[StatFilter],
-    ) -> Result<Found, CheckError> {
-        let found = self
-            .search_with(&self.background, text, filters, stats, false)
-            .await;
-        self.save_limits();
-        found
-    }
-
-    /// The active preset's stat filters, with what sets the item's price turned on for a search nobody edits.
-    pub fn stats_that_sell(
-        &self,
-        text: &str,
-        checked: &Checked,
-    ) -> Result<Vec<StatFilter>, CheckError> {
-        let mut stats = checked.presets.active().stats.clone();
-        search_what_sells(&mut stats, &self.parse(text)?);
-        Ok(stats)
-    }
-
-    /// Whether these filters ask the exchange, whose offers give no estimate.
-    pub fn trades_in_bulk(&self, text: &str, stats: &[StatFilter]) -> Result<bool, CheckError> {
-        Ok(query::uses_exchange(&self.parse(text)?, stats))
     }
 
     /// The account's listings without a price, in the background.
@@ -409,21 +396,20 @@ fn request_key(request: &impl Serialize) -> String {
     serde_json::to_string(request).expect("request types serialize")
 }
 
-/// The league's price file, when the config names a price service; private leagues have none.
-pub async fn load_prices(config: &Config) -> Result<Option<Loaded>, CheckError> {
-    let Some(service) = config.price_service()? else {
+/// The league's price file, from the cache or the price service the config names; private leagues have none.
+pub async fn load_prices(config: &Config, dirs: &Dirs) -> Result<Option<Loaded>, CheckError> {
+    let Some(service) = &config.price_service else {
         return Ok(None);
     };
     if is_private(&config.league) {
         return Ok(None);
     }
     let transport = HttpTransport::new().map_err(TradeError::from)?;
-    let dir = config::cache_dir()?.join("prices");
     Ok(crate::prices::load(
         &transport,
-        &service,
+        service,
         &config.league,
-        &dir,
+        &dirs.prices(),
         SystemTime::now(),
     )
     .await)
@@ -454,21 +440,22 @@ fn load_limiter(path: &Path) -> Limiter {
 
 fn save_limiter(path: &Path, limiter: &Limiter) {
     let state = serde_json::to_vec(&limiter.state()).expect("limiter state serializes");
-    if let Err(error) = config::write_atomic(path, &state) {
+    if let Err(error) = write_atomic(path, &state) {
         tracing::warn!(%error, "cannot save the rate limits");
     }
 }
 
-/// The trade site's item and stat lists: from the cache, downloaded when older than a day. A failed download or a
-/// shorter list keeps the cached one; without any, the parser runs without the fallback.
+/// The trade site's item and stat lists: from the cache, downloaded when older than a day. Without both, the parser
+/// runs without the fallback.
 async fn trade_data<T: Transport>(
     client: &Client<T>,
     dir: &Path,
 ) -> Result<Option<TradeData>, CheckError> {
-    let items_path = dir.join("trade-items.json");
-    let stats_path = dir.join("trade-stats.json");
-    let cached = |path: &Path| std::fs::read_to_string(path).ok();
-    let fresh = [&items_path, &stats_path].iter().all(|path| {
+    let lists = [
+        (DataList::Items, dir.join("trade-items.json")),
+        (DataList::Stats, dir.join("trade-stats.json")),
+    ];
+    let fresh = lists.iter().all(|(_, path)| {
         std::fs::metadata(path)
             .and_then(|m| m.modified())
             .is_ok_and(|modified| {
@@ -477,31 +464,19 @@ async fn trade_data<T: Transport>(
                     .is_ok_and(|age| age < TRADE_DATA_MAX_AGE)
             })
     });
-    let (mut items, mut stats) = (cached(&items_path), cached(&stats_path));
-    if !fresh {
-        for (list, path, current) in [
-            (DataList::Items, &items_path, &mut items),
-            (DataList::Stats, &stats_path, &mut stats),
-        ] {
-            match client.data_list(list).await {
-                Ok(body) if entries(&body) >= current.as_deref().map_or(0, entries) => {
-                    if let Err(error) = config::write_atomic(path, body.as_bytes()) {
-                        tracing::warn!(%error, "cannot cache the trade list");
-                    }
-                    *current = Some(body);
-                }
-                Ok(_) => tracing::warn!(?list, "trade list shrank; keeping the cached one"),
-                Err(error) if current.is_some() => {
-                    tracing::warn!(?list, %error, "trade list download failed; keeping the cached one");
-                }
-                Err(error) => return Err(error.into()),
-            }
-        }
+    let mut bodies = Vec::new();
+    for (list, path) in &lists {
+        let cached = std::fs::read_to_string(path).ok();
+        bodies.push(if fresh {
+            cached
+        } else {
+            refreshed(client, *list, path, cached).await?
+        });
     }
-    let (Some(items), Some(stats)) = (items, stats) else {
+    let [Some(items), Some(stats)] = &bodies[..] else {
         return Ok(None);
     };
-    match TradeData::from_api(&items, &stats) {
+    match TradeData::from_api(items, stats) {
         Ok(data) => Ok(Some(data)),
         Err(error) => {
             tracing::warn!(%error, "cached trade lists unreadable; parsing without them");
@@ -510,120 +485,63 @@ async fn trade_data<T: Transport>(
     }
 }
 
-/// Entries in a trade list body (`result[].entries[]`); 0 if it does not read.
-fn entries(body: &str) -> usize {
-    serde_json::from_str::<Value>(body)
-        .ok()
-        .and_then(|v| {
-            Some(
-                v.get("result")?
-                    .as_array()?
-                    .iter()
-                    .filter_map(|group| group.get("entries")?.as_array().map(Vec::len))
-                    .sum(),
-            )
-        })
-        .unwrap_or(0)
+/// One list, downloaded and cached. The cached one stays when the download fails, does not read or is shorter
+/// (QQ10); a download that fails without one is an error.
+async fn refreshed<T: Transport>(
+    client: &Client<T>,
+    list: DataList,
+    path: &Path,
+    cached: Option<String>,
+) -> Result<Option<String>, CheckError> {
+    let body = match client.data_list(list).await {
+        Ok(body) => body,
+        Err(error) if cached.is_some() => {
+            tracing::warn!(?list, %error, "trade list download failed; keeping the cached one");
+            return Ok(cached);
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let known = cached.as_deref().and_then(entries).unwrap_or(0);
+    let kept = match entries(&body) {
+        Some(count) if count >= known => body,
+        found => {
+            let Some(cached) = cached else {
+                tracing::warn!(?list, "trade list unreadable; parsing without it");
+                return Ok(None);
+            };
+            tracing::warn!(
+                ?list,
+                ?found,
+                known,
+                "trade list shorter or unreadable; keeping the cached one"
+            );
+            cached
+        }
+    };
+    // Written again even when kept: the next download waits a day either way.
+    if let Err(error) = write_atomic(path, kept.as_bytes()) {
+        tracing::warn!(%error, "cannot cache the trade list");
+    }
+    Ok(Some(kept))
+}
+
+/// Entries in a trade list body (`result[].entries[]`); `None` if it is not one.
+fn entries(body: &str) -> Option<usize> {
+    let value = serde_json::from_str::<Value>(body).ok()?;
+    let groups = value.get("result")?.as_array()?;
+    groups
+        .iter()
+        .map(|group| group.get("entries")?.as_array().map(Vec::len))
+        .sum()
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
+    use og_core::trade::replay::Replay;
+
     use super::*;
     use crate::history::History;
-    use std::sync::Mutex;
-
-    use og_core::trade::transport::{Request, Response, TransportError};
-
-    const RECORDED: &str = "../core/tests/fixtures/trade/recorded";
-
-    /// Answers each request with the recorded response whose URL part it contains; the last one repeats.
-    struct Recorded {
-        routes: Vec<(&'static str, Vec<Response>)>,
-        sent: Mutex<Vec<String>>,
-    }
-
-    impl Recorded {
-        fn new(routes: &[(&'static str, &[&str])]) -> Self {
-            let response = |name: &&str| {
-                let path = format!("{RECORDED}/{name}.json");
-                let recorded: Value =
-                    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-                let response = &recorded["response"];
-                Response {
-                    status: response["status"].as_u64().unwrap() as u16,
-                    headers: response["headers"]
-                        .as_object()
-                        .unwrap()
-                        .iter()
-                        .map(|(n, v)| (n.clone(), v.as_str().unwrap().to_owned()))
-                        .collect(),
-                    body: response["body"].to_string().into_bytes(),
-                }
-            };
-            Self {
-                routes: routes
-                    .iter()
-                    .map(|(part, names)| (*part, names.iter().map(response).collect()))
-                    .collect(),
-                sent: Mutex::new(Vec::new()),
-            }
-        }
-    }
-
-    impl Transport for &Recorded {
-        async fn send(&self, request: Request, _: usize) -> Result<Response, TransportError> {
-            let url = request.url.to_string();
-            let (part, responses) = self
-                .routes
-                .iter()
-                .find(|(part, _)| url.contains(part))
-                .unwrap_or_else(|| panic!("no recorded response for {url}"));
-            let mut sent = self.sent.lock().unwrap();
-            let seen = sent.iter().filter(|u| u.contains(part)).count();
-            sent.push(url);
-            Ok(responses[seen.min(responses.len() - 1)].clone())
-        }
-    }
-
-    pub(crate) fn config(smart_defaults: bool) -> Config {
-        Config {
-            league: "Conquerors of Wraeclast".into(),
-            smart_defaults,
-            stat_range: 10,
-            collapse_by_account: true,
-            price_service: None,
-            budget_requests: 20,
-            budget_seconds: 180,
-            game_class: String::new(),
-            stash: None,
-        }
-    }
-
-    /// Folders with empty, fresh trade lists, so nothing is downloaded.
-    pub(crate) fn dirs(name: &str) -> Dirs {
-        let root = std::env::temp_dir().join(format!("og-pricer-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        for list in ["trade-items.json", "trade-stats.json"] {
-            std::fs::write(root.join(list), r#"{"result":[]}"#).unwrap();
-        }
-        Dirs {
-            state: root.clone(),
-            cache: root,
-        }
-    }
-
-    fn game(name: &str) -> String {
-        std::fs::read_to_string(format!("../core/tests/fixtures/game/{name}.txt")).unwrap()
-    }
-
-    pub(crate) fn price_file() -> Loaded {
-        let body = include_bytes!("../../prices/tests/fixtures/price_file.json");
-        Loaded {
-            file: og_core::prices::PriceFile::parse(body).unwrap(),
-            downloaded: SystemTime::now(),
-        }
-    }
+    use crate::test_support::{Recorded, config, dirs, game, price_file, recorded};
 
     #[tokio::test]
     async fn searches_the_active_preset_as_recorded() {
@@ -632,7 +550,8 @@ pub(crate) mod tests {
             ("/search/", &["search-rare-helmet-filters"]),
             ("/fetch/", &["fetch-rare-helmet-1", "fetch-rare-helmet-2"]),
         ]);
-        let pricer = Pricer::new(&transport, &config(true), None, &dirs("helmet"))
+        let dirs = dirs();
+        let pricer = Pricer::new(&transport, &config(true), None, &dirs)
             .await
             .unwrap();
         let text = game("rare");
@@ -646,17 +565,14 @@ pub(crate) mod tests {
             estimate,
             ..
         } = pricer
-            .search(&text, &preset.item, &preset.stats)
+            .search(&text, &preset.item, &preset.stats, Mode::Now)
             .await
             .unwrap()
         else {
             panic!("not a search");
         };
-        let recorded: Value = serde_json::from_str(
-            &std::fs::read_to_string(format!("{RECORDED}/search-rare-helmet-filters.json"))
-                .unwrap(),
-        )
-        .unwrap();
+        let recorded: Value =
+            serde_json::from_str(&recorded("search-rare-helmet-filters")).unwrap();
         assert_eq!(
             serde_json::to_value(&request).unwrap(),
             recorded["request"]["body"]
@@ -667,16 +583,20 @@ pub(crate) mod tests {
         // The same search again sends nothing.
         let sent = transport.sent.lock().unwrap().len();
         pricer
-            .search(&text, &preset.item, &preset.stats)
+            .search(&text, &preset.item, &preset.stats, Mode::Now)
             .await
             .unwrap();
         assert_eq!(transport.sent.lock().unwrap().len(), sent);
         // More listings cost one request, and are kept too.
         for _ in 0..2 {
             let found = if transport.sent.lock().unwrap().len() == sent {
-                pricer.more(&text, &preset.item, &preset.stats).await
+                pricer
+                    .search(&text, &preset.item, &preset.stats, Mode::More)
+                    .await
             } else {
-                pricer.search(&text, &preset.item, &preset.stats).await
+                pricer
+                    .search(&text, &preset.item, &preset.stats, Mode::Now)
+                    .await
             };
             let Ok(Found::Search { outcome, .. }) = found else {
                 panic!("not a search");
@@ -685,10 +605,14 @@ pub(crate) mod tests {
             assert_eq!(transport.sent.lock().unwrap().len(), sent + 1);
         }
         // Other filters search again; the league is checked once.
-        pricer.search(&text, &preset.item, &[]).await.unwrap();
-        let sent = transport.sent.lock().unwrap();
-        let count = |part: &str| sent.iter().filter(|u| u.contains(part)).count();
-        assert_eq!((count("/search/"), count("data/leagues")), (2, 1));
+        pricer
+            .search(&text, &preset.item, &[], Mode::Now)
+            .await
+            .unwrap();
+        assert_eq!(
+            (transport.count("/search/"), transport.count("data/leagues")),
+            (2, 1)
+        );
     }
 
     #[tokio::test]
@@ -698,18 +622,16 @@ pub(crate) mod tests {
             ("/search/", &["search-rare-helmet-filters"]),
             ("/fetch/", &["fetch-rare-helmet-1", "fetch-rare-helmet-2"]),
         ]);
-        let pricer = Pricer::new(
-            &transport,
-            &config(true),
-            Some(price_file()),
-            &dirs("estimate"),
-        )
-        .await
-        .unwrap();
+        let dirs = dirs();
+        let pricer = Pricer::new(&transport, &config(true), Some(price_file()), &dirs)
+            .await
+            .unwrap();
         let text = game("rare");
         let checked = pricer.check(&text).unwrap();
         let preset = checked.presets.active();
-        let found = pricer.search(&text, &preset.item, &preset.stats).await;
+        let found = pricer
+            .search(&text, &preset.item, &preset.stats, Mode::Now)
+            .await;
         let Ok(Found::Search {
             request,
             estimate: Some(estimate),
@@ -722,7 +644,7 @@ pub(crate) mod tests {
         assert!(*quick_sale > 0.0 && *quick_sale <= estimate.price);
 
         // The check log holds what a replay needs, without the sellers' names.
-        let dir = dirs("history").state;
+        let dir = dirs.state.join("log");
         let history = History::new(dir.clone());
         history.checked(&text, pricer.league(), pricer.orb_rates(), Ok(&checked));
         history.searched(&preset.item, &preset.stats, found.as_ref());
@@ -746,18 +668,19 @@ pub(crate) mod tests {
             ("data/leagues", &["leagues"]),
             ("/exchange/", &["exchange-artificers-orb"]),
         ]);
-        let pricer = Pricer::new(&transport, &config(true), None, &dirs("exchange"))
+        let dirs = dirs();
+        let pricer = Pricer::new(&transport, &config(true), None, &dirs)
             .await
             .unwrap();
         let text = game("currency");
         let preset = pricer.check(&text).unwrap().presets.active().clone();
         let found = pricer
-            .search(&text, &preset.item, &preset.stats)
+            .search(&text, &preset.item, &preset.stats, Mode::Now)
             .await
             .unwrap();
         assert!(matches!(found, Found::Exchange { .. }));
 
-        let dir = dirs("history-exchange").state;
+        let dir = dirs.state.join("log");
         History::new(dir.clone()).searched(&preset.item, &preset.stats, Ok(&found));
         let log = std::fs::read_to_string(dir.join("checks.jsonl")).unwrap();
         assert!(log.contains("seller 1") && !log.contains("Seller01"));
@@ -766,14 +689,10 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn priced_items_rares_and_magic_items_wait_for_the_button() {
         let transport = Recorded::new(&[]);
-        let pricer = Pricer::new(
-            &transport,
-            &config(true),
-            Some(price_file()),
-            &dirs("search-now"),
-        )
-        .await
-        .unwrap();
+        let dirs = dirs();
+        let pricer = Pricer::new(&transport, &config(true), Some(price_file()), &dirs)
+            .await
+            .unwrap();
         let orb = game("currency");
         let priced = orb.replace("Artificer's Orb", "Orb of Alchemy");
         let checked = pricer.check(&priced).unwrap();
@@ -793,7 +712,8 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn text_that_is_no_item_costs_no_request() {
         let transport = Recorded::new(&[]);
-        let pricer = Pricer::new(&transport, &config(true), None, &dirs("none"))
+        let dirs = dirs();
+        let pricer = Pricer::new(&transport, &config(true), None, &dirs)
             .await
             .unwrap();
         assert!(pricer.check("hello").is_err());
@@ -804,7 +724,7 @@ pub(crate) mod tests {
         };
         assert!(
             pricer
-                .search("hello", &preset.item, &preset.stats)
+                .search("hello", &preset.item, &preset.stats, Mode::Now)
                 .await
                 .is_err()
         );
@@ -821,7 +741,70 @@ pub(crate) mod tests {
     #[test]
     fn trade_lists_are_counted_by_entry() {
         let body = r#"{"result":[{"id":"a","entries":[{},{}]},{"id":"b","entries":[{}]}]}"#;
-        assert_eq!(entries(body), 3);
-        assert_eq!(entries("<html>"), 0);
+        assert_eq!(entries(body), Some(3));
+        assert_eq!(entries(r#"{"result":[]}"#), Some(0));
+        for bad in ["<html>", "{}", r#"{"result":[{"id":"a"}]}"#] {
+            assert_eq!(entries(bad), None, "{bad}");
+        }
+    }
+
+    fn list(ids: &[&str]) -> String {
+        let entries: Vec<Value> = ids
+            .iter()
+            .map(|id| serde_json::json!({"id": id, "text": id, "type": id}))
+            .collect();
+        serde_json::json!({"result": [{"id": "explicit", "entries": entries}]}).to_string()
+    }
+
+    /// A day-old cache of both lists with these stat ids, and what the site answers for the items and the stats.
+    async fn refreshed_stats(cached: Option<&[&str]>, answers: [&str; 2]) -> (Vec<u8>, bool) {
+        let dir = tempfile::tempdir().unwrap();
+        let old = SystemTime::now() - 2 * TRADE_DATA_MAX_AGE;
+        if let Some(ids) = cached {
+            for name in ["trade-items.json", "trade-stats.json"] {
+                let path = dir.path().join(name);
+                std::fs::write(&path, list(ids)).unwrap();
+                std::fs::File::options()
+                    .write(true)
+                    .open(&path)
+                    .unwrap()
+                    .set_modified(old)
+                    .unwrap();
+            }
+        }
+        let replay = Replay::default()
+            .answer(200, &[], answers[0])
+            .answer(200, &[], answers[1]);
+        let client = Client::new(replay, Limiter::new());
+        let data = trade_data(&client, dir.path()).await.unwrap();
+        let path = dir.path().join("trade-stats.json");
+        let waits = std::fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .is_ok_and(|modified| modified > old);
+        let stats = std::fs::read(&path).unwrap_or_default();
+        assert_eq!(
+            data.is_some(),
+            !stats.is_empty(),
+            "read only with both lists"
+        );
+        (stats, waits)
+    }
+
+    #[tokio::test]
+    async fn a_shorter_or_unreadable_trade_list_keeps_the_cached_one_for_a_day() {
+        let (long, short) = (list(&["a", "b"]), list(&["a"]));
+        // Longer lists replace the cache.
+        let (stats, waits) = refreshed_stats(Some(&["a"]), [&long, &long]).await;
+        assert!(stats == long.as_bytes() && waits);
+        // A shorter or unreadable one does not, and is not asked for again at the next start.
+        for answer in [short.as_str(), "{}"] {
+            let (stats, waits) = refreshed_stats(Some(&["a", "b"]), [&long, answer]).await;
+            assert!(stats == long.as_bytes() && waits, "{answer}");
+        }
+        // Nothing cached: an unreadable answer is not written.
+        let (stats, _) = refreshed_stats(None, [&long, "{}"]).await;
+        assert!(stats.is_empty());
+        let (stats, _) = refreshed_stats(None, [&long, &long]).await;
+        assert_eq!(stats, long.as_bytes());
     }
 }

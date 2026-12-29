@@ -18,7 +18,7 @@ fi
 src="$(mktemp -d)"
 trap 'rm -rf "$src"' EXIT
 (cd "$root" && git ls-files -z --cached --others --exclude-standard |
-  while IFS= read -r -d '' file; do [[ -e "$file" ]] && printf '%s\0' "$file"; done |
+  while IFS= read -r -d '' file; do if [[ -e "$file" ]]; then printf '%s\0' "$file"; fi; done |
   tar --null --files-from=- -c) | tar -x -C "$src"
 out="$(nix build --no-link --print-out-paths "path:$src#default")"
 nix copy --to "ssh://$host" "$out"

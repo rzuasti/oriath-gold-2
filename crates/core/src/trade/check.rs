@@ -4,7 +4,7 @@
 use serde::Serialize;
 
 use super::api::{ExchangeRequest, Listing, Offer, SearchRequest};
-use super::client::{Client, ExchangeOutcome, FETCH_PAGE, SEARCH_WAIT_LIMIT, TradeError};
+use super::client::{Client, ExchangeOutcome, FETCH_PAGE, TradeError};
 use super::transport::Transport;
 
 /// Offers kept per currency.
@@ -51,10 +51,10 @@ pub async fn search<T: Transport>(
     };
     more(client, &mut outcome).await?;
     if outcome.rows.len() < MIN_ROWS {
+        // The first page stands without the second.
         match more(client, &mut outcome).await {
-            // The first page still stands.
             Ok(()) | Err(TradeError::RateLimited { .. }) => {}
-            Err(error) => return Err(error),
+            Err(error) => tracing::warn!(%error, "second page of listings not fetched"),
         }
     }
     Ok(outcome)
@@ -66,9 +66,7 @@ pub async fn more<T: Transport>(
     outcome: &mut SearchOutcome,
 ) -> Result<(), TradeError> {
     let page = &outcome.rest[..outcome.rest.len().min(FETCH_PAGE)];
-    let listings = client
-        .fetch(&outcome.query_id, page, Some(SEARCH_WAIT_LIMIT))
-        .await?;
+    let listings = client.fetch(&outcome.query_id, page).await?;
     outcome.rest.drain(..page.len());
     outcome.listings.extend(listings);
     outcome.rows = group(&outcome.listings);
@@ -150,7 +148,7 @@ pub fn group(listings: &[Listing]) -> Vec<Row> {
         });
         match joined {
             Some((_, row)) => match (&mut row.listing.stack_size, listing.stack_size) {
-                (Some(total), Some(size)) => *total += size,
+                (Some(total), Some(size)) => *total = total.saturating_add(size),
                 _ => row.listed_times += 1,
             },
             None => rows.push(Row {
@@ -296,16 +294,15 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn a_rate_limited_second_page_keeps_the_first() {
-        let replay = thirty().answer(200, &[], &one_seller(0..10)).answer(
-            429,
-            &[("retry-after", "10")],
-            "{}",
-        );
-        let client = Client::new(replay, Limiter::new());
-        let outcome = search(&client, "Standard", &request()).await.unwrap();
-        assert_eq!(outcome.listings.len(), 10);
-        assert_eq!(outcome.rest.len(), 20);
+    async fn a_failed_second_page_keeps_the_first() {
+        let first = || thirty().answer(200, &[], &one_seller(0..10));
+        let rate_limited = first().answer(429, &[("retry-after", "10")], "{}");
+        for replay in [rate_limited, first().fail()] {
+            let client = Client::new(replay, Limiter::new());
+            let outcome = search(&client, "Standard", &request()).await.unwrap();
+            assert_eq!(outcome.listings.len(), 10);
+            assert_eq!(outcome.rest.len(), 20);
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -372,5 +369,10 @@ mod tests {
             (rows[0].listing.stack_size, rows[0].listed_times),
             (Some(15), 1)
         );
+        // Sizes come from the site: they never overflow.
+        let mut huge = listing("a", 1.0);
+        huge.stack_size = Some(u32::MAX);
+        let rows = group(&[huge.clone(), huge]);
+        assert_eq!(rows[0].listing.stack_size, Some(u32::MAX));
     }
 }

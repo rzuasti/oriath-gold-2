@@ -5,11 +5,11 @@ use std::io;
 use std::path::Path;
 use std::time::SystemTime;
 
-use og_core::prices::{Category, Document, Overview, PriceFileError, league_file_name};
+use og_core::files::write_atomic;
+use og_core::prices::{Category, Document, Overview, PriceFile, PriceFileError, league_file_name};
 use og_core::trade::transport::Transport;
 use serde::Serialize;
 
-use crate::files::write_atomic;
 use crate::ninja::{FetchError, NinjaClient, Pause};
 use crate::transform::{self, TransformError};
 
@@ -17,8 +17,9 @@ use crate::transform::{self, TransformError};
 const CORE_CATEGORY: &str = "Currency";
 const INDEX_FILE: &str = "index.json";
 
+/// Why a run wrote nothing new.
 #[derive(Debug, thiserror::Error)]
-pub enum LeagueError {
+pub enum RunError {
     #[error(transparent)]
     FileName(#[from] PriceFileError),
     #[error("{0}")]
@@ -30,12 +31,10 @@ pub enum LeagueError {
     },
     #[error("no {CORE_CATEGORY} category to take exchange rates from")]
     NoCore,
-}
-
-#[derive(Debug, thiserror::Error)]
-pub enum StopError {
-    #[error("league {league:?} failed: {source}")]
-    League { league: String, source: LeagueError },
+    #[error("the app would refuse the file: {0}")]
+    Unusable(PriceFileError),
+    #[error("no {CORE_CATEGORY} prices")]
+    NoPrices,
     #[error("writing {name}: {source}")]
     Write { name: String, source: io::Error },
 }
@@ -62,15 +61,9 @@ pub async fn run<T: Transport, P: Pause>(
     league: &str,
     output: &Path,
     now: SystemTime,
-) -> Result<Index, StopError> {
-    let failed = |source| StopError::League {
-        league: league.to_owned(),
-        source,
-    };
-    let file = league_file_name(league).map_err(|e| failed(e.into()))?;
-    let document = build_league(client, categories, league)
-        .await
-        .map_err(failed)?;
+) -> Result<Index, RunError> {
+    let file = league_file_name(league)?;
+    let document = build_league(client, categories, league).await?;
     // Plain structs with string keys always serialize.
     let body = serde_json::to_vec(&document).expect("a price file serializes");
     write(output, &file, &body)?;
@@ -88,27 +81,28 @@ pub async fn run<T: Transport, P: Pause>(
     Ok(index)
 }
 
-fn write(output: &Path, name: &str, body: &[u8]) -> Result<(), StopError> {
-    write_atomic(output, name, body).map_err(|source| StopError::Write {
+fn write(output: &Path, name: &str, body: &[u8]) -> Result<(), RunError> {
+    write_atomic(&output.join(name), body).map_err(|source| RunError::Write {
         name: name.to_owned(),
         source,
     })
 }
 
-/// One league's price file, with the rates from its Currency overview.
+/// One league's price file, with the rates from its Currency overview. A file the app would refuse, or one
+/// without currency prices, is an error: it must not replace the last good one.
 pub async fn build_league<T: Transport, P: Pause>(
     client: &mut NinjaClient<T, P>,
     categories: &[Category],
     league: &str,
-) -> Result<Document, LeagueError> {
+) -> Result<Document, RunError> {
     let mut core = None;
     let mut overviews = Vec::new();
     for category in categories {
         let response = client
             .overview(league, category)
             .await
-            .map_err(LeagueError::Fetch)?;
-        let in_category = |source| LeagueError::Transform {
+            .map_err(RunError::Fetch)?;
+        let in_category = |source| RunError::Transform {
             category: category.kind,
             source,
         };
@@ -126,10 +120,16 @@ pub async fn build_league<T: Transport, P: Pause>(
             lines,
         });
     }
-    Ok(Document {
-        core: core.ok_or(LeagueError::NoCore)?,
+    let document = Document {
+        core: core.ok_or(RunError::NoCore)?,
         item_overviews: overviews,
-    })
+    };
+    PriceFile::from_document(document.clone()).map_err(RunError::Unusable)?;
+    let priced = |overview: &Overview| overview.kind == CORE_CATEGORY && !overview.lines.is_empty();
+    if !document.item_overviews.iter().any(priced) {
+        return Err(RunError::NoPrices);
+    }
+    Ok(document)
 }
 
 #[cfg(test)]
@@ -142,7 +142,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
-    use crate::ninja::fake::{FakeNinja, Recorded, Reply, fixture, ok, reply};
+    use crate::ninja::fake::{FakeNinja, Recorded, Reply, fixture, ok, recorded_routes, reply};
 
     /// 2026-10-18T12:00:00Z.
     fn now() -> SystemTime {
@@ -154,21 +154,6 @@ mod tests {
             .iter()
             .map(|kind| *CATEGORIES.iter().find(|c| c.kind == *kind).unwrap())
             .collect()
-    }
-
-    fn league_routes(fake: FakeNinja) -> FakeNinja {
-        fake.route(
-            "type=Currency",
-            vec![ok(&fixture("exchange_currency.json"))],
-        )
-        .route(
-            "type=UniqueWeapons",
-            vec![ok(&fixture("stash_unique_weapons.json"))],
-        )
-        .route(
-            "type=PrecursorTablets",
-            vec![ok(&fixture("stash_precursor_tablets.json"))],
-        )
     }
 
     fn json_reply(value: &Value) -> Reply {
@@ -206,7 +191,7 @@ mod tests {
 
     #[tokio::test]
     async fn matches_the_price_file_the_app_tests_read() {
-        let fake = league_routes(FakeNinja::default());
+        let fake = recorded_routes(FakeNinja::default());
         let document = build_league(&mut client(&fake), &categories(), "Runes of Aldur")
             .await
             .unwrap();
@@ -221,8 +206,9 @@ mod tests {
             .as_object_mut()
             .unwrap()
             .remove("divine");
-        let fake =
-            league_routes(FakeNinja::default().route("type=Currency", vec![json_reply(&response)]));
+        let fake = recorded_routes(
+            FakeNinja::default().route("type=Currency", vec![json_reply(&response)]),
+        );
         let error = build_league(&mut client(&fake), &categories(), "HC Runes of Aldur")
             .await
             .unwrap_err();
@@ -233,12 +219,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_answer_without_prices_or_rates_is_an_error() {
+        let currency: Value = serde_json::from_str(&fixture("exchange_currency.json")).unwrap();
+        let mut no_lines = currency.clone();
+        no_lines.as_object_mut().unwrap().remove("lines");
+        let mut no_rates = currency;
+        for rate in no_rates["core"]["rates"]
+            .as_object_mut()
+            .unwrap()
+            .values_mut()
+        {
+            *rate = json!(0);
+        }
+        for (response, expected) in [
+            (no_lines, "no Currency prices"),
+            (no_rates, "the app would refuse the file"),
+        ] {
+            let fake = recorded_routes(
+                FakeNinja::default().route("type=Currency", vec![json_reply(&response)]),
+            );
+            let error = build_league(&mut client(&fake), &categories(), "Runes of Aldur")
+                .await
+                .unwrap_err();
+            assert!(error.to_string().starts_with(expected), "{error}");
+        }
+    }
+
+    #[tokio::test]
     async fn needs_a_currency_category_for_the_exchange_rates() {
-        let fake = league_routes(FakeNinja::default());
+        let fake = recorded_routes(FakeNinja::default());
         let error = build_league(&mut client(&fake), &categories()[1..], "Runes of Aldur")
             .await
             .unwrap_err();
-        assert!(matches!(error, LeagueError::NoCore));
+        assert!(matches!(error, RunError::NoCore));
         assert_eq!(
             CATEGORIES
                 .iter()
@@ -251,7 +264,7 @@ mod tests {
     #[tokio::test]
     async fn writes_the_league_file_and_an_index() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = league_routes(FakeNinja::default());
+        let fake = recorded_routes(FakeNinja::default());
         let index = run(
             &mut client(&fake),
             &categories(),
@@ -284,8 +297,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("standard.json"), "old").unwrap();
         fs::write(dir.path().join("index.json"), "old index").unwrap();
-        let fake =
-            league_routes(FakeNinja::default().route("type=Currency", vec![reply(503, &[], b"")]));
+        let fake = recorded_routes(
+            FakeNinja::default().route("type=Currency", vec![reply(503, &[], b"")]),
+        );
         let error = run(
             &mut client(&fake),
             &categories(),
@@ -295,7 +309,7 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(matches!(error, StopError::League { .. }), "{error}");
+        assert!(!matches!(error, RunError::Write { .. }), "{error}");
         assert_eq!(
             files(dir.path()),
             [
@@ -309,20 +323,11 @@ mod tests {
     async fn refuses_a_league_without_a_file_name_before_any_request() {
         for league in ["///", "Index", "IN-DEX"] {
             let dir = tempfile::tempdir().unwrap();
-            let fake = league_routes(FakeNinja::default());
+            let fake = recorded_routes(FakeNinja::default());
             let error = run(&mut client(&fake), &categories(), league, dir.path(), now())
                 .await
                 .unwrap_err();
-            assert!(
-                matches!(
-                    error,
-                    StopError::League {
-                        source: LeagueError::FileName(_),
-                        ..
-                    }
-                ),
-                "{league}"
-            );
+            assert!(matches!(error, RunError::FileName(_)), "{league}");
             assert!(fake.urls().is_empty(), "{league}");
             assert!(names(dir.path()).is_empty(), "{league}");
         }
@@ -331,7 +336,7 @@ mod tests {
     #[tokio::test]
     async fn a_429_stops_the_run_and_keeps_the_last_files() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = league_routes(FakeNinja::default());
+        let fake = recorded_routes(FakeNinja::default());
         run(
             &mut client(&fake),
             &categories(),
@@ -343,7 +348,7 @@ mod tests {
         .unwrap();
         let written = files(dir.path());
         let limited = FakeNinja::default().route("type=UniqueWeapons", vec![reply(429, &[], b"")]);
-        let limited = league_routes(limited);
+        let limited = recorded_routes(limited);
         let error = run(
             &mut client(&limited),
             &categories(),
@@ -355,10 +360,7 @@ mod tests {
         .unwrap_err();
         assert!(matches!(
             error,
-            StopError::League {
-                source: LeagueError::Fetch(FetchError::RateLimited { .. }),
-                ..
-            }
+            RunError::Fetch(FetchError::RateLimited { .. })
         ));
         assert_eq!(limited.urls().len(), 2);
         assert_eq!(files(dir.path()), written);
@@ -369,7 +371,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("bad.json"), "old").unwrap();
         let in_chaos = json!({"core": {"primary": "chaos", "rates": {}}, "lines": [{"name": "Rune", "primaryValue": 1}]});
-        let fake = league_routes(
+        let fake = recorded_routes(
             FakeNinja::default().route("type=UniqueWeapons", vec![json_reply(&in_chaos)]),
         );
         let error = run(&mut client(&fake), &categories(), "Bad", dir.path(), now())
@@ -377,7 +379,7 @@ mod tests {
             .unwrap_err();
         assert_eq!(
             error.to_string(),
-            "league \"Bad\" failed: UniqueWeapons: core in chaos has no divine rate to convert its lines"
+            "UniqueWeapons: core in chaos has no divine rate to convert its lines"
         );
         assert_eq!(files(dir.path()), [("bad.json".into(), "old".into())]);
     }
@@ -403,11 +405,11 @@ mod tests {
         ];
         for (fragment, body) in cases {
             let dir = tempfile::tempdir().unwrap();
-            let fake = league_routes(FakeNinja::default().route(fragment, vec![ok(&body)]));
+            let fake = recorded_routes(FakeNinja::default().route(fragment, vec![ok(&body)]));
             let error = run(&mut client(&fake), &categories(), "Bad", dir.path(), now())
                 .await
                 .unwrap_err();
-            assert!(matches!(error, StopError::League { .. }), "{error}");
+            assert!(!matches!(error, RunError::Write { .. }), "{error}");
             assert!(names(dir.path()).is_empty(), "{fragment}");
         }
     }
@@ -417,7 +419,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let output = dir.path().join("file");
         fs::write(&output, "not a folder").unwrap();
-        let fake = league_routes(FakeNinja::default());
+        let fake = recorded_routes(FakeNinja::default());
         let error = run(
             &mut client(&fake),
             &categories(),
@@ -427,6 +429,6 @@ mod tests {
         )
         .await
         .unwrap_err();
-        assert!(matches!(error, StopError::Write { .. }), "{error}");
+        assert!(matches!(error, RunError::Write { .. }), "{error}");
     }
 }

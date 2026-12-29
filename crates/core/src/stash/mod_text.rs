@@ -361,3 +361,146 @@ pub(super) fn explicit_lines(item: &Value, fallback: Option<&str>) -> Vec<String
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn range(min: f64, max: f64) -> Range {
+        Range { min, max }
+    }
+
+    fn bounds(ranges: &[Range]) -> Vec<(f64, f64)> {
+        ranges.iter().map(|r| (r.min, r.max)).collect()
+    }
+
+    #[test]
+    fn markup_gives_way_to_its_text() {
+        assert_eq!(
+            plain("[Critical|Critical Hit] chance with [Spells]"),
+            "Critical Hit chance with Spells"
+        );
+        assert_eq!(
+            stat_lines(" +5 to [Strength]\n\n second "),
+            ["+5 to Strength", "second"]
+        );
+    }
+
+    #[test]
+    fn each_roll_gets_the_first_unused_range_that_holds_it() {
+        let ranges = [range(1.0, 4.0), range(46.0, 66.0)];
+        assert_eq!(
+            with_ranges("Adds 1 to 50 Lightning Damage", &ranges),
+            "Adds 1(1-4) to 50(46-66) Lightning Damage"
+        );
+        // A range is used once, in order.
+        assert_eq!(
+            with_ranges("Adds 50 to 1 Lightning Damage", &ranges),
+            "Adds 50(46-66) to 1 Lightning Damage"
+        );
+        assert_eq!(
+            with_ranges("Leeches 7.59% of Damage", &[range(7.0, 7.9)]),
+            "Leeches 7.59(7-7.9)% of Damage"
+        );
+        // A reduction is written by its size.
+        assert_eq!(
+            with_ranges("-12% to Fire Resistance", &[range(-15.0, -10.0)]),
+            "-12(10-15)% to Fire Resistance"
+        );
+    }
+
+    #[test]
+    fn a_roll_without_a_range_of_its_own_is_left_as_it_is() {
+        // A roll that cannot vary, one outside every range, and a range across zero.
+        for ranges in [[range(5.0, 5.0)], [range(1.0, 4.0)], [range(-9.0, 9.0)]] {
+            assert_eq!(with_ranges("+5 to Strength", &ranges), "+5 to Strength");
+        }
+        // What follows a digit or a bracket is part of the roll before it.
+        let ranges = [range(1.0, 5.0), range(5.0, 9.0)];
+        assert_eq!(
+            with_ranges("Adds 3-7 Damage", &ranges),
+            "Adds 3(1-5)-7 Damage"
+        );
+        assert_eq!(with_ranges("", &ranges), "");
+    }
+
+    #[test]
+    fn ranges_of_modifiers_on_one_line_add_up() {
+        let two = vec![
+            vec![range(1.0, 2.0), range(10.0, 20.0)],
+            vec![range(3.0, 4.0), range(30.0, 40.0)],
+        ];
+        assert_eq!(bounds(&summed(two)), [(4.0, 6.0), (40.0, 60.0)]);
+        // A different number of rolls: no range can be told.
+        let uneven = vec![vec![range(1.0, 2.0)], Vec::new()];
+        assert!(summed(uneven).is_empty());
+        assert!(summed(Vec::new()).is_empty());
+    }
+
+    #[test]
+    fn a_modifiers_ranges_are_numbers_or_text_and_go_by_hash() {
+        let meta = json!({ "magnitudes": [
+            { "hash": "a", "min": 1, "max": "4" },
+            { "hash": "b", "min": "x", "max": 2 },
+            { "hash": "b", "min": 5, "max": 9.5 },
+        ]});
+        assert_eq!(bounds(&ranges(&meta, None)), [(1.0, 4.0), (5.0, 9.5)]);
+        assert_eq!(bounds(&ranges(&meta, Some("b"))), [(5.0, 9.5)]);
+        // Without a hash on the site's side, every range is the line's.
+        let unhashed = json!({ "magnitudes": [{ "min": 1, "max": 2 }] });
+        assert_eq!(bounds(&ranges(&unhashed, Some("b"))), [(1.0, 2.0)]);
+        assert!(ranges(&json!({}), None).is_empty());
+    }
+
+    #[test]
+    fn a_lines_flags_name_its_kind() {
+        for (flags, kind) in [
+            (json!({ "fractured": true }), Kind::Fractured),
+            (json!({ "desecrated": true }), Kind::Desecrated),
+            (json!({ "crafted": true }), Kind::Crafted),
+            (json!({ "fractured": false }), Kind::Explicit),
+            (json!({ "fractured": "yes" }), Kind::Explicit),
+            (json!(null), Kind::Explicit),
+        ] {
+            assert_eq!(flagged(&flags, Kind::Explicit), kind, "{flags}");
+        }
+    }
+
+    #[test]
+    fn a_header_names_the_kind_the_slot_the_name_and_the_tier() {
+        let header = |kind, meta: Value| Block::new(kind, &meta).header("Unique Modifier");
+        assert_eq!(
+            header(
+                Kind::Fractured,
+                json!({ "name": "Cremating", "tier": "P2" })
+            ),
+            "{ Fractured Prefix Modifier \"Cremating\" (Tier: 2) }"
+        );
+        assert_eq!(
+            header(Kind::Explicit, json!({ "name": "of Fire", "tier": "S0" })),
+            "{ Suffix Modifier \"of Fire\" }"
+        );
+        assert_eq!(header(Kind::Implicit, json!({})), "{ Implicit Modifier }");
+        // Neither kind nor slot: the fallback. A name with a quote is left out.
+        assert_eq!(header(Kind::Explicit, json!({})), "{ Unique Modifier }");
+        assert_eq!(
+            header(Kind::Explicit, json!({ "name": "a \"b\"", "tier": "P1" })),
+            "{ Prefix Modifier }"
+        );
+    }
+
+    #[test]
+    fn veiled_modifiers_are_written_by_their_slot() {
+        let item = json!({ "veiledMods": ["Suffix01", "Prefix05"] });
+        // Prefixes first; no header without a fallback.
+        assert_eq!(
+            explicit_lines(&item, None),
+            [labels::VEILED_PREFIX, labels::VEILED_SUFFIX]
+        );
+        let with_headers = explicit_lines(&item, Some("Unique Modifier"));
+        assert_eq!(with_headers[0], "{ Prefix Modifier }");
+        assert_eq!(with_headers.len(), 4);
+    }
+}

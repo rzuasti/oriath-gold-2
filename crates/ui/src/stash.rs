@@ -7,6 +7,9 @@ const PRICED: Color32 = Color32::from_rgb(240, 215, 90);
 const TRASH: Color32 = Color32::from_rgb(230, 60, 60);
 const NO_PRICE: Color32 = Color32::from_gray(170);
 const WAITING: Color32 = Color32::from_rgb(110, 180, 255);
+/// Behind text, so it reads over any item.
+const BACKDROP: Color32 = Color32::from_black_alpha(215);
+const PROGRESS: Color32 = Color32::from_rgb(35, 95, 75);
 
 /// What the marks show. Plain data, as the worker last sent it.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -73,7 +76,7 @@ fn draw_mark(ui: &Ui, rect: Rect, cell: f32, kind: &MarkKind) {
             let height = price_size(rect.width(), price.chars().count());
             let strip = Rect::from_min_max(pos2(rect.min.x, rect.max.y - height - 3.0), rect.max)
                 .shrink2(vec2(1.5, 1.5));
-            painter.rect_filled(strip, 0.0, Color32::from_black_alpha(215));
+            painter.rect_filled(strip, 0.0, BACKDROP);
             painter.text(
                 strip.center(),
                 Align2::CENTER_CENTER,
@@ -148,11 +151,11 @@ fn bar(ui: &Ui, area: Rect, marks: &StashMarks) {
         area.max,
     );
     let painter = ui.painter();
-    painter.rect_filled(bar, 3.0, Color32::from_black_alpha(215));
+    painter.rect_filled(bar, 3.0, BACKDROP);
     if !marks.marks.is_empty() {
         let mut filled = bar;
         filled.set_width(bar.width() * marks.done() as f32 / marks.marks.len() as f32);
-        painter.rect_filled(filled, 3.0, Color32::from_rgb(35, 95, 75));
+        painter.rect_filled(filled, 3.0, PROGRESS);
     }
     painter.text(
         bar.left_center() + vec2(8.0, 0.0),

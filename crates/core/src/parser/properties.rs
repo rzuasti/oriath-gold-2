@@ -1,13 +1,13 @@
 // Ported from Exiled Exchange 2 renderer/src/parser/Parser.ts (parseUnidentified, parseItemLevel,
-// parseRequirements, parseGem, parseArmour, parseWeapon, parseCaster, parseQualityNested, parseFlask, parseJewelery,
-// parseCharmSlots, parseSpirit, parseTimelostRadius, parseStackSize, parsePriceNote, parseCorrupted, parseFoil,
-// parseMirrored, parseSanctified, applyElementalAdded) @ a025aebe (MIT).
+// parseRequirements, parseGem, parseArmour, parseWeapon, parseQualityNested, parseStackSize, parsePriceNote,
+// parseCorrupted, parseFoil, parseMirrored, parseSanctified, applyElementalAdded) @ a025aebe (MIT).
 //! Property sections: identification, levels, requirements, defences, weapon stats, quality, stack size, flags.
 
 use super::{Outcome, ParseError, ParseState, labels};
 use crate::item::{
     ArmourProps, Corruption, ItemCategory, Rarity, Requirements, StackSize, WeaponProps,
 };
+use crate::names;
 
 pub fn unidentified(section: &[&str], state: &mut ParseState) -> Outcome {
     let Some(caps) = labels::UNIDENTIFIED.captures(section[0]) else {
@@ -148,28 +148,12 @@ pub fn weapon(section: &[&str], state: &mut ParseState) -> Outcome {
     Outcome::Parsed
 }
 
-/// A caster weapon's lone quality section.
-pub fn caster(section: &[&str], state: &mut ParseState) -> Outcome {
-    if !matches!(
-        state.item.category,
-        Some(ItemCategory::Wand | ItemCategory::Sceptre | ItemCategory::Staff)
-    ) {
-        return Outcome::NotApplicable;
-    }
-    if section.len() == 1 && section[0].starts_with(labels::QUALITY) {
-        quality(section, state);
-        Outcome::Parsed
-    } else {
-        Outcome::Skipped
-    }
-}
-
-/// Quality of items whose quality line shares a section with other text (jewellery, charms, flasks, jewels).
-/// Reads the first section with a quality line and leaves it for the steps that consume it.
+/// Quality of the kinds whose quality line is in no armour, weapon or gem section (caster weapons, jewellery,
+/// charms, flasks, jewels): read from the first section left with a quality line.
 pub fn other_quality(section: &[&str], state: &mut ParseState) -> Outcome {
     if section.iter().any(|line| line.starts_with(labels::QUALITY)) {
         quality(section, state);
-        Outcome::NotApplicable
+        Outcome::Read
     } else {
         Outcome::Skipped
     }
@@ -196,69 +180,6 @@ pub fn quality(section: &[&str], state: &mut ParseState) {
     }
 }
 
-/// Flask effects: kept out of the modifiers.
-pub fn flask(section: &[&str], _state: &mut ParseState) -> Outcome {
-    let (prefix, suffix) = labels::FLASK_CHARGES;
-    let charges = |line: &&str| {
-        line.strip_prefix(prefix)
-            .and_then(|rest| rest.strip_suffix(suffix))
-            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
-    };
-    if section.iter().any(charges) {
-        Outcome::Parsed
-    } else {
-        Outcome::Skipped
-    }
-}
-
-/// The quality section of rings, amulets and belts: kept out of the modifiers.
-pub fn jewellery(section: &[&str], state: &mut ParseState) -> Outcome {
-    if !matches!(
-        state.item.category,
-        Some(ItemCategory::Amulet | ItemCategory::Ring | ItemCategory::Belt)
-    ) {
-        return Outcome::NotApplicable;
-    }
-    // Also "Quality (Life Modifiers): …".
-    let label = labels::QUALITY.trim_end_matches([':', ' ']);
-    consume_if(section.iter().any(|line| line.starts_with(label)))
-}
-
-/// A belt's charm slots: kept out of the modifiers.
-pub fn charm_slots(section: &[&str], state: &mut ParseState) -> Outcome {
-    consume_for(section, state, ItemCategory::Belt, labels::CHARM_SLOTS)
-}
-
-/// A sceptre's spirit: kept out of the modifiers.
-pub fn spirit(section: &[&str], state: &mut ParseState) -> Outcome {
-    consume_for(section, state, ItemCategory::Sceptre, labels::BASE_SPIRIT)
-}
-
-/// A jewel's radius: kept out of the modifiers.
-pub fn jewel_radius(section: &[&str], state: &mut ParseState) -> Outcome {
-    consume_for(section, state, ItemCategory::Jewel, labels::TIMELESS_RADIUS)
-}
-
-fn consume_for(
-    section: &[&str],
-    state: &ParseState,
-    category: ItemCategory,
-    label: &str,
-) -> Outcome {
-    if state.item.category != Some(category) {
-        return Outcome::NotApplicable;
-    }
-    consume_if(section.iter().any(|line| line.starts_with(label)))
-}
-
-fn consume_if(found: bool) -> Outcome {
-    if found {
-        Outcome::Parsed
-    } else {
-        Outcome::Skipped
-    }
-}
-
 /// Fire, cold and lightning damage that modifiers add, on weapons with elemental damage.
 pub fn elemental_added(state: &mut ParseState) -> Result<(), ParseError> {
     let item = &mut state.item;
@@ -270,9 +191,9 @@ pub fn elemental_added(state: &mut ParseState) -> Result<(), ParseError> {
     }
     for sum in &item.stats {
         let field = match sum.stat.stat_ref.as_str() {
-            "Adds # to # Fire Damage" => &mut weapon.fire,
-            "Adds # to # Cold Damage" => &mut weapon.cold,
-            "Adds # to # Lightning Damage" => &mut weapon.lightning,
+            names::stats::ADDS_FIRE => &mut weapon.fire,
+            names::stats::ADDS_COLD => &mut weapon.cold,
+            names::stats::ADDS_LIGHTNING => &mut weapon.lightning,
             _ => continue,
         };
         for source in &sum.sources {
@@ -330,7 +251,7 @@ pub fn stack_size(section: &[&str], state: &mut ParseState) -> Outcome {
         .filter(|c| c.is_ascii_digit() || *c == '/')
         .collect();
     let mut parts = digits.split('/').map(str::parse::<u32>);
-    if state.item.base.ref_name != "Idol of Estazunti"
+    if state.item.base.ref_name != names::items::IDOL_OF_ESTAZUNTI
         && let (Some(Ok(value)), Some(Ok(max))) = (parts.next(), parts.next())
     {
         state.item.stack_size = Some(StackSize { value, max });
@@ -432,13 +353,13 @@ mod tests {
     // From EE2 specs/Parser/sectionUnit.test.ts ("Parse Unidentified Sections").
     #[test]
     fn unidentified_with_and_without_tier() {
-        let data = GameData::from_ndjson("", "").unwrap();
-        let mut plain = state(&data);
+        let data = &*crate::test_support::EMPTY;
+        let mut plain = state(data);
         assert_eq!(unidentified(&["Unidentified"], &mut plain), Outcome::Parsed);
         assert!(plain.item.unidentified);
         assert_eq!(plain.item.unidentified_tier, None);
 
-        let mut tiered = state(&data);
+        let mut tiered = state(data);
         assert_eq!(
             unidentified(&["Unidentified (Tier 4)"], &mut tiered),
             Outcome::Parsed
@@ -453,7 +374,7 @@ mod tests {
             ],
             &["Item Class: Rings", "Rarity: Magic", "Sapphire Ring"],
         ] {
-            let mut other = state(&data);
+            let mut other = state(data);
             assert_eq!(unidentified(lines, &mut other), Outcome::Skipped);
             assert!(!other.item.unidentified);
         }
@@ -462,8 +383,8 @@ mod tests {
     // From EE2 specs/Parser/parsers.test.ts ("en requires regex works").
     #[test]
     fn requirements_line() {
-        let data = GameData::from_ndjson("", "").unwrap();
-        let mut parsed = state(&data);
+        let data = &*crate::test_support::EMPTY;
+        let mut parsed = state(data);
         assert_eq!(
             requirements(&["Requires: Level 28, 57 (augmented) Str"], &mut parsed),
             Outcome::Parsed
@@ -481,8 +402,8 @@ mod tests {
 
     #[test]
     fn requirements_without_values_read_as_zero() {
-        let data = GameData::from_ndjson("", "").unwrap();
-        let mut parsed = state(&data);
+        let data = &*crate::test_support::EMPTY;
+        let mut parsed = state(data);
         assert_eq!(
             requirements(&["Requires: something new"], &mut parsed),
             Outcome::Parsed

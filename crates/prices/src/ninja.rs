@@ -5,7 +5,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use og_core::prices::Category;
-use og_core::trade::transport::{Method, Request, Transport, TransportError};
+use og_core::trade::transport::{Method, Request, Transport, TransportError, retry_after};
 use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::Value;
 use url::Url;
@@ -16,7 +16,6 @@ pub const PAUSE: Duration = Duration::from_secs(1);
 pub const TIMEOUT: Duration = Duration::from_secs(30);
 /// Real sizes are unknown; far above the recorded overviews.
 pub const BODY_LIMIT: usize = 16 * 1024 * 1024;
-const MAX_RETRY_AFTER: u64 = 24 * 60 * 60;
 
 /// Unreserved characters stay as they are, as Python's `quote(safe="")`.
 const QUERY_VALUE: &AsciiSet = &NON_ALPHANUMERIC
@@ -99,19 +98,15 @@ impl<T: Transport, P: Pause> NinjaClient<T, P> {
             Err(source) => return Err(FetchError::Transport { url, source }),
         };
         let status = response.status;
-        let retry_after = || {
-            retry_after(
-                response
-                    .headers
-                    .iter()
-                    .find(|(name, _)| name.eq_ignore_ascii_case("retry-after"))
-                    .map(|(_, value)| value.as_str()),
-            )
-        };
         if status == 429 {
+            let header = response
+                .headers
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case("retry-after"))
+                .map(|(_, value)| value.as_str());
             return Err(FetchError::RateLimited {
                 url,
-                retry_after: retry_after(),
+                retry_after: retry_after(header),
             });
         }
         if status != 200 {
@@ -138,17 +133,6 @@ pub fn overview_url(league: &str, category: &Category) -> Url {
         "{BASE_URL}/{kind}?league={league}&type={kind_value}"
     ))
     .expect("an encoded query keeps the URL valid")
-}
-
-/// `Retry-After` in seconds, at most a day; a date or any other text gives `None`.
-pub fn retry_after(header: Option<&str>) -> Option<Duration> {
-    let text = header?.trim();
-    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    // Only digits, so a parse error is an overflow.
-    let seconds = text.parse::<u64>().unwrap_or(MAX_RETRY_AFTER);
-    Some(Duration::from_secs(seconds.min(MAX_RETRY_AFTER)))
 }
 
 #[cfg(test)]
@@ -225,6 +209,22 @@ pub mod fake {
 
     pub fn ok(body: &str) -> Reply {
         reply(200, &[], body.as_bytes())
+    }
+
+    /// Routes that answer the three recorded overviews.
+    pub fn recorded_routes(fake: FakeNinja) -> FakeNinja {
+        fake.route(
+            "type=Currency",
+            vec![ok(&fixture("exchange_currency.json"))],
+        )
+        .route(
+            "type=UniqueWeapons",
+            vec![ok(&fixture("stash_unique_weapons.json"))],
+        )
+        .route(
+            "type=PrecursorTablets",
+            vec![ok(&fixture("stash_precursor_tablets.json"))],
+        )
     }
 
     pub fn fixture(name: &str) -> String {
@@ -340,26 +340,5 @@ mod tests {
                 .ends_with("type=Currency: HTTP 429, retry after 120 seconds")
         );
         assert_eq!(pauses.0, [PAUSE, PAUSE]);
-    }
-
-    #[test]
-    fn reads_retry_after_in_seconds_up_to_a_day() {
-        let day = Some(Duration::from_secs(86_400));
-        let long = "9".repeat(5000);
-        let cases = [
-            (Some("120"), Some(Duration::from_secs(120))),
-            (Some(" 7 "), Some(Duration::from_secs(7))),
-            (Some("0"), Some(Duration::ZERO)),
-            (Some("86401"), day),
-            (Some(long.as_str()), day),
-            (None, None),
-            (Some(""), None),
-            (Some("-5"), None),
-            (Some("1.5"), None),
-            (Some("Wed, 21 Oct 2026 07:28:00 GMT"), None),
-        ];
-        for (header, seconds) in cases {
-            assert_eq!(retry_after(header), seconds, "{header:?}");
-        }
     }
 }

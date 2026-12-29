@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 
 use og_core::prices::{Core, Line, Sparkline};
+use serde::Deserialize as _;
 use serde_json::{Map, Value};
 
 #[derive(Debug, Clone, PartialEq, thiserror::Error)]
@@ -129,12 +130,9 @@ pub fn stash_lines(response: &Value) -> Result<Vec<Line>, TransformError> {
             continue;
         };
         // An empty or missing variant falls back to the base type.
-        let variant = line
-            .get("variant")
-            .filter(|v| truthy(v))
-            .or_else(|| line.get("baseType"))
-            .and_then(Value::as_str)
-            .map(str::to_owned);
+        let variant = text(line, "variant")
+            .filter(|variant| !variant.is_empty())
+            .or_else(|| text(line, "baseType"));
         lines.push(Line {
             name: name.to_owned(),
             variant,
@@ -170,16 +168,8 @@ fn objects<'a>(response: &'a Value, key: &str) -> Vec<&'a Map<String, Value>> {
     match response.get(key) {
         None => Vec::new(),
         Some(Value::Array(values)) => values.iter().filter_map(Value::as_object).collect(),
-        Some(other) => {
-            let kind = match other {
-                Value::Null => "null",
-                Value::Bool(_) => "a boolean",
-                Value::Number(_) => "a number",
-                Value::String(_) => "a string",
-                Value::Object(_) => "an object",
-                Value::Array(_) => "a list",
-            };
-            tracing::warn!(key, kind, "not a list, so it is read as empty");
+        Some(_) => {
+            tracing::warn!(key, "not a list, so it is read as empty");
             Vec::new()
         }
     }
@@ -192,20 +182,8 @@ fn text(object: &Map<String, Value>, key: &str) -> Option<String> {
 /// A sparkline of the expected shape, else the empty one.
 fn sparkline(value: Option<&Value>) -> Sparkline {
     value
-        .and_then(|v| serde_json::from_value(v.clone()).ok())
+        .and_then(|value| Sparkline::deserialize(value).ok())
         .unwrap_or_default()
-}
-
-/// Python's truthiness, for the `variant or baseType` choice.
-fn truthy(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64() != Some(0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Array(a) => !a.is_empty(),
-        Value::Object(o) => !o.is_empty(),
-    }
 }
 
 fn finite(value: f64) -> Result<f64, TransformError> {

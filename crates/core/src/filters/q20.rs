@@ -2,7 +2,9 @@
 // Kalandra renderer/src/parser/calc-q20.ts @ 32381f70 (AGPL-3.0).
 //! Item properties worked back to their base: at 20% quality, and the range the item's modifiers allow.
 
-use crate::item::{Item, StatRoll, StatSource, stat_sources_total};
+use super::stat::stat_sources_total;
+use crate::item::{Item, StatRoll, StatSource};
+use crate::names::stats::{ADDS_COLD, ADDS_FIRE, ADDS_LIGHTNING};
 
 /// Stats that add to a property: flat ones, and percent increases.
 #[derive(Debug, Clone, Copy)]
@@ -57,26 +59,22 @@ pub const ATTACK_SPEED: PropStats = PropStats {
 };
 
 pub const ELEMENTAL_DAMAGE: PropStats = PropStats {
-    flat: &[
-        "Adds # to # Lightning Damage",
-        "Adds # to # Cold Damage",
-        "Adds # to # Fire Damage",
-    ],
+    flat: &[ADDS_LIGHTNING, ADDS_COLD, ADDS_FIRE],
     incr: &[],
 };
 
 pub const FIRE_DAMAGE: PropStats = PropStats {
-    flat: &["Adds # to # Fire Damage"],
+    flat: &[ADDS_FIRE],
     incr: &[],
 };
 
 pub const COLD_DAMAGE: PropStats = PropStats {
-    flat: &["Adds # to # Cold Damage"],
+    flat: &[ADDS_COLD],
     incr: &[],
 };
 
 pub const LIGHTNING_DAMAGE: PropStats = PropStats {
-    flat: &["Adds # to # Lightning Damage"],
+    flat: &[ADDS_LIGHTNING],
     incr: &[],
 };
 
@@ -118,12 +116,9 @@ pub fn at_20_quality(total: f64, stats: PropStats, item: &Item) -> Option<PropRo
     } else {
         quality
     };
-    let roll = StatRoll {
-        value: increased(base + flat.value, incr.value, quality, false),
-        min: increased(base + flat.min, incr.min, quality, false),
-        max: increased(base + flat.max, incr.max, quality, false),
-        option: None,
-    };
+    let roll = flat.zip(incr, |flat, incr| {
+        increased(base + flat, incr, quality, false)
+    });
     let sources = sources
         .into_iter()
         .map(|s| StatSource {
@@ -138,16 +133,14 @@ pub fn at_20_quality(total: f64, stats: PropStats, item: &Item) -> Option<PropRo
 pub fn bounds(total: f64, stats: PropStats, item: &Item, inverted: bool) -> Option<PropRoll> {
     let (incr, flat, sources) = base(stats, item);
     let base = flat_of(total, incr.value, 0.0, inverted) - flat.value;
-    let (low, high) = (
-        increased(base + flat.min, incr.min, 0.0, inverted),
-        increased(base + flat.max, incr.max, 0.0, inverted),
-    );
+    let rolled = flat.zip(incr, |flat, incr| {
+        increased(base + flat, incr, 0.0, inverted)
+    });
     // Inverted, the lowest rolls give the highest value.
     let roll = StatRoll {
-        value: increased(base + flat.value, incr.value, 0.0, inverted),
-        min: low.min(high),
-        max: low.max(high),
-        option: None,
+        min: rolled.min.min(rolled.max),
+        max: rolled.min.max(rolled.max),
+        ..rolled
     };
     let sources = match (stats.flat.is_empty(), stats.incr.is_empty()) {
         (false, false) => sources
@@ -161,12 +154,9 @@ pub fn bounds(total: f64, stats: PropStats, item: &Item, inverted: bool) -> Opti
         (true, false) => sources
             .into_iter()
             .map(|s| StatSource {
-                contributes: s.contributes.map(|c| StatRoll {
-                    value: base * c.value / 100.0,
-                    min: base * c.min / 100.0,
-                    max: base * c.max / 100.0,
-                    option: None,
-                }),
+                contributes: s
+                    .contributes
+                    .map(|c| c.map(|percent| base * percent / 100.0)),
                 ..s
             })
             .collect(),
@@ -177,12 +167,7 @@ pub fn bounds(total: f64, stats: PropStats, item: &Item, inverted: bool) -> Opti
 
 /// The item's increases and flat additions to a property, and their sources.
 fn base(stats: PropStats, item: &Item) -> (StatRoll, StatRoll, Vec<StatSource>) {
-    let zero = StatRoll {
-        value: 0.0,
-        min: 0.0,
-        max: 0.0,
-        option: None,
-    };
+    let zero = StatRoll::fixed(0.0);
     let (mut incr, mut flat, mut sources) = (zero, zero, Vec::new());
     for sum in &item.stats {
         let total = if stats.flat.contains(&sum.stat.stat_ref.as_str()) {
@@ -194,9 +179,7 @@ fn base(stats: PropStats, item: &Item) -> (StatRoll, StatRoll, Vec<StatSource>) 
         };
         // A single source without a roll adds nothing.
         if let Some(roll) = stat_sources_total(&sum.sources) {
-            total.value += roll.value;
-            total.min += roll.min;
-            total.max += roll.max;
+            *total += roll;
         }
         sources.extend_from_slice(&sum.sources);
     }
@@ -204,7 +187,7 @@ fn base(stats: PropStats, item: &Item) -> (StatRoll, StatRoll, Vec<StatSource>) 
 }
 
 /// The flat value before increases.
-pub fn flat_of(total: f64, incr_pct: f64, more_pct: f64, inverted: bool) -> f64 {
+fn flat_of(total: f64, incr_pct: f64, more_pct: f64, inverted: bool) -> f64 {
     if inverted {
         return increased(total, incr_pct, more_pct, false);
     }
@@ -242,8 +225,8 @@ mod tests {
 
     #[test]
     fn a_minus_100_percent_increase_drops_the_property() {
-        use crate::filters::test_support::{add_stat, item};
         use crate::item::ModifierType;
+        use crate::test_support::{add_stat, item};
         let mut item = item();
         add_stat(
             &mut item,

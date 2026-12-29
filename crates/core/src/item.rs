@@ -85,6 +85,16 @@ impl<'d> Item<'d> {
         self.modifiers.get(source.modifier)
     }
 
+    /// Whether one of these sources is a modifier that passes `test`.
+    pub fn any_modifier(
+        &self,
+        sources: &[StatSource],
+        test: impl Fn(&Modifier<'d>) -> bool,
+    ) -> bool {
+        let modifiers = sources.iter().filter_map(|s| self.source_modifier(s));
+        modifiers.into_iter().any(test)
+    }
+
     /// The stat line a stat source points at.
     pub fn source_stat(&self, source: &StatSource) -> Option<&ParsedStat<'d>> {
         self.source_modifier(source)?.stats.get(source.stat)
@@ -115,80 +125,6 @@ impl<'d> Item<'d> {
         }
     }
 
-    /// The matcher text for a stat with this total roll, and whether it reads as the negative of the stat.
-    pub fn translate_stat(&self, stat: &Stat, roll: Option<&StatRoll>) -> (String, bool) {
-        let matchers = &stat.matchers;
-        let constant = || matchers.iter().find(|m| m.value.is_none());
-        let found = match roll {
-            None => constant().or(matchers.first()),
-            Some(roll) => {
-                // 0 counts as no option (upstream's truthiness test).
-                let wanted = roll.option.filter(|o| *o != 0.0).unwrap_or(roll.value);
-                matchers
-                    .iter()
-                    .find(|m| m.value == Some(wanted))
-                    .or_else(|| {
-                        let same_sign = sign(roll.min) == sign(roll.max);
-                        matchers.iter().find(|m| {
-                            m.value.is_none()
-                                && if same_sign {
-                                    m.negate == (roll.value < 0.0)
-                                } else {
-                                    !m.negate
-                                }
-                        })
-                    })
-                    .or_else(constant)
-            }
-        };
-        match found {
-            Some(matcher) => (matcher.string.clone(), matcher.negate),
-            None => {
-                tracing::debug!(stat = stat.stat_ref, "no matcher for the roll");
-                (stat.stat_ref.clone(), false)
-            }
-        }
-    }
-}
-
-/// -1, 0 or 1 (`f64::signum` gives 1 for 0).
-fn sign(x: f64) -> i8 {
-    if x > 0.0 {
-        1
-    } else if x < 0.0 {
-        -1
-    } else {
-        0
-    }
-}
-
-/// The total of a stat's sources: one source as it is, several summed (a source without a roll counts 1).
-pub fn stat_sources_total(sources: &[StatSource]) -> Option<StatRoll> {
-    if let [only] = sources {
-        return only.contributes;
-    }
-    let mut sum = StatRoll {
-        value: 0.0,
-        min: 0.0,
-        max: 0.0,
-        option: None,
-    };
-    for source in sources {
-        let roll = source.contributes.unwrap_or(StatRoll {
-            value: 1.0,
-            min: 1.0,
-            max: 1.0,
-            option: None,
-        });
-        sum.value += roll.value;
-        sum.min += roll.min;
-        sum.max += roll.max;
-        sum.option = roll.option;
-    }
-    Some(sum)
-}
-
-impl<'d> Item<'d> {
     /// An item with nothing read yet.
     pub fn new(base: &'d BaseType) -> Self {
         Self {
@@ -530,6 +466,47 @@ pub struct StatRoll {
     pub max: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub option: Option<f64>,
+}
+
+impl StatRoll {
+    /// A value that does not vary.
+    pub const fn fixed(value: f64) -> Self {
+        Self {
+            value,
+            min: value,
+            max: value,
+            option: None,
+        }
+    }
+
+    /// The value and its range, each changed the same way; no option.
+    pub fn map(self, change: impl Fn(f64) -> f64) -> Self {
+        Self {
+            value: change(self.value),
+            min: change(self.min),
+            max: change(self.max),
+            option: None,
+        }
+    }
+
+    /// The value and the range, each combined with the other roll's; no option.
+    pub fn zip(self, other: Self, combine: impl Fn(f64, f64) -> f64) -> Self {
+        Self {
+            value: combine(self.value, other.value),
+            min: combine(self.min, other.min),
+            max: combine(self.max, other.max),
+            option: None,
+        }
+    }
+}
+
+impl std::ops::AddAssign for StatRoll {
+    /// Adds the value and the range; the option stays.
+    fn add_assign(&mut self, other: Self) {
+        self.value += other.value;
+        self.min += other.min;
+        self.max += other.max;
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

@@ -3,11 +3,13 @@
 use std::time::{Duration, SystemTime};
 
 use egui::{Color32, RichText, Ui};
+use og_core::data::Decimals;
 use og_core::estimate::{Estimate, Reliability, listed_at};
 use og_core::filters::{
-    Element, Extra, Flag, HideReason, ItemFilters, Numeric, PresetKind, Slot, StatFilter,
+    Element, Extra, FilterTag, Flag, HideReason, ItemFilters, Numeric, PresetKind, RarityFilter,
+    Slot, StatFilter, roll_text,
 };
-use og_core::item::Rarity;
+use og_core::item::{Rarity, UltimatumHint};
 use og_core::prices::{Rates, rounded, shown};
 use og_core::trade::api::Online;
 use og_core::trade::check::{ExchangeResult, Row};
@@ -15,34 +17,46 @@ use og_core::trade::check::{ExchangeResult, Row};
 use crate::panel::{Action, Panel, Results, Status, seconds_left};
 
 const DIM: Color32 = Color32::from_gray(140);
+const TEXT: Color32 = Color32::from_gray(220);
+const GOOD: Color32 = Color32::from_rgb(110, 200, 110);
+const FAIR: Color32 = Color32::from_rgb(220, 200, 90);
+const POOR: Color32 = Color32::from_rgb(230, 150, 80);
+const ERROR: Color32 = Color32::from_rgb(230, 110, 90);
+/// Size of the prices that stand out.
+const PRICE_SIZE: f32 = 16.0;
+/// Width of a minimum or maximum field.
+const NUMBER_WIDTH: f32 = 44.0;
 
 /// Draws the panel; returns what the user asked for. `now` dates listings and the rate-limit countdown. egui may run
 /// a frame twice: the caller keeps the actions of every pass.
 pub fn price_check(ui: &mut Ui, panel: &mut Panel, now: SystemTime) -> Vec<Action> {
     let mut actions = Vec::new();
     egui::CentralPanel::default().show(ui, |ui| {
-        header(ui, panel);
-        presets(ui, panel);
-        ui.separator();
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            let mut edited = item_filters(ui, &mut panel.preset_mut().item);
-            edited |= stat_filters(ui, panel);
-            if edited {
-                panel.edited();
-            }
+        // egui lives as long as the daemon: scroll offsets and half-typed numbers belong to this check only.
+        ui.push_id(panel.check, |ui| {
+            header(ui, panel);
+            presets(ui, panel);
             ui.separator();
-            status(ui, panel, now, &mut actions);
-        });
-        ui.separator();
-        ui.horizontal(|ui| {
-            if let Some(url) = panel.trade_url()
-                && ui.button("Open on the trade site").clicked()
-            {
-                actions.push(Action::Open(url));
-            }
-            if ui.button("Close").clicked() {
-                actions.push(Action::Close);
-            }
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                let mut edited = item_filters(ui, &mut panel.presets.active_mut().item);
+                edited |= stat_filters(ui, panel);
+                if edited {
+                    panel.edited();
+                }
+                ui.separator();
+                status(ui, panel, now, &mut actions);
+            });
+            ui.separator();
+            ui.horizontal(|ui| {
+                if let Some(url) = panel.trade_url()
+                    && ui.button("Open on the trade site").clicked()
+                {
+                    actions.push(Action::Open(url));
+                }
+                if ui.button("Close").clicked() {
+                    actions.push(Action::Close);
+                }
+            });
         });
     });
     ui.input(|input| {
@@ -51,12 +65,7 @@ pub fn price_check(ui: &mut Ui, panel: &mut Panel, now: SystemTime) -> Vec<Actio
         }
     });
     let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
-    let can_search = match &panel.status {
-        Status::Ready | Status::Failed(_) => true,
-        Status::RateLimited { until } => seconds_left(*until, now) == 0,
-        Status::Searching | Status::Done(_) => false,
-    };
-    if enter && can_search {
+    if enter && panel.status.can_search(now) {
         actions.push(panel.search());
     }
     actions
@@ -123,7 +132,7 @@ fn header(ui: &mut Ui, panel: &Panel) {
 
 /// A price that stands out.
 fn price(text: String) -> RichText {
-    RichText::new(text).size(16.0).strong()
+    RichText::new(text).size(PRICE_SIZE).strong()
 }
 
 fn presets(ui: &mut Ui, panel: &mut Panel) {
@@ -162,7 +171,11 @@ fn item_filters(ui: &mut Ui, filters: &mut ItemFilters) -> bool {
                 .changed();
         }
         if let Some(rarity) = &mut filters.rarity {
-            let label = format!("{:?}", rarity.value).replace("NonUnique", "Non-unique");
+            let label = match rarity.value {
+                RarityFilter::Normal => "Normal",
+                RarityFilter::Magic => "Magic",
+                RarityFilter::NonUnique => "Non-unique",
+            };
             edited |= ui.checkbox(&mut rarity.enabled, label).changed();
         }
         let numbers: [(&str, &mut Option<Numeric>); 9] = [
@@ -182,9 +195,12 @@ fn item_filters(ui: &mut Ui, filters: &mut ItemFilters) -> bool {
             }
         }
         if let Some(hint) = &mut filters.ultimatum_hint {
-            edited |= ui
-                .checkbox(&mut hint.enabled, format!("{:?}", hint.value))
-                .changed();
+            let label = match hint.value {
+                UltimatumHint::Victorious => "Victorious",
+                UltimatumHint::Cowardly => "Cowardly",
+                UltimatumHint::Deadly => "Deadly",
+            };
+            edited |= ui.checkbox(&mut hint.enabled, label).changed();
         }
         if let Some(unidentified) = &mut filters.unidentified {
             let label = match unidentified.value {
@@ -238,8 +254,8 @@ fn flag_button(ui: &mut Ui, label: &str, flag: &mut Flag) -> bool {
 }
 
 fn stat_filters(ui: &mut Ui, panel: &mut Panel) -> bool {
-    let show_hidden = panel.show_hidden;
-    let stats = &mut panel.preset_mut().stats;
+    let (check, show_hidden) = (panel.check, panel.show_hidden);
+    let stats = &mut panel.presets.active_mut().stats;
     let hidden = stats.iter().filter(|f| f.view.hidden.is_some()).count();
     let mut edited = false;
     egui::Grid::new("stats")
@@ -250,7 +266,7 @@ fn stat_filters(ui: &mut Ui, panel: &mut Panel) -> bool {
                 if filter.view.hidden.is_some() && !show_hidden {
                     continue;
                 }
-                edited |= stat_row(ui, index, filter);
+                edited |= stat_row(ui, check, index, filter);
                 ui.end_row();
             }
         });
@@ -290,39 +306,79 @@ fn hide_reason(reason: HideReason) -> &'static str {
     }
 }
 
-fn stat_row(ui: &mut Ui, index: usize, filter: &mut StatFilter) -> bool {
+fn tag_label(tag: FilterTag) -> &'static str {
+    match tag {
+        FilterTag::Pseudo => "Pseudo",
+        FilterTag::Explicit => "Explicit",
+        FilterTag::Implicit => "Implicit",
+        FilterTag::Crafted => "Crafted",
+        FilterTag::Enchant => "Enchant",
+        FilterTag::Veiled => "Veiled",
+        FilterTag::Fractured => "Fractured",
+        FilterTag::Rune => "Rune",
+        FilterTag::Sanctum => "Sanctum",
+        FilterTag::Desecrated => "Desecrated",
+        FilterTag::Skill => "Skill",
+        FilterTag::Property => "Property",
+        FilterTag::Variant => "Variant",
+        FilterTag::Mutated => "Mutated",
+        FilterTag::Corrupted => "Corrupted",
+        FilterTag::Not => "Not",
+    }
+}
+
+fn element_label(element: Element) -> &'static str {
+    match element {
+        Element::Any => "Any",
+        Element::Fire => "Fire",
+        Element::Cold => "Cold",
+        Element::Lightning => "Lightning",
+    }
+}
+
+fn slot_label(slot: Slot) -> &'static str {
+    match slot {
+        Slot::Any => "Any",
+        Slot::Prefix => "Prefix",
+        Slot::Suffix => "Suffix",
+    }
+}
+
+fn stat_row(ui: &mut Ui, check: u64, index: usize, filter: &mut StatFilter) -> bool {
     let mut edited = false;
+    // Numbers are written with the decimal places of the item's roll.
+    let dp = filter.view.roll.map_or(Decimals::Auto, |roll| roll.dp);
     let text = match &filter.view.roll {
-        Some(roll) => filter.view.text.replacen('#', &rounded(roll.value), 1),
+        Some(roll) => {
+            let value = roll_text(roll.value, roll.dp);
+            filter.view.text.replacen('#', &value, 1)
+        }
         None => filter.view.text.clone(),
     };
     let colour = if filter.view.hidden.is_some() {
         DIM
     } else {
-        Color32::from_gray(220)
+        TEXT
+    };
+    let hidden = filter.view.hidden.map(hide_reason);
+    let hover = match hidden {
+        Some(reason) => format!("{}\nHidden: {reason}", tag_label(filter.view.tag)),
+        None => tag_label(filter.view.tag).to_owned(),
     };
     edited |= ui
         .checkbox(
             &mut filter.search.enabled,
             RichText::new(text).color(colour),
         )
-        .on_hover_text(format!(
-            "{:?}{}",
-            filter.view.tag,
-            filter
-                .view
-                .hidden
-                .map(|r| format!("\nHidden: {}", hide_reason(r)))
-                .unwrap_or_default()
-        ))
+        .on_hover_text(hover)
         .changed();
     ui.horizontal(|ui| {
-        let id = egui::Id::unique(("og-stat", index));
+        let id = egui::Id::unique(("og-stat", check, index));
         for (side, value) in [
             ("min", &mut filter.search.min),
             ("max", &mut filter.search.max),
         ] {
-            let (changed, focused) = optional_number(ui, id.with(side), value);
+            let (changed, focused) = optional_number(ui, id.with(side), value, dp);
             if focused && !filter.search.enabled {
                 filter.search.enabled = true;
                 edited = true;
@@ -332,51 +388,53 @@ fn stat_row(ui: &mut Ui, index: usize, filter: &mut StatFilter) -> bool {
     });
     ui.horizontal(|ui| match &mut filter.search.extra {
         Some(Extra::Elemental(elemental)) => {
-            let before = elemental.choice;
+            let mut choice = elemental.choice;
+            let offered: Vec<Element> = elemental.elements().collect();
             egui::ComboBox::from_id_salt(("element", index))
-                .selected_text(format!("{:?}", elemental.choice))
+                .selected_text(element_label(choice))
                 .show_ui(ui, |ui| {
-                    for element in [
-                        Element::Any,
-                        Element::Fire,
-                        Element::Cold,
-                        Element::Lightning,
-                    ] {
-                        ui.selectable_value(&mut elemental.choice, element, format!("{element:?}"));
+                    for element in offered {
+                        ui.selectable_value(&mut choice, element, element_label(element));
                     }
                 });
-            edited |= elemental.choice != before;
+            if choice != elemental.choice {
+                filter.search.choose_element(choice);
+                edited = true;
+            }
         }
         Some(Extra::EmptyModifier { slot, counts }) => {
             let before = *slot;
+            let label = |slot: Slot| format!("{} ({})", slot_label(slot), counts.get(slot));
             egui::ComboBox::from_id_salt(("slot", index))
-                .selected_text(format!("{slot:?} ({})", counts.get(*slot)))
+                .selected_text(label(*slot))
                 .show_ui(ui, |ui| {
                     for choice in [Slot::Any, Slot::Prefix, Slot::Suffix] {
-                        ui.selectable_value(
-                            slot,
-                            choice,
-                            format!("{choice:?} ({})", counts.get(choice)),
-                        );
+                        ui.selectable_value(slot, choice, label(choice));
                     }
                 });
             edited |= *slot != before;
         }
-        _ => {}
+        None => {}
     });
     edited
 }
 
-/// A number field that may be empty; returns whether the value changed and whether the field got focus.
-fn optional_number(ui: &mut Ui, id: egui::Id, value: &mut Option<f64>) -> (bool, bool) {
-    let shown_text = value.map(rounded).unwrap_or_default();
+/// A number field that may be empty, written to `dp` decimal places; returns whether the value changed and whether
+/// the field got focus.
+fn optional_number(
+    ui: &mut Ui,
+    id: egui::Id,
+    value: &mut Option<f64>,
+    dp: Decimals,
+) -> (bool, bool) {
+    let shown_text = value.map(|v| roll_text(v, dp)).unwrap_or_default();
     let mut text = ui
         .data_mut(|d| d.get_temp::<String>(id))
         .unwrap_or(shown_text.clone());
     let response = ui.add(
         egui::TextEdit::singleline(&mut text)
             .id(id)
-            .desired_width(44.0),
+            .desired_width(NUMBER_WIDTH),
     );
     let mut changed = false;
     if response.secondary_clicked() {
@@ -450,7 +508,7 @@ fn pending(ui: &mut Ui, status: &Status, button: &str, now: SystemTime) -> bool 
             }
         }
         Status::Failed(error) => {
-            ui.colored_label(Color32::from_rgb(230, 110, 90), error);
+            ui.colored_label(ERROR, error);
         }
         Status::Ready | Status::Done(_) => {}
     }
@@ -459,9 +517,9 @@ fn pending(ui: &mut Ui, status: &Status, button: &str, now: SystemTime) -> bool 
 
 fn estimate_labels(ui: &mut Ui, estimate: &Estimate, rates: Option<Rates>) {
     let (word, colour) = match estimate.reliability {
-        Reliability::High => ("high", Color32::from_rgb(110, 200, 110)),
-        Reliability::Medium => ("medium", Color32::from_rgb(220, 200, 90)),
-        Reliability::Low => ("low", Color32::from_rgb(230, 150, 80)),
+        Reliability::High => ("high", GOOD),
+        Reliability::Medium => ("medium", FAIR),
+        Reliability::Low => ("low", POOR),
     };
     let low = money(estimate.low, rates);
     let high = money(estimate.high, rates);
@@ -525,11 +583,11 @@ fn seller_dot(ui: &mut Ui, online: Online) {
     let (centre, painter) = (rect.center(), ui.painter());
     let text = match online {
         Online::Online => {
-            painter.circle_filled(centre, RADIUS, Color32::from_rgb(110, 200, 110));
+            painter.circle_filled(centre, RADIUS, GOOD);
             "Seller online"
         }
         Online::Afk => {
-            painter.circle_filled(centre, RADIUS, Color32::from_rgb(220, 200, 90));
+            painter.circle_filled(centre, RADIUS, FAIR);
             "Seller away"
         }
         Online::Offline => {
@@ -573,12 +631,17 @@ fn exchange(ui: &mut Ui, offers: &ExchangeResult) {
 
 #[cfg(test)]
 mod tests {
+    use og_core::filters::{FilterRoll, StatSearch, StatView, Target};
+
     use super::*;
     use crate::panel::tests::panel;
 
-    /// Runs one frame of the view headless, with these input events.
-    fn frame(panel: &mut Panel, events: Vec<egui::Event>) -> Vec<Action> {
-        let ctx = egui::Context::default();
+    /// One headless frame of `draw` with these input events: what it asked for, and the texts it drew with where.
+    fn run(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        mut draw: impl FnMut(&mut Ui) -> Vec<Action>,
+    ) -> (Vec<Action>, Vec<(egui::Rect, String)>) {
         let mut actions = Vec::new();
         let input = egui::RawInput {
             events,
@@ -588,12 +651,23 @@ mod tests {
             )),
             ..Default::default()
         };
-        let mut output = ctx.run_ui(input, |ui| {
-            // egui may run a frame twice: keep the actions of every pass.
-            actions.extend(price_check(ui, panel, SystemTime::now()));
-        });
+        // egui may run a frame twice: keep the actions of every pass.
+        let mut output = ctx.run_ui(input, |ui| actions.extend(draw(ui)));
         output.textures_delta.clear();
-        actions
+        let texts = output.shapes.iter().filter_map(|s| match &s.shape {
+            egui::Shape::Text(text) => {
+                let rect = egui::Rect::from_min_size(text.pos, text.galley.size());
+                Some((rect, text.galley.job.text.clone()))
+            }
+            _ => None,
+        });
+        (actions, texts.collect())
+    }
+
+    /// One frame of the price check, with these input events.
+    fn frame(panel: &mut Panel, events: Vec<egui::Event>) -> Vec<Action> {
+        let draw = |ui: &mut Ui| price_check(ui, panel, SystemTime::now());
+        run(&egui::Context::default(), events, draw).0
     }
 
     fn key(key: egui::Key) -> egui::Event {
@@ -620,28 +694,18 @@ mod tests {
         frame(&mut panel, Vec::new());
     }
 
-    /// The texts one frame of the panel draws, top to bottom.
+    /// The texts one frame of the panel draws, with how far down.
     fn texts(panel: &mut Panel) -> Vec<(f32, String)> {
-        let ctx = egui::Context::default();
-        let input = egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                egui::Pos2::ZERO,
-                egui::vec2(460.0, 600.0),
-            )),
-            ..Default::default()
-        };
-        let mut output = ctx.run_ui(input, |ui| {
-            price_check(ui, panel, SystemTime::now());
-        });
-        output.textures_delta.clear();
-        output
-            .shapes
-            .iter()
-            .filter_map(|s| match &s.shape {
-                egui::Shape::Text(text) => Some((text.pos.y, text.galley.job.text.clone())),
-                _ => None,
-            })
+        let draw = |ui: &mut Ui| price_check(ui, panel, SystemTime::now());
+        let (_, texts) = run(&egui::Context::default(), Vec::new(), draw);
+        texts
+            .into_iter()
+            .map(|(at, text)| (at.min.y, text))
             .collect()
+    }
+
+    fn drawn(panel: &mut Panel) -> Vec<String> {
+        texts(panel).into_iter().map(|(_, text)| text).collect()
     }
 
     #[test]
@@ -681,9 +745,6 @@ mod tests {
     fn a_stack_shows_the_price_of_one_and_of_all() {
         let mut panel = panel();
         panel.header.reference = Some(2.0);
-        let drawn = |panel: &mut Panel| -> Vec<String> {
-            texts(panel).into_iter().map(|(_, text)| text).collect()
-        };
         panel.header.stack = Some(15);
         let stack = drawn(&mut panel);
         for text in ["2 div", "each", "30 div", "for 15"] {
@@ -710,38 +771,197 @@ mod tests {
 
     /// Clicks a label's middle and returns what the panel asked for.
     fn click(panel: &mut Panel, label: &str) -> Vec<Action> {
+        click_in(label, |ui| price_check(ui, panel, SystemTime::now()))
+    }
+
+    /// The same in any view.
+    fn click_in(label: &str, mut draw: impl FnMut(&mut Ui) -> Vec<Action>) -> Vec<Action> {
         let ctx = egui::Context::default();
-        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(460.0, 600.0));
-        let mut run = |events: Vec<egui::Event>| {
-            let mut actions = Vec::new();
-            let input = egui::RawInput {
-                screen_rect: Some(screen),
-                events,
-                ..Default::default()
-            };
-            let mut output = ctx.run_ui(input, |ui| {
-                actions = price_check(ui, panel, SystemTime::now());
-            });
-            output.textures_delta.clear();
-            let at = output.shapes.iter().find_map(|s| match &s.shape {
-                egui::Shape::Text(text) if text.galley.job.text == label => {
-                    Some(text.pos + text.galley.size() / 2.0)
-                }
-                _ => None,
-            });
-            (at, actions)
-        };
-        run(Vec::new());
-        let at = run(Vec::new()).0.expect("the label is drawn");
+        run(&ctx, Vec::new(), &mut draw);
+        let (_, texts) = run(&ctx, Vec::new(), &mut draw);
+        let found = texts.iter().find(|(_, text)| text == label);
+        let at = found.expect("the label is drawn").0.center();
         let button = |pressed| egui::Event::PointerButton {
             pos: at,
             button: egui::PointerButton::Primary,
             pressed,
             modifiers: egui::Modifiers::NONE,
         };
-        run(vec![egui::Event::PointerMoved(at)]);
-        run(vec![button(true)]);
-        run(vec![button(false)]).1
+        run(&ctx, vec![egui::Event::PointerMoved(at)], &mut draw);
+        run(&ctx, vec![button(true)], &mut draw);
+        run(&ctx, vec![button(false)], &mut draw).0
+    }
+
+    fn stat(text: &str, value: f64, dp: Decimals) -> StatFilter {
+        let roll = FilterRoll {
+            dp,
+            ..FilterRoll::fixed(value)
+        };
+        StatFilter {
+            search: StatSearch::new(Target::Stat(vec!["explicit.stat_1".into()]), true),
+            view: StatView {
+                roll: Some(roll),
+                ..StatView::new(text, text, FilterTag::Explicit)
+            },
+        }
+    }
+
+    #[test]
+    fn rolls_and_ranges_are_written_with_their_decimal_places() {
+        let mut panel = panel();
+        let mut speed = stat("Attacks per Second: #", 1.35, Decimals::Auto);
+        speed.search.min = Some(1.21);
+        let crit = stat("Critical Hit Chance: #%", 15.95, Decimals::Places(2));
+        panel.presets.active_mut().stats = vec![speed, crit];
+        let drawn = drawn(&mut panel);
+        for text in [
+            "Attacks per Second: 1.35",
+            "1.21",
+            "Critical Hit Chance: 15.95%",
+        ] {
+            assert!(drawn.iter().any(|t| t == text), "{text}: {drawn:?}");
+        }
+    }
+
+    #[test]
+    fn a_range_field_takes_numbers_and_a_right_click_empties_it() {
+        let mut panel = panel();
+        let mut speed = stat("Attacks per Second: #", 1.35, Decimals::Auto);
+        speed.search.min = Some(1.21);
+        speed.search.enabled = false;
+        panel.presets.active_mut().stats = vec![speed];
+        panel.search();
+
+        let ctx = egui::Context::default();
+        let mut frame = |panel: &mut Panel, event: Option<egui::Event>| {
+            let draw = |ui: &mut Ui| price_check(ui, panel, SystemTime::now());
+            run(&ctx, event.into_iter().collect(), draw).1
+        };
+        frame(&mut panel, None);
+        let texts = frame(&mut panel, None);
+        let field = texts.iter().find(|(_, text)| text == "1.21");
+        let at = field.expect("the minimum is drawn").0.center();
+        let button = |button, pressed| egui::Event::PointerButton {
+            pos: at,
+            button,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let click = |panel: &mut Panel,
+                     frame: &mut dyn FnMut(&mut Panel, Option<egui::Event>) -> _,
+                     which| {
+            frame(panel, Some(egui::Event::PointerMoved(at)));
+            frame(panel, Some(button(which, true)));
+            frame(panel, Some(button(which, false)));
+        };
+        let typed = |panel: &mut Panel,
+                     frame: &mut dyn FnMut(&mut Panel, Option<egui::Event>) -> _,
+                     text: &str| {
+            let select_all = egui::Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            };
+            frame(panel, Some(select_all));
+            frame(panel, Some(egui::Event::Text(text.to_owned())));
+        };
+        let search = |panel: &Panel| panel.presets.active().stats[0].search.clone();
+
+        // Taking the field turns its filter on, and counts as an edit.
+        click(&mut panel, &mut frame, egui::PointerButton::Primary);
+        assert!(search(&panel).enabled);
+        assert_eq!(panel.status, Status::Ready);
+        typed(&mut panel, &mut frame, "7");
+        assert_eq!(search(&panel).min, Some(7.0));
+        // What is no finite number changes nothing.
+        typed(&mut panel, &mut frame, "inf");
+        assert_eq!(search(&panel).min, Some(7.0));
+        click(&mut panel, &mut frame, egui::PointerButton::Secondary);
+        assert_eq!(search(&panel).min, None);
+    }
+
+    #[test]
+    fn a_flag_turns_from_any_to_no_to_yes() {
+        let mut panel = panel();
+        let search = panel.search();
+        assert!(matches!(search, Action::Search { .. }));
+        for (label, flag) in [
+            ("Corrupted: any", Flag::No),
+            ("Not corrupted", Flag::Yes),
+            ("Corrupted", Flag::Any),
+        ] {
+            click(&mut panel, label);
+            assert_eq!(panel.presets.active().item.corrupted, flag, "{label}");
+        }
+        // An edit: the search before no longer counts.
+        assert_eq!(panel.status, Status::Ready);
+    }
+
+    #[test]
+    fn a_message_closes_by_its_button_or_escape() {
+        let draw = |ui: &mut Ui| message(ui, "The game copied no item.");
+        assert_eq!(click_in("Close", draw), [Action::Close]);
+        let escape = vec![key(egui::Key::Escape)];
+        let (actions, texts) = run(&egui::Context::default(), escape, draw);
+        assert_eq!(actions, [Action::Close]);
+        assert!(texts.iter().any(|(_, t)| t == "The game copied no item."));
+    }
+
+    #[test]
+    fn listings_and_offers_are_drawn_row_by_row() {
+        let listing = og_core::trade::api::Listing {
+            id: "a".into(),
+            price: Some(og_core::trade::api::Price {
+                amount: 5.0,
+                currency: "exalted".into(),
+            }),
+            indexed: "2026-12-27T12:00:00Z".into(),
+            account: "Seller#1".into(),
+            online: Online::Online,
+            instant_buyout: true,
+            stack_size: Some(3),
+            item_level: Some(80),
+            corrupted: false,
+        };
+        let mut panel = panel();
+        panel.status = Status::Done(Results::Listings {
+            query_id: "abc".into(),
+            total: 1,
+            left: 0,
+            rows: vec![Row {
+                listing,
+                listed_times: 2,
+            }],
+            estimate: None,
+        });
+        let listed = drawn(&mut panel);
+        for text in ["1 matched", "5 exalted", "×3", "ilvl 80", "×2"] {
+            assert!(listed.iter().any(|t| t == text), "{text}: {listed:?}");
+        }
+
+        let offer = og_core::trade::api::Offer {
+            currency: "divine".into(),
+            pays: 2.0,
+            items: 1.0,
+            stock: 40,
+            account: "Seller#1".into(),
+            indexed: String::new(),
+        };
+        panel.status = Status::Done(Results::Offers(ExchangeResult {
+            query_id: "abc".into(),
+            total: 7,
+            currencies: vec![og_core::trade::check::CurrencyOffers {
+                currency: "divine".into(),
+                total: 3,
+                offers: vec![offer],
+            }],
+        }));
+        let offered = drawn(&mut panel);
+        for text in ["7 offers", "In divine (3)", "2 divine", "for 1", "stock 40"] {
+            assert!(offered.iter().any(|t| t == text), "{text}: {offered:?}");
+        }
     }
 
     #[test]

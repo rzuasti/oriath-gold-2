@@ -9,6 +9,7 @@ use clap::{Parser, Subcommand};
 mod check;
 mod config;
 mod daemon;
+mod dirs;
 mod history;
 mod parse;
 mod placement;
@@ -19,6 +20,8 @@ mod record;
 mod socket;
 mod stash;
 mod stash_command;
+#[cfg(test)]
+mod test_support;
 mod worker;
 
 use socket::Request;

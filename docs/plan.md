@@ -238,6 +238,9 @@ Before M6, at the owner's ask (2026-12-28). How it works: [stash prices](archite
 - [x] A last read of the tab after the game closes
 - [ ] Check in the game: the marks sit on the cells, keys and clicks reach the game, Super+D works over them
 - [ ] A few hours of play without a block from the trade site
+- [ ] Check in the game after the overlay's host change (one connection and GPU device for the panel and the marks):
+      both show and hide, tooltips and the countdown run on real time, a new item opens scrolled to the top with empty
+      fields, and the daemon exits when Hyprland does
 - [x] Bind Super+F in the dotfiles
 
 Exit: a full dump tab priced and sorted with the marks alone.

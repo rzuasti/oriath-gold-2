@@ -3,7 +3,7 @@
 //!
 //! Generated from the upstream file.
 
-use og_core::item::{Generation, ModifierType};
+use crate::item::{Generation, ModifierType};
 
 pub struct ModFixture {
     pub text: &'static str,

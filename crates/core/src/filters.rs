@@ -2,24 +2,25 @@
 // hooks of Kalandra renderer/src/web/price-check/filters/create-presets.ts @ 32381f70 (AGPL-3.0).
 //! Builds trade-search filters and their default selection from a parsed item.
 
-pub mod anointments;
-pub mod base_resistance;
-pub mod common;
-pub mod item;
-pub mod mageblood;
-pub mod model;
-pub mod properties;
-pub mod pseudo;
-pub mod q20;
-pub mod roll;
-pub mod stats;
-#[cfg(test)]
-pub(crate) mod test_support;
-pub mod trials;
-pub mod value;
-pub mod waystones;
+mod anointments;
+mod base_resistance;
+mod common;
+mod empty_slots;
+pub(crate) mod item;
+pub(crate) mod mageblood;
+pub(crate) mod model;
+mod properties;
+mod pseudo;
+mod q20;
+mod roll;
+mod stat;
+mod stats;
+pub(crate) mod trials;
+pub(crate) mod value;
+mod waystones;
 
 pub use model::*;
+pub use roll::roll_text;
 
 use crate::data::GameData;
 use crate::item::{Item, ItemCategory, Rarity};
@@ -95,10 +96,10 @@ mod tests {
     // The base item cases are ported from Kalandra renderer/specs/web/price-check/filters/create-presets.test.ts
     // @ 32381f70 (AGPL-3.0).
     use super::*;
-    use crate::filters::test_support::{DATA, OPTIONS, parse};
     use crate::fixture_game::SKILL_GEM;
     use crate::fixture_items::{CHARM_QUALITY, RARE_WITH_IMPLICIT, TWO_LINE_ONE_IMPLICIT_ITEM};
     use crate::fixture_kalandra::{MAGIC_JEWEL, RARE_JEWEL, RARE_MAP};
+    use crate::test_support::{DATA, OPTIONS, parse};
 
     fn kinds(text: &str) -> (PresetKind, Vec<PresetKind>) {
         let presets = presets(&parse(text), &DATA, &OPTIONS);
@@ -149,7 +150,7 @@ mod tests {
         let item = parse(&temple_tablet());
         assert_eq!(item.category, Some(ItemCategory::Tablet));
         let presets = presets(&item, &DATA, &OPTIONS);
-        let uses = test_support::find(&presets.active().stats, "# uses remaining");
+        let uses = crate::test_support::find(&presets.active().stats, "# uses remaining");
         assert!(uses.search.enabled);
         assert_eq!(uses.view.roll.map(|r| r.value), Some(17.0));
         assert_eq!(uses.search.min, Some(17.0));

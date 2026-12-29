@@ -12,7 +12,8 @@ use url::Url;
 
 pub use display::{Orb, Rates, Shown, rounded, shown};
 pub use document::{Core, Document, Line, Overview, Sparkline};
-pub use key::{PriceKey, currency_key, price_key};
+use key::currency_key;
+pub use key::{PriceKey, price_key};
 
 use crate::data::{GameData, Namespace};
 use crate::trade::transport::{Method, Request, Transport, TransportError};
@@ -46,69 +47,41 @@ pub struct Category {
     pub namespace: Namespace,
     /// On the currency exchange; else a stash overview.
     pub exchange: bool,
-    /// The category's page on poe.ninja.
-    pub ninja_path: &'static str,
 }
 
-const fn category(
-    kind: &'static str,
-    namespace: Namespace,
-    exchange: bool,
-    ninja_path: &'static str,
-) -> Category {
+const fn category(kind: &'static str, namespace: Namespace, exchange: bool) -> Category {
     Category {
         kind,
         namespace,
         exchange,
-        ninja_path,
     }
 }
 
 /// The categories priced, in the order the service fetches them.
 pub const CATEGORIES: &[Category] = &[
-    category("Currency", Namespace::Item, true, "currency"),
-    category("Fragments", Namespace::Item, true, "fragments"),
-    category("Abyss", Namespace::Item, true, "abyssal-bones"),
-    category("UncutGems", Namespace::Item, true, "uncut-gems"),
-    category(
-        "LineageSupportGems",
-        Namespace::Gem,
-        true,
-        "lineage-support-gems",
-    ),
-    category("Essences", Namespace::Item, true, "essences"),
-    category("SoulCores", Namespace::Item, true, "soul-cores"),
-    category("Idols", Namespace::Item, true, "idols"),
-    category("Runes", Namespace::Item, true, "runes"),
-    category("Ritual", Namespace::Item, true, "omens"),
-    category("Expedition", Namespace::Item, true, "expedition"),
-    category("Delirium", Namespace::Item, true, "distilled-emotions"),
-    category("Breach", Namespace::Item, true, "breach-catalyst"),
-    category("Verisium", Namespace::Item, true, "verisium"),
-    category("UniqueWeapons", Namespace::Unique, false, "unique-weapons"),
-    category("UniqueArmours", Namespace::Unique, false, "unique-armours"),
-    category(
-        "UniqueAccessories",
-        Namespace::Unique,
-        false,
-        "unique-accessories",
-    ),
-    category("UniqueFlasks", Namespace::Unique, false, "unique-flasks"),
-    category("UniqueCharms", Namespace::Unique, false, "unique-charms"),
-    category("UniqueJewels", Namespace::Unique, false, "unique-jewels"),
-    category("UniqueTablets", Namespace::Unique, false, "unique-tablets"),
-    category(
-        "UniqueSanctumRelics",
-        Namespace::Unique,
-        false,
-        "unique-relics",
-    ),
-    category(
-        "PrecursorTablets",
-        Namespace::Item,
-        false,
-        "precursor-tablets",
-    ),
+    category("Currency", Namespace::Item, true),
+    category("Fragments", Namespace::Item, true),
+    category("Abyss", Namespace::Item, true),
+    category("UncutGems", Namespace::Item, true),
+    category("LineageSupportGems", Namespace::Gem, true),
+    category("Essences", Namespace::Item, true),
+    category("SoulCores", Namespace::Item, true),
+    category("Idols", Namespace::Item, true),
+    category("Runes", Namespace::Item, true),
+    category("Ritual", Namespace::Item, true),
+    category("Expedition", Namespace::Item, true),
+    category("Delirium", Namespace::Item, true),
+    category("Breach", Namespace::Item, true),
+    category("Verisium", Namespace::Item, true),
+    category("UniqueWeapons", Namespace::Unique, false),
+    category("UniqueArmours", Namespace::Unique, false),
+    category("UniqueAccessories", Namespace::Unique, false),
+    category("UniqueFlasks", Namespace::Unique, false),
+    category("UniqueCharms", Namespace::Unique, false),
+    category("UniqueJewels", Namespace::Unique, false),
+    category("UniqueTablets", Namespace::Unique, false),
+    category("UniqueSanctumRelics", Namespace::Unique, false),
+    category("PrecursorTablets", Namespace::Item, false),
 ];
 
 /// A league's price file name: lowercase letters and digits only, so it is safe in a URL and a path.
@@ -288,7 +261,7 @@ mod tests {
             .get(&key(Namespace::Unique, "Redbeak", Some("Shortsword")))
             .unwrap();
         assert_eq!(redbeak.details_id.as_deref(), Some("redbeak-shortsword"));
-        assert_eq!(redbeak.category.ninja_path, "unique-weapons");
+        assert_eq!(redbeak.category.kind, "UniqueWeapons");
         assert_eq!(
             divines(&file, key(Namespace::Item, "Ritual Tablet", Some("Magic"))),
             Some(0.193)
@@ -393,7 +366,7 @@ mod tests {
 
     #[test]
     fn converts_currencies_by_trade_tag() {
-        let data = &*crate::filters::test_support::DATA;
+        let data = &*crate::test_support::DATA;
         let file = PriceFile::parse(PRICE_FILE.as_bytes()).unwrap();
         assert_eq!(file.divines_per(data, "divine"), Some(1.0));
         assert_eq!(file.divines_per(data, "exalted"), Some(0.001846));

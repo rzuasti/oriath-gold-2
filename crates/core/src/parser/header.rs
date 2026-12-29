@@ -129,12 +129,11 @@ fn magic_base_type(name: &str, data: &GameData, trade: Option<&TradeData>) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::GameData;
 
     // From EE2 specs/Parser/magic-name.test.ts ("Check Magic Name (en)").
     #[test]
     fn magic_names_lose_their_affixes() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         for (name, base) in [
             ("Rattling Sceptre", "Rattling Sceptre"),
             ("Cultist Greathammer of Nourishment", "Cultist Greathammer"),
@@ -142,7 +141,7 @@ mod tests {
             ("Reaver's Temple Maul of Stunning", "Temple Maul"),
         ] {
             assert_eq!(
-                magic_base_type(name, &data, None).as_deref(),
+                magic_base_type(name, data, None).as_deref(),
                 Some(base),
                 "{name}"
             );

@@ -3,6 +3,10 @@
 use std::io::{self, Read, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// How long the listener waits for a client's request.
+const READ_TIMEOUT: Duration = Duration::from_secs(1);
 
 /// A request from a client command to the daemon.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,8 +83,12 @@ pub fn listen(
     std::thread::spawn(move || {
         for stream in listener.incoming() {
             match stream.and_then(read_request) {
-                Ok(Some(request)) => on_request(request),
-                Ok(None) => tracing::warn!("ignored an unknown request"),
+                // A daemon that starts connects to see whether one runs already, and sends nothing.
+                Ok(text) if text.trim().is_empty() => {}
+                Ok(text) => match Request::parse(&text) {
+                    Some(request) => on_request(request),
+                    None => tracing::warn!("ignored an unknown request"),
+                },
                 Err(error) => tracing::warn!(%error, "socket client failed"),
             }
         }
@@ -88,25 +96,19 @@ pub fn listen(
     Ok(())
 }
 
-fn read_request(stream: UnixStream) -> io::Result<Option<Request>> {
+fn read_request(stream: UnixStream) -> io::Result<String> {
+    // One client that sends nothing must not hold up the next.
+    stream.set_read_timeout(Some(READ_TIMEOUT))?;
     // Requests are one short word; anything longer is not ours.
     let mut text = String::new();
     stream.take(16).read_to_string(&mut text)?;
-    Ok(Request::parse(&text))
+    Ok(text)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::mpsc;
-    use std::time::Duration;
-
-    fn temp_socket(name: &str) -> PathBuf {
-        std::env::temp_dir().join(format!(
-            "oriath-gold-test-{}-{name}.sock",
-            std::process::id()
-        ))
-    }
 
     #[test]
     fn requests_round_trip_through_text() {
@@ -119,26 +121,30 @@ mod tests {
 
     #[test]
     fn send_reaches_the_listener() {
-        let path = temp_socket("send");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.sock");
         let (tx, rx) = mpsc::channel();
         listen(&path, move |request| tx.send(request).unwrap()).unwrap();
 
+        // A client that sends nothing holds up the next one only for a moment.
+        let silent = UnixStream::connect(&path).unwrap();
         send(&path, Request::Check).unwrap();
         send(&path, Request::Hide).unwrap();
 
         let timeout = Duration::from_secs(5);
         assert_eq!(rx.recv_timeout(timeout).unwrap(), Request::Check);
         assert_eq!(rx.recv_timeout(timeout).unwrap(), Request::Hide);
+        drop(silent);
         assert!(matches!(
             listen(&path, |_| {}),
             Err(SocketError::AlreadyRunning(_))
         ));
-        std::fs::remove_file(path).unwrap();
     }
 
     #[test]
     fn send_without_daemon_fails() {
-        let path = temp_socket("none");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("daemon.sock");
         assert!(matches!(
             send(&path, Request::Check),
             Err(SocketError::NotRunning { .. })

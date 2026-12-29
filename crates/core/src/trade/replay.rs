@@ -47,14 +47,26 @@ impl Transport for Replay {
 
 /// Queues a response recorded with `oriath-gold check --record`.
 pub fn recorded(replay: Replay, fixture: &str) -> Replay {
+    replay
+        .responses
+        .lock()
+        .unwrap()
+        .push_back(Ok(response(fixture)));
+    replay
+}
+
+/// The response of a fixture recorded with `oriath-gold check --record`.
+pub fn response(fixture: &str) -> Response {
     let recorded: serde_json::Value = serde_json::from_str(fixture).unwrap();
     let response = &recorded["response"];
-    let headers: Vec<(&str, &str)> = response["headers"]
-        .as_object()
-        .unwrap()
-        .iter()
-        .map(|(n, v)| (n.as_str(), v.as_str().unwrap()))
-        .collect();
-    let status = response["status"].as_u64().unwrap() as u16;
-    replay.answer(status, &headers, &response["body"].to_string())
+    Response {
+        status: response["status"].as_u64().unwrap() as u16,
+        headers: response["headers"]
+            .as_object()
+            .unwrap()
+            .iter()
+            .map(|(n, v)| (n.clone(), v.as_str().unwrap().to_owned()))
+            .collect(),
+        body: response["body"].to_string().into_bytes(),
+    }
 }

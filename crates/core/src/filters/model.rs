@@ -7,7 +7,7 @@ use crate::data::Decimals;
 use crate::item::{ItemCategory, ModifierType, StatSource, UltimatumHint};
 
 /// The filter sets of one item; the panel starts on `active`.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct Presets {
     pub active: PresetKind,
     pub presets: Vec<Preset>,
@@ -20,6 +20,12 @@ impl Presets {
             .iter()
             .find(|p| p.kind == self.active)
             .unwrap_or(&self.presets[0])
+    }
+
+    /// The same preset, to edit.
+    pub fn active_mut(&mut self) -> &mut Preset {
+        let index = self.presets.iter().position(|p| p.kind == self.active);
+        &mut self.presets[index.unwrap_or(0)]
     }
 }
 
@@ -34,7 +40,7 @@ pub enum PresetKind {
     Exact,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone)]
 pub struct Preset {
     pub kind: PresetKind,
     pub item: ItemFilters,
@@ -59,9 +65,6 @@ pub struct ItemFilters {
     pub relaxed: Option<Toggle<ItemCategory>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rarity: Option<Toggle<RarityFilter>>,
-    /// Shown on foil uniques; on searches foil only.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub foil: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item_level: Option<Numeric>,
     /// Searched as a maximum.
@@ -106,7 +109,6 @@ impl ItemFilters {
             search,
             relaxed: None,
             rarity: None,
-            foil: None,
             item_level: None,
             requires_level: None,
             quality: None,
@@ -140,18 +142,12 @@ pub struct Search {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Numeric {
     pub value: u32,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub max: Option<u32>,
     pub enabled: bool,
 }
 
 impl Numeric {
     pub fn new(value: u32, enabled: bool) -> Self {
-        Self {
-            value,
-            max: None,
-            enabled,
-        }
+        Self { value, enabled }
     }
 }
 
@@ -180,34 +176,53 @@ pub enum RarityFilter {
 }
 
 /// One stat filter: what the query reads and what the panel shows.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StatFilter {
     pub search: StatSearch,
     pub view: StatView,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StatSearch {
     pub target: Target,
     /// Searched as `id|option`.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub option: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub max: Option<f64>,
     /// The trade site counts the roll with the opposite sign.
     pub invert: bool,
     /// Listings must not have it.
     pub not: bool,
     pub enabled: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub extra: Option<Extra>,
 }
 
+impl StatSearch {
+    /// A search part with nothing but a target.
+    pub fn new(target: Target, enabled: bool) -> Self {
+        Self {
+            target,
+            option: None,
+            min: None,
+            max: None,
+            invert: false,
+            not: false,
+            enabled,
+            extra: None,
+        }
+    }
+
+    /// Searches the DPS of one element, or of all: from that element's minimum.
+    pub fn choose_element(&mut self, element: Element) {
+        if let Some(Extra::Elemental(elemental)) = &mut self.extra {
+            elemental.choice = element;
+            self.min = elemental.min(element);
+        }
+    }
+}
+
 /// What a filter searches.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Target {
     /// Trade stat ids; empty when the trade site does not list the stat for this type.
     Stat(Vec<String>),
@@ -245,29 +260,50 @@ pub enum InternalId {
 }
 
 /// Choices some filters carry besides their roll.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Extra {
-    /// Elemental DPS: which element, and the DPS of each.
-    Elemental(Box<ElementalDps>),
+    /// Elemental DPS: which element is searched.
+    Elemental(ElementalDps),
     /// Empty modifier slots: which kind, and how many of each.
     EmptyModifier { slot: Slot, counts: SlotCounts },
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// Where the search of each element's DPS starts; `None` for an element the weapon has none of.
+#[derive(Debug, Clone, PartialEq)]
 pub struct ElementalDps {
     pub choice: Element,
-    pub any: FilterRoll,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub fire: Option<FilterRoll>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub cold: Option<FilterRoll>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub lightning: Option<FilterRoll>,
+    /// All elements together.
+    pub any: Option<f64>,
+    pub fire: Option<f64>,
+    pub cold: Option<f64>,
+    pub lightning: Option<f64>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+impl ElementalDps {
+    /// The minimum a search of `element` starts with.
+    pub fn min(&self, element: Element) -> Option<f64> {
+        match element {
+            Element::Any => self.any,
+            Element::Fire => self.fire,
+            Element::Cold => self.cold,
+            Element::Lightning => self.lightning,
+        }
+    }
+
+    /// The choices the panel offers: all elements, and each the weapon has.
+    pub fn elements(&self) -> impl Iterator<Item = Element> + '_ {
+        let all = [
+            Element::Any,
+            Element::Fire,
+            Element::Cold,
+            Element::Lightning,
+        ];
+        all.into_iter()
+            .filter(|element| *element == Element::Any || self.min(*element).is_some())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Element {
     Any,
     Fire,
@@ -275,15 +311,14 @@ pub enum Element {
     Lightning,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Slot {
     Any,
     Prefix,
     Suffix,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SlotCounts {
     pub any: u32,
     pub prefix: u32,
@@ -300,41 +335,58 @@ impl SlotCounts {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StatView {
     /// The stat's ref, or the property's label.
     pub stat_ref: String,
     /// The line as the panel shows it, `#` for the value.
     pub text: String,
     pub tag: FilterTag,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub hidden: Option<HideReason>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub roll: Option<FilterRoll>,
     /// The item's stats that make up the filter.
-    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<StatSource>,
     /// The oils of an anointment.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub oils: Option<[Emotion; 3]>,
 }
 
-/// The item's roll and the range the panel offers.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-pub struct FilterRoll {
-    pub value: f64,
-    /// Where the search starts; the reset button goes back here.
-    pub default: Range,
-    /// The range the stat rolls in (uniques).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bounds: Option<Range>,
-    #[serde(skip)]
-    pub dp: Decimals,
-    /// Shown with the opposite sign ("reduced" for "increased").
-    pub negated: bool,
+impl StatView {
+    /// A view of nothing but its text.
+    pub fn new(stat_ref: impl Into<String>, text: impl Into<String>, tag: FilterTag) -> Self {
+        Self {
+            stat_ref: stat_ref.into(),
+            text: text.into(),
+            tag,
+            hidden: None,
+            roll: None,
+            sources: Vec::new(),
+            oils: None,
+        }
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+/// The item's roll, as the panel shows it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FilterRoll {
+    pub value: f64,
+    /// The range the stat rolls in (uniques).
+    pub bounds: Option<Range>,
+    /// How many decimal places the value and its range are written with.
+    pub dp: Decimals,
+}
+
+impl FilterRoll {
+    /// A whole number that is no roll: a count.
+    pub fn fixed(value: f64) -> Self {
+        Self {
+            value,
+            bounds: None,
+            dp: Decimals::None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Range {
     pub min: f64,
     pub max: f64,
@@ -411,7 +463,7 @@ pub enum HideReason {
 }
 
 /// The emotions anointments are made of, in the order the data numbers them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Emotion {
     DilutedLiquidIre,
     DilutedLiquidGuilt,

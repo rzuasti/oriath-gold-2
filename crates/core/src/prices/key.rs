@@ -72,9 +72,9 @@ pub fn currency_key(data: &GameData, trade_tag: &str) -> Option<PriceKey> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filters::test_support::{DATA, parse};
     use crate::fixture_game::{CURRENCY, RARE_HELMET, SKILL_GEM, TABLET, UNIQUE_BELT, WAYSTONE};
     use crate::fixture_items::UNCUT_SKILL_GEM;
+    use crate::test_support::{DATA, parse};
 
     fn key_of(text: &str) -> Option<(Namespace, String, Option<String>)> {
         price_key(&parse(text)).map(|k| (k.namespace, k.name, k.variant))

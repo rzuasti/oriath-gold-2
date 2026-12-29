@@ -4,15 +4,14 @@
 use crate::filters::model::{
     Element, ElementalDps, Extra, InternalId, PresetKind, StatFilter, Target,
 };
-use crate::filters::test_support::{DATA, OPTIONS, parse};
 use crate::fixture_items::{
     ARMOUR_HIGH_VALUE_RARE_ITEM, ITEM_ALL_THE_MODIFIER_TYPES, RARE_MAP_FAKE_ALL_PROPS,
     SPECTRE_INC_SPIRIT,
 };
 use crate::fixture_kalandra::RARE_MAP;
 use crate::item::Item;
+use crate::test_support::{DATA, OPTIONS, parse};
 use crate::trade::api::{EquipmentFilters, GroupType, MapFilters, Query, Range};
-use crate::trade::query::{QueryRefs, TradeOptions, build_search};
 
 const FIRE: &str = "stat_709508406";
 const COLD: &str = "stat_1037193709";
@@ -38,14 +37,7 @@ fn search_of(item: &Item, change: impl FnOnce(&mut Vec<&mut StatFilter>)) -> Que
         prop.search.enabled = true;
     }
     change(&mut props);
-    build_search(
-        &preset.item,
-        &preset.stats,
-        &TradeOptions { collapse: false },
-        &QueryRefs::new(&DATA).unwrap(),
-    )
-    .unwrap()
-    .query
+    crate::test_support::search(preset).query
 }
 
 fn search(text: &str) -> Query {
@@ -183,14 +175,13 @@ fn leaves_out_the_other_elements_when_the_elemental_damage_names_one() {
     for (element, excluded, kept) in cases {
         let query = search_of(&parse(ITEM_ALL_THE_MODIFIER_TYPES.text), |props| {
             let filter = prop(props, InternalId::ElementalDps);
-            let any = filter.view.roll.unwrap();
-            filter.search.extra = Some(Extra::Elemental(Box::new(ElementalDps {
+            filter.search.extra = Some(Extra::Elemental(ElementalDps {
                 choice: element,
-                any,
+                any: None,
                 fire: None,
                 cold: None,
                 lightning: None,
-            })));
+            }));
         });
         let ids = left_out(&query);
         for stat in excluded {

@@ -6,7 +6,8 @@ use super::common::explicit_modifier_count;
 use super::model::{HideReason, InternalId, StatFilter, Target};
 use super::properties::Prop;
 use super::q20::PropRoll;
-use super::stats::{Calc, Context, stat_filter};
+use super::stat::stat_filter;
+use super::stats::{Calc, Context};
 use crate::data::GameData;
 use crate::item::{Item, ItemCategory, ModifierType, Rarity, StatRoll, StatSource};
 
@@ -70,12 +71,7 @@ pub fn props(ctx: &mut Context) {
             continue;
         };
         let prop = PropRoll {
-            roll: StatRoll {
-                value,
-                min: value,
-                max: value,
-                option: None,
-            },
+            roll: StatRoll::fixed(value),
             sources: Vec::new(),
         };
         let hidden = (id == InternalId::WaystoneRevives).then_some(HideReason::Revives);
@@ -136,22 +132,15 @@ mod tests {
     // renderer/specs/web/price-check/filters/waystone-modifiers.test.ts @ 32381f70 (AGPL-3.0), on EE2's filter.
     use super::*;
     use crate::filters::model::{FilterTag, PresetKind};
-    use crate::filters::test_support::{DATA, parse, preset};
     use crate::fixture_items::{MAP8_MOD, RARE_MAP, RARE_MAP_FAKE_ALL_PROPS};
+    use crate::test_support::{DATA, parse, preset};
     use crate::trade::api::StatEntry;
-    use crate::trade::query::{QueryRefs, TradeOptions, build_search};
 
     const MODIFIER_COUNT: &str = "pseudo.pseudo_number_of_affix_mods";
 
     fn count_filters(text: &str) -> Vec<StatEntry> {
         let preset = preset(&parse(text), PresetKind::Default);
-        let request = build_search(
-            &preset.item,
-            &preset.stats,
-            &TradeOptions { collapse: false },
-            &QueryRefs::new(&DATA).unwrap(),
-        )
-        .unwrap();
+        let request = crate::test_support::search(&preset);
         request.query.stats[0]
             .filters
             .iter()

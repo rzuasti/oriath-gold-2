@@ -149,12 +149,10 @@ fn scrub(value: &mut Value, sellers: &mut HashMap<String, usize>) {
 mod tests {
     use super::*;
 
-    fn history(name: &str, max_bytes: u64) -> History {
-        let dir = std::env::temp_dir().join(format!("og-history-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn history(dir: &tempfile::TempDir, max_bytes: u64) -> History {
         History {
             max_bytes,
-            ..History::new(dir)
+            ..History::new(dir.path().to_owned())
         }
     }
 
@@ -167,7 +165,8 @@ mod tests {
 
     #[test]
     fn text_that_does_not_parse_is_kept_whole() {
-        let history = history("error", MAX_BYTES);
+        let dir = tempfile::tempdir().unwrap();
+        let history = history(&dir, MAX_BYTES);
         let text = "Item Class: Rings\nRarity: Odd\n\"quoted\"";
         history.checked(text, "Standard", None, Err("unknown rarity"));
         history.checked(text, "Standard", None, Err("unknown rarity"));
@@ -180,7 +179,8 @@ mod tests {
 
     #[test]
     fn a_full_log_makes_room_and_keeps_one_older() {
-        let history = history("full", 1);
+        let dir = tempfile::tempdir().unwrap();
+        let history = history(&dir, 1);
         for text in ["first", "second", "third"] {
             history.checked(text, "Standard", None, Err("no item"));
         }

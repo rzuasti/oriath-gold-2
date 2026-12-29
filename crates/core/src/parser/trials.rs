@@ -6,10 +6,7 @@ use super::modifiers::mod_type;
 use super::stats::{self, Context};
 use super::{Outcome, ParseState, labels};
 use crate::item::{Modifier, ModifierInfo, Trials, UltimatumHint};
-
-const DJINN_BARYA: &str = "Djinn Barya";
-const INSCRIBED_ULTIMATUM: &str = "Inscribed Ultimatum";
-const EXPEDITION_LOGBOOK: &str = "Expedition Logbook";
+use crate::names::items::{DJINN_BARYA, EXPEDITION_LOGBOOK, INSCRIBED_ULTIMATUM};
 
 pub fn trials(section: &[&str], state: &mut ParseState) -> Outcome {
     let ref_name = state.item.base.ref_name.as_str();
@@ -97,13 +94,11 @@ pub fn logbook_area(section: &[&str], state: &mut ParseState) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{BaseType, GameData};
+    use crate::data::BaseType;
     use std::borrow::Cow;
 
     fn state_for(ref_name: &str) -> ParseState<'static> {
-        static DATA: std::sync::LazyLock<GameData> =
-            std::sync::LazyLock::new(|| GameData::from_ndjson("", "").unwrap());
-        let mut state = ParseState::new(&DATA);
+        let mut state = ParseState::new(&crate::test_support::EMPTY);
         state.item.base = Cow::Owned(BaseType {
             ref_name: ref_name.to_owned(),
             ..BaseType::NONE
@@ -193,8 +188,8 @@ mod tests {
 
     #[test]
     fn logbook_areas_and_level() {
-        let data = GameData::embedded().unwrap();
-        let item = crate::parser::parse(crate::fixture_built::LOGBOOK, &data, None).unwrap();
+        let data = &*crate::test_support::DATA;
+        let item = crate::parser::parse(crate::fixture_built::LOGBOOK, data, None).unwrap();
         assert_eq!(item.area_level, Some(79));
         let rolls: Vec<Vec<f64>> = item
             .logbook_areas

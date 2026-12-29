@@ -6,7 +6,7 @@ use super::stats::Calc;
 use crate::item::{Item, ModifierType};
 
 /// In the data's order: an `oils` string names them by index.
-pub const EMOTIONS: [(Emotion, &str); 13] = [
+const EMOTIONS: [(Emotion, &str); 13] = [
     (Emotion::DilutedLiquidIre, "Diluted Liquid Ire"),
     (Emotion::DilutedLiquidGuilt, "Diluted Liquid Guilt"),
     (Emotion::DilutedLiquidGreed, "Diluted Liquid Greed"),
@@ -45,7 +45,7 @@ pub fn decode_oils(calc: &Calc, item: &Item) -> Option<[Emotion; 3]> {
 }
 
 /// `"8,0,4"` to its three emotions; `None` if any index is not one.
-pub fn decode(oils: &str) -> Option<[Emotion; 3]> {
+fn decode(oils: &str) -> Option<[Emotion; 3]> {
     let mut decoded = oils
         .split(',')
         .map(|index| Some(EMOTIONS.get(index.trim().parse::<usize>().ok()?)?.0));
@@ -71,7 +71,7 @@ pub fn apply_rules(filters: &mut [StatFilter], item: &Item) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{GameData, Namespace};
+    use crate::data::Namespace;
 
     #[test]
     fn oils_decode_by_index() {
@@ -91,7 +91,7 @@ mod tests {
 
     #[test]
     fn every_anointment_in_the_data_decodes_and_every_emotion_is_an_item() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         for (_, name) in EMOTIONS {
             assert!(
                 !data.items_by_ref(Namespace::Item, name).is_empty(),
@@ -119,9 +119,9 @@ mod amulet_tests {
     use super::*;
     use crate::filters::model::{PresetKind, StatFilter};
     use crate::filters::stats::item_stats;
-    use crate::filters::test_support::{find, parse, preset};
     use crate::fixture_items::NEW_EXPLICIT_TYPE_DEFINITIONS;
     use crate::item::{Corruption, Item};
+    use crate::test_support::{find, parse, preset};
 
     fn amulet(enchant: &str) -> Item<'static> {
         parse(

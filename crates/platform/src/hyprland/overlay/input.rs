@@ -14,7 +14,6 @@ const BTN_MIDDLE: u32 = 0x112;
 pub struct Input {
     events: Vec<Event>,
     modifiers: Modifiers,
-    pointer: Option<Pos2>,
 }
 
 impl Input {
@@ -22,11 +21,9 @@ impl Input {
         let pos = pos2(event.position.0 as f32, event.position.1 as f32);
         match &event.kind {
             PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
-                self.pointer = Some(pos);
                 self.events.push(Event::PointerMoved(pos));
             }
             PointerEventKind::Leave { .. } => {
-                self.pointer = None;
                 self.events.push(Event::PointerGone);
             }
             PointerEventKind::Press { button, .. } | PointerEventKind::Release { button, .. } => {
@@ -91,11 +88,13 @@ impl Input {
         self.events.push(Event::WindowFocused(focused));
     }
 
-    /// Input for the next frame of a panel `size` logical pixels big.
-    pub fn take(&mut self, size: Vec2, pixels_per_point: f32) -> RawInput {
+    /// Input for the next frame of a panel `size` logical pixels big, `time` seconds after its first.
+    pub fn take(&mut self, size: Vec2, pixels_per_point: f32, time: f64) -> RawInput {
         let mut input = RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
             events: std::mem::take(&mut self.events),
+            // Frames come with events, not at a steady rate: without it egui's clock would stand still.
+            time: Some(time),
             ..RawInput::default()
         };
         if let Some(viewport) = input.viewports.get_mut(&input.viewport_id) {

@@ -259,11 +259,27 @@ pub struct SearchResponse {
 /// `GET /api/trade2/fetch/{ids}?query={id}`. A listing gone since the search is `null`.
 #[derive(Debug, Deserialize)]
 pub(crate) struct FetchResponse {
-    pub result: Vec<Option<RawListing>>,
+    result: Vec<serde_json::Value>,
+}
+
+impl FetchResponse {
+    /// The listings, in order. One that is gone or does not read is left out: the others still stand.
+    pub(crate) fn listings(self) -> Vec<Listing> {
+        let read = |listing: serde_json::Value| match serde_json::from_value::<RawListing>(listing)
+        {
+            Ok(raw) => Some(Listing::from(raw)),
+            Err(error) => {
+                tracing::warn!(%error, "listing left out");
+                None
+            }
+        };
+        let listed = self.result.into_iter().filter(|listing| !listing.is_null());
+        listed.filter_map(read).collect()
+    }
 }
 
 #[derive(Debug, Deserialize)]
-pub(crate) struct RawListing {
+struct RawListing {
     id: String,
     listing: ListingInfo,
     item: ListedItem,

@@ -36,12 +36,46 @@ pub enum TransportError {
     Failed(String),
 }
 
+/// The longest `Retry-After` taken at its word.
+const MAX_RETRY_AFTER: u64 = 24 * 60 * 60;
+
+/// `Retry-After` in seconds, at most a day; a date or any other text gives `None`.
+pub fn retry_after(header: Option<&str>) -> Option<Duration> {
+    let text = header?.trim();
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    // Only digits, so a parse error is an overflow.
+    let seconds = text.parse::<u64>().unwrap_or(MAX_RETRY_AFTER);
+    Some(Duration::from_secs(seconds.min(MAX_RETRY_AFTER)))
+}
+
 pub trait Transport: Send + Sync {
     fn send(
         &self,
         request: Request,
         body_limit: usize,
     ) -> impl Future<Output = Result<Response, TransportError>> + Send;
+}
+
+impl<T: Transport> Transport for &T {
+    fn send(
+        &self,
+        request: Request,
+        body_limit: usize,
+    ) -> impl Future<Output = Result<Response, TransportError>> + Send {
+        (**self).send(request, body_limit)
+    }
+}
+
+impl<T: Transport> Transport for std::sync::Arc<T> {
+    fn send(
+        &self,
+        request: Request,
+        body_limit: usize,
+    ) -> impl Future<Output = Result<Response, TransportError>> + Send {
+        (**self).send(request, body_limit)
+    }
 }
 
 /// HTTPS only: short timeouts, no redirects, no cookies, a fixed User-Agent, a body limit counted after gzip.
@@ -55,7 +89,9 @@ impl HttpTransport {
             concat!(
                 "oriath-gold/",
                 env!("CARGO_PKG_VERSION"),
-                " (+https://github.com/rzuasti/oriath-gold-2)"
+                " (+",
+                env!("CARGO_PKG_REPOSITORY"),
+                ")"
             ),
             Duration::from_secs(15),
         )
@@ -208,6 +244,27 @@ mod tests {
             get(url, 1024).await,
             Err(TransportError::Failed(_))
         ));
+    }
+
+    #[test]
+    fn reads_retry_after_in_seconds_up_to_a_day() {
+        let day = Some(Duration::from_secs(86_400));
+        let long = "9".repeat(5000);
+        let cases = [
+            (Some("120"), Some(Duration::from_secs(120))),
+            (Some(" 7 "), Some(Duration::from_secs(7))),
+            (Some("0"), Some(Duration::ZERO)),
+            (Some("86401"), day),
+            (Some(long.as_str()), day),
+            (None, None),
+            (Some(""), None),
+            (Some("-5"), None),
+            (Some("1.5"), None),
+            (Some("Wed, 21 Oct 2026 07:28:00 GMT"), None),
+        ];
+        for (header, seconds) in cases {
+            assert_eq!(retry_after(header), seconds, "{header:?}");
+        }
     }
 
     #[tokio::test]

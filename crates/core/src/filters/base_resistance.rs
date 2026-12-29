@@ -78,9 +78,8 @@ mod tests {
     // (AGPL-3.0).
     use super::*;
     use crate::filters::model::PresetKind;
-    use crate::filters::test_support::{DATA, parse, preset};
+    use crate::test_support::{parse, preset};
     use crate::trade::api::StatEntry;
-    use crate::trade::query::{QueryRefs, TradeOptions, build_search};
 
     const TOTAL: &str = "#% total Elemental Resistance";
     const COLD: &str = "#% to Cold Resistance";
@@ -134,14 +133,7 @@ mod tests {
                 hidden: f.view.hidden.is_some(),
             })
             .collect();
-        let refs = QueryRefs::new(&DATA).unwrap();
-        let request = build_search(
-            &preset.item,
-            &preset.stats,
-            &TradeOptions { collapse: false },
-            &refs,
-        )
-        .unwrap();
+        let request = crate::test_support::search(&preset);
         (rows, request.query.stats[0].filters.clone())
     }
 

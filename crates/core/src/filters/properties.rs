@@ -3,15 +3,16 @@
 //! Item property filters: defences and weapon damage at 20% quality, attack speed, crit, reload time, spirit.
 
 use super::model::{
-    Element, ElementalDps, Extra, FilterRoll, FilterTag, HideReason, InternalId, StatFilter,
+    Element, ElementalDps, Extra, FilterTag, HideReason, InternalId, StatFilter, StatSearch,
     StatView, Target,
 };
 use super::q20::{self, PropRoll, PropStats};
 use super::roll::{RangeRule, ranged};
-use super::stats::{Context, hide_constant, roll_percent, search};
+use super::stat::{hide_constant, roll_percent};
+use super::stats::Context;
 use super::waystones;
 use crate::data::{Better, Decimals};
-use crate::item::{Item, ItemCategory, Rarity, StatRoll};
+use crate::item::{Item, ItemCategory, Rarity, StatRoll, WeaponProps};
 
 /// Stats the armour properties count; their own filters are dropped.
 fn armour_stat(stat_ref: &str) -> bool {
@@ -107,12 +108,7 @@ fn nonzero_f(value: Option<f64>) -> Option<f64> {
 
 /// A roll times attack speed.
 fn per_second(roll: StatRoll, speed: StatRoll) -> StatRoll {
-    StatRoll {
-        value: roll.value * speed.value,
-        min: roll.min * speed.min,
-        max: roll.max * speed.max,
-        option: None,
-    }
+    roll.zip(speed, |damage, speed| damage * speed)
 }
 
 fn weapon_props(ctx: &mut Context) {
@@ -126,77 +122,7 @@ fn weapon_props(ctx: &mut Context) {
     let physical = q20::at_20_quality(weapon.physical.unwrap_or(0.0), q20::PHYSICAL_DAMAGE, item);
     let elemental = bounds(weapon.elemental, q20::ELEMENTAL_DAMAGE);
     if let (Some(speed), Some(physical), Some(elemental)) = (&speed, &physical, &elemental) {
-        let pdps = per_second(physical.roll, speed.roll);
-        let edps = per_second(elemental.roll, speed.roll);
-        let dps = StatRoll {
-            value: pdps.value + edps.value,
-            min: pdps.min + edps.min,
-            max: pdps.max + edps.max,
-            option: None,
-        };
-        // Low against total DPS; no DPS counts as low.
-        let share_below = |part: f64, share: f64| dps.value <= 0.0 || part / dps.value < share;
-
-        if nonzero_f(weapon.elemental).is_some() {
-            let element_dps = |value: Option<f64>, stats: PropStats| {
-                let roll = per_second(bounds(value, stats)?.roll, speed.roll);
-                (roll.value != 0.0).then(|| element_roll(roll, ctx.range, item))
-            };
-            let fire = element_dps(weapon.fire, q20::FIRE_DAMAGE);
-            let cold = element_dps(weapon.cold, q20::COLD_DAMAGE);
-            let lightning = element_dps(weapon.lightning, q20::LIGHTNING_DAMAGE);
-
-            let total_sources = [elemental.sources.clone(), physical.sources.clone()].concat();
-            let total = PropRoll {
-                roll: dps,
-                sources: total_sources,
-            };
-            ctx.filters
-                .push(Prop::new(InternalId::TotalDps, "Total DPS: #", total, true).filter(ctx));
-
-            let low = share_below(edps.value, 0.15);
-            let prop = PropRoll {
-                roll: edps,
-                sources: elemental.sources.clone(),
-            };
-            let mut filter = Prop {
-                hidden: low.then_some(HideReason::ElementalDps),
-                ..Prop::new(InternalId::ElementalDps, "Elemental DPS: #", prop, !low)
-            }
-            .filter(ctx);
-            if let Some(any) = filter.view.roll
-                && (fire.is_some() || cold.is_some() || lightning.is_some())
-            {
-                filter.search.extra = Some(Extra::Elemental(Box::new(ElementalDps {
-                    choice: Element::Any,
-                    any,
-                    fire,
-                    cold,
-                    lightning,
-                })));
-            }
-            ctx.filters.push(filter);
-        }
-
-        if nonzero_f(weapon.physical).is_some() {
-            let low = share_below(pdps.value, 0.15);
-            let main = !share_below(pdps.value, 0.67);
-            let prop = PropRoll {
-                roll: pdps,
-                sources: physical.sources.clone(),
-            };
-            let filter = Prop {
-                hidden: low.then_some(HideReason::PhysicalDps),
-                ..Prop::new(
-                    InternalId::PhysicalDps,
-                    "Physical DPS: #",
-                    prop,
-                    physical_dps_matters(item) && main,
-                )
-            }
-            .filter(ctx);
-            ctx.filters.push(filter);
-        }
+        dps_filters(ctx, weapon, speed, physical, elemental);
     }
 
     if nonzero_f(weapon.aps).is_some()
@@ -247,6 +173,84 @@ fn weapon_props(ctx: &mut Context) {
     }
 }
 
+/// Total, elemental and physical damage per second, each when the weapon has it.
+fn dps_filters(
+    ctx: &mut Context,
+    weapon: &WeaponProps,
+    speed: &PropRoll,
+    physical: &PropRoll,
+    elemental: &PropRoll,
+) {
+    let item = ctx.item;
+    let bounds = |value: Option<f64>, stats: PropStats| {
+        q20::bounds(value.unwrap_or(0.0), stats, item, false)
+    };
+    let pdps = per_second(physical.roll, speed.roll);
+    let edps = per_second(elemental.roll, speed.roll);
+    let dps = pdps.zip(edps, |physical, elemental| physical + elemental);
+    // Low against total DPS; no DPS counts as low.
+    let share_below = |part: f64, share: f64| dps.value <= 0.0 || part / dps.value < share;
+
+    if nonzero_f(weapon.elemental).is_some() {
+        let element_dps = |value: Option<f64>, stats: PropStats| {
+            let roll = per_second(bounds(value, stats)?.roll, speed.roll);
+            (roll.value != 0.0).then(|| element_min(roll, ctx.range, item))?
+        };
+        let fire = element_dps(weapon.fire, q20::FIRE_DAMAGE);
+        let cold = element_dps(weapon.cold, q20::COLD_DAMAGE);
+        let lightning = element_dps(weapon.lightning, q20::LIGHTNING_DAMAGE);
+
+        let total_sources = [elemental.sources.clone(), physical.sources.clone()].concat();
+        let total = PropRoll {
+            roll: dps,
+            sources: total_sources,
+        };
+        ctx.filters
+            .push(Prop::new(InternalId::TotalDps, "Total DPS: #", total, true).filter(ctx));
+
+        let low = share_below(edps.value, 0.15);
+        let prop = PropRoll {
+            roll: edps,
+            sources: elemental.sources.clone(),
+        };
+        let mut filter = Prop {
+            hidden: low.then_some(HideReason::ElementalDps),
+            ..Prop::new(InternalId::ElementalDps, "Elemental DPS: #", prop, !low)
+        }
+        .filter(ctx);
+        if fire.is_some() || cold.is_some() || lightning.is_some() {
+            filter.search.extra = Some(Extra::Elemental(ElementalDps {
+                choice: Element::Any,
+                any: filter.search.min,
+                fire,
+                cold,
+                lightning,
+            }));
+        }
+        ctx.filters.push(filter);
+    }
+
+    if nonzero_f(weapon.physical).is_some() {
+        let low = share_below(pdps.value, 0.15);
+        let main = !share_below(pdps.value, 0.67);
+        let prop = PropRoll {
+            roll: pdps,
+            sources: physical.sources.clone(),
+        };
+        let filter = Prop {
+            hidden: low.then_some(HideReason::PhysicalDps),
+            ..Prop::new(
+                InternalId::PhysicalDps,
+                "Physical DPS: #",
+                prop,
+                physical_dps_matters(item) && main,
+            )
+        }
+        .filter(ctx);
+        ctx.filters.push(filter);
+    }
+}
+
 /// Weapons bought for their physical damage.
 fn physical_dps_matters(item: &Item) -> bool {
     use ItemCategory::*;
@@ -269,19 +273,16 @@ fn physical_dps_matters(item: &Item) -> bool {
     )
 }
 
-/// The DPS of one element, for the elemental choice.
-fn element_roll(roll: StatRoll, percent: f64, item: &Item) -> FilterRoll {
-    ranged(
-        &roll,
-        RangeRule {
-            better: Better::Positive,
-            dp: Decimals::None,
-            percent,
-            delta: false,
-            bounds: item.rarity == Some(Rarity::Unique) && roll.min != roll.max,
-        },
-    )
-    .roll
+/// Where the search of one element's DPS starts, for the elemental choice.
+fn element_min(roll: StatRoll, percent: f64, item: &Item) -> Option<f64> {
+    let rule = RangeRule {
+        better: Better::Positive,
+        dp: Decimals::None,
+        percent,
+        delta: false,
+        bounds: item.rarity == Some(Rarity::Unique) && roll.min != roll.max,
+    };
+    ranged(&roll, rule).min
 }
 
 /// A property filter before it is built.
@@ -309,7 +310,7 @@ impl Prop {
         }
     }
 
-    /// The filter, with the ranges of a pseudo stat that is better higher.
+    /// The filter, with the range of a pseudo stat on the side `better` names.
     pub(super) fn filter(self, ctx: &Context) -> StatFilter {
         let item = ctx.item;
         let roll = self.prop.roll;
@@ -330,19 +331,14 @@ impl Prop {
             },
         );
         let mut filter = StatFilter {
-            search: super::model::StatSearch {
+            search: StatSearch {
                 min: ranged.min,
                 max: ranged.max,
-                ..search(Target::Internal(self.id), self.enabled)
+                ..StatSearch::new(Target::Internal(self.id), self.enabled)
             },
             view: StatView {
-                stat_ref: self.label.into(),
-                text: self.label.into(),
-                tag: FilterTag::Pseudo,
-                hidden: None,
                 roll: Some(ranged.roll),
-                sources: Vec::new(),
-                oils: None,
+                ..StatView::new(self.label, self.label, FilterTag::Pseudo)
             },
         };
         hide_constant(&mut filter, item, false);
@@ -362,11 +358,10 @@ mod tests {
     // @ a025aebe (MIT), on a crossbow instead of a PoE 1 fishing rod; and the reload time cases of Kalandra
     // renderer/specs/web/price-check/filters/pseudo/item-property.test.ts @ 32381f70 (AGPL-3.0).
     use super::*;
-    use crate::filters::model::Range;
     use crate::filters::stats::item_stats;
-    use crate::filters::test_support::{DATA, add_stat, item, parse};
-    use crate::fixture_items::HIGH_DAMAGE_RARE_ITEM;
+    use crate::fixture_items::{HIGH_DAMAGE_RARE_ITEM, RARE_ITEM};
     use crate::item::{ModifierType, WeaponProps};
+    use crate::test_support::{DATA, add_stat, item, parse};
 
     fn props(item: &Item) -> Vec<StatFilter> {
         let mut ctx = Context::new(item, &DATA, 10.0, item_stats(item).collect());
@@ -411,6 +406,31 @@ mod tests {
         assert_eq!(value(&filters, InternalId::Crit), 4.0);
         assert_eq!(value(&filters, InternalId::ReloadTime), 100.0);
         assert_eq!(value(&filters, InternalId::Spirit), 100.0);
+    }
+
+    #[test]
+    fn each_element_searches_from_its_own_dps() {
+        let mut filters = props(&parse(RARE_ITEM.text));
+        let edps = filters
+            .iter_mut()
+            .find(|f| f.search.target == Target::Internal(InternalId::ElementalDps))
+            .unwrap();
+        let all = edps.search.min.unwrap();
+        let Some(Extra::Elemental(elemental)) = edps.search.extra.clone() else {
+            panic!("no elements to choose from");
+        };
+        assert_eq!(elemental.elements().count(), 4);
+        let mut sum = 0.0;
+        for element in [Element::Fire, Element::Cold, Element::Lightning] {
+            edps.search.choose_element(element);
+            let min = edps.search.min.unwrap();
+            assert!(min > 0.0 && min < all, "{element:?}");
+            sum += min;
+        }
+        // Each is rounded down on its own.
+        assert!((all - sum).abs() <= 3.0, "{all} {sum}");
+        edps.search.choose_element(Element::Any);
+        assert_eq!(edps.search.min, Some(all));
     }
 
     #[test]
@@ -518,13 +538,6 @@ mod tests {
             ["#% increased Attack Speed", "#% increased Reload speed"]
         );
         // Kalandra asserts {0.52, 0.5}: both upstreams invert the range, so the search starts at the item's own time.
-        assert_eq!(
-            roll.default,
-            Range {
-                min: 0.49,
-                max: 0.53
-            }
-        );
         assert_eq!((filter.search.min, filter.search.max), (None, Some(0.53)));
     }
 
@@ -533,13 +546,7 @@ mod tests {
         let item = parse(HIGH_DAMAGE_RARE_ITEM.text);
         let (filter, refs) = reload_filter(&item);
         assert_eq!(refs, ["#% increased Attack Speed"]);
-        assert_eq!(
-            filter.view.roll.unwrap().default,
-            Range {
-                min: 0.6,
-                max: 0.61
-            }
-        );
+        assert_eq!((filter.search.min, filter.search.max), (None, Some(0.61)));
     }
 
     #[test]

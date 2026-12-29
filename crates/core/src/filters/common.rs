@@ -76,3 +76,71 @@ pub fn explicit_modifier_count(item: &Item) -> ModifierCount {
     }
     count
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::item::{QualityType, RuneSockets};
+    use crate::test_support::item;
+
+    fn rare(change: impl FnOnce(&mut Item)) -> Item<'static> {
+        let mut item = item();
+        item.rarity = Some(Rarity::Rare);
+        item.category = Some(ItemCategory::Helmet);
+        change(&mut item);
+        item
+    }
+
+    #[test]
+    fn finished_items_are_crafted_on_no_further() {
+        assert!(!likely_finished(&rare(|_| {})));
+        assert!(likely_finished(&rare(|i| i.rarity = Some(Rarity::Unique))));
+        assert!(likely_finished(&rare(|i| i.mirrored = true)));
+        // Quality 20 was put there; a catalyst's or any other was not.
+        assert!(likely_finished(&rare(|i| i.quality = Some(20))));
+        assert!(!likely_finished(&rare(|i| i.quality = Some(19))));
+        let catalysed = rare(|i| {
+            i.quality = Some(20);
+            i.quality_type = Some(QualityType::Attribute);
+        });
+        assert!(!likely_finished(&catalysed));
+    }
+
+    #[test]
+    fn a_crafting_base_has_the_level_a_fracture_a_socket_or_the_quality() {
+        assert!(!has_crafting_value(&rare(|i| i.item_level = Some(66))));
+        assert!(has_crafting_value(&rare(|i| i.item_level = Some(67))));
+        assert!(has_crafting_value(&rare(|i| i.fractured = true)));
+        assert!(has_crafting_value(&rare(|i| i.quality = Some(21))));
+        assert!(!has_crafting_value(&rare(|i| i.quality = Some(20))));
+        let sockets = |current: u32| RuneSockets {
+            empty: current,
+            current,
+            available: current,
+            normal: 1,
+            runes: vec![None; current as usize],
+        };
+        assert!(has_crafting_value(&rare(
+            |i| i.rune_sockets = Some(sockets(2))
+        )));
+        assert!(!has_crafting_value(&rare(
+            |i| i.rune_sockets = Some(sockets(1))
+        )));
+        // Kinds without an item level cap: only magic jewels are bases.
+        let jewel = |rarity: Rarity| {
+            rare(|i| {
+                i.category = Some(ItemCategory::Jewel);
+                i.rarity = Some(rarity);
+                i.item_level = Some(82);
+            })
+        };
+        assert!(has_crafting_value(&jewel(Rarity::Magic)));
+        assert!(!has_crafting_value(&jewel(Rarity::Rare)));
+        // What currency cannot change is no base.
+        let mirrored = rare(|i| {
+            i.fractured = true;
+            i.mirrored = true;
+        });
+        assert!(!has_crafting_value(&mirrored));
+    }
+}

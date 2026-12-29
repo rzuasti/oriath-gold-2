@@ -4,15 +4,13 @@
 
 use super::model::{ItemFilters, Numeric, Toggle};
 use crate::item::Item;
-
-const ULTIMATUM: &str = "Inscribed Ultimatum";
-const BARYA: &str = "Djinn Barya";
+use crate::names::items::{DJINN_BARYA, INSCRIBED_ULTIMATUM};
 
 /// The lowest area level that awards each number of points, from one point up.
 fn levels(ref_name: &str) -> Option<&'static [u32]> {
     match ref_name {
-        ULTIMATUM => Some(&[1, 60, 75]),
-        BARYA => Some(&[1, 45, 60, 75]),
+        INSCRIBED_ULTIMATUM => Some(&[1, 60, 75]),
+        DJINN_BARYA => Some(&[1, 45, 60, 75]),
         _ => None,
     }
 }
@@ -45,7 +43,7 @@ pub fn trial_filters(item: &Item, mut filters: ItemFilters) -> ItemFilters {
         filters.ascendancy_points = Some(Numeric::new(ascendancy_points(ref_name, level), true));
         filters.area_level = Some(Numeric::new(level, true));
     }
-    if ref_name == ULTIMATUM
+    if ref_name == INSCRIBED_ULTIMATUM
         && let Some(hint) = item.trials.as_ref().and_then(|t| t.ultimatum_hint)
     {
         filters.ultimatum_hint = Some(Toggle {
@@ -62,36 +60,37 @@ mod tests {
     // ("Ascendancy Points calcs") @ a025aebe (MIT).
     use super::*;
     use crate::filters::model::{Preset, PresetKind, Toggle};
-    use crate::filters::test_support::{DATA, OPTIONS, parse};
     use crate::fixture_built::{INSCRIBED_ULTIMATUM, LOGBOOK};
     use crate::fixture_game::DJINN_BARYA;
     use crate::item::UltimatumHint;
+    use crate::names::items;
+    use crate::test_support::{DATA, OPTIONS, parse};
     use crate::trade::api::{Query, Range};
-    use crate::trade::query::{QueryRefs, TradeOptions, build_search, uses_exchange};
+    use crate::trade::query::uses_exchange;
 
     #[test]
     fn points_follow_the_area_level() {
         let cases = [
-            (ULTIMATUM, 1, 1),
-            (ULTIMATUM, 23, 1),
-            (ULTIMATUM, 34, 1),
-            (ULTIMATUM, 42, 1),
-            (ULTIMATUM, 48, 1),
-            (ULTIMATUM, 55, 1),
-            (ULTIMATUM, 70, 2),
-            (ULTIMATUM, 78, 3),
-            (ULTIMATUM, 80, 3),
-            (ULTIMATUM, 100, 3),
-            (BARYA, 1, 1),
-            (BARYA, 23, 1),
-            (BARYA, 34, 1),
-            (BARYA, 42, 1),
-            (BARYA, 48, 2),
-            (BARYA, 55, 2),
-            (BARYA, 70, 3),
-            (BARYA, 78, 4),
-            (BARYA, 80, 4),
-            (BARYA, 100, 4),
+            (items::INSCRIBED_ULTIMATUM, 1, 1),
+            (items::INSCRIBED_ULTIMATUM, 23, 1),
+            (items::INSCRIBED_ULTIMATUM, 34, 1),
+            (items::INSCRIBED_ULTIMATUM, 42, 1),
+            (items::INSCRIBED_ULTIMATUM, 48, 1),
+            (items::INSCRIBED_ULTIMATUM, 55, 1),
+            (items::INSCRIBED_ULTIMATUM, 70, 2),
+            (items::INSCRIBED_ULTIMATUM, 78, 3),
+            (items::INSCRIBED_ULTIMATUM, 80, 3),
+            (items::INSCRIBED_ULTIMATUM, 100, 3),
+            (items::DJINN_BARYA, 1, 1),
+            (items::DJINN_BARYA, 23, 1),
+            (items::DJINN_BARYA, 34, 1),
+            (items::DJINN_BARYA, 42, 1),
+            (items::DJINN_BARYA, 48, 2),
+            (items::DJINN_BARYA, 55, 2),
+            (items::DJINN_BARYA, 70, 3),
+            (items::DJINN_BARYA, 78, 4),
+            (items::DJINN_BARYA, 80, 4),
+            (items::DJINN_BARYA, 100, 4),
         ];
         for (ref_name, level, points) in cases {
             assert_eq!(
@@ -105,18 +104,18 @@ mod tests {
     #[test]
     fn the_area_level_follows_the_points() {
         let cases = [
-            (ULTIMATUM, 0, 1),
-            (ULTIMATUM, 1, 1),
-            (ULTIMATUM, 2, 60),
-            (ULTIMATUM, 3, 75),
-            (ULTIMATUM, 4, 75),
-            (ULTIMATUM, 5, 75),
-            (BARYA, 0, 1),
-            (BARYA, 1, 1),
-            (BARYA, 2, 45),
-            (BARYA, 3, 60),
-            (BARYA, 4, 75),
-            (BARYA, 5, 75),
+            (items::INSCRIBED_ULTIMATUM, 0, 1),
+            (items::INSCRIBED_ULTIMATUM, 1, 1),
+            (items::INSCRIBED_ULTIMATUM, 2, 60),
+            (items::INSCRIBED_ULTIMATUM, 3, 75),
+            (items::INSCRIBED_ULTIMATUM, 4, 75),
+            (items::INSCRIBED_ULTIMATUM, 5, 75),
+            (items::DJINN_BARYA, 0, 1),
+            (items::DJINN_BARYA, 1, 1),
+            (items::DJINN_BARYA, 2, 45),
+            (items::DJINN_BARYA, 3, 60),
+            (items::DJINN_BARYA, 4, 75),
+            (items::DJINN_BARYA, 5, 75),
         ];
         for (ref_name, points, level) in cases {
             assert_eq!(area_level(ref_name, points), level, "{ref_name} {points}");
@@ -134,14 +133,7 @@ mod tests {
     }
 
     fn query(preset: &Preset) -> Query {
-        build_search(
-            &preset.item,
-            &preset.stats,
-            &TradeOptions { collapse: false },
-            &QueryRefs::new(&DATA).unwrap(),
-        )
-        .unwrap()
-        .query
+        crate::test_support::search(preset).query
     }
 
     #[test]

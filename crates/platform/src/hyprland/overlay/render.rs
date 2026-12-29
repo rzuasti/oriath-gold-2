@@ -1,4 +1,4 @@
-//! A wgpu device and egui renderer drawing into one Wayland surface.
+//! The wgpu device the panels share, and an egui renderer per Wayland surface.
 // The wgpu surface is made from raw Wayland pointers; nothing else here is unsafe.
 #![allow(unsafe_code)]
 
@@ -13,43 +13,33 @@ use smithay_client_toolkit::reexports::client::{Connection, Proxy as _};
 
 use crate::PlatformError;
 
-pub struct Renderer {
-    surface: wgpu::Surface<'static>,
+/// The GPU the panels share: made for the first panel, kept for the daemon's life.
+#[derive(Clone)]
+pub struct Gpu {
+    instance: wgpu::Instance,
+    adapter: wgpu::Adapter,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    config: wgpu::SurfaceConfiguration,
-    egui: egui_wgpu::Renderer,
 }
 
-impl Renderer {
-    /// Sets up the GPU for `wl_surface`. Picks the low-power adapter: the integrated GPU on a hybrid laptop, the only
-    /// one elsewhere.
-    pub fn new(conn: &Connection, wl_surface: &WlSurface) -> Result<Self, PlatformError> {
-        let error =
-            |what: &str, detail: String| PlatformError::Backend(format!("{what}: {detail}"));
-        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+fn error(what: &str, detail: String) -> PlatformError {
+    PlatformError::Backend(format!("{what}: {detail}"))
+}
+
+impl Gpu {
+    fn instance() -> wgpu::Instance {
+        wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::PRIMARY,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
-        });
-        let display = NonNull::new(conn.backend().display_ptr().cast())
-            .ok_or_else(|| error("Wayland display", "null pointer".into()))?;
-        let window = NonNull::new(wl_surface.id().as_ptr().cast())
-            .ok_or_else(|| error("Wayland surface", "null pointer".into()))?;
-        // SAFETY: both pointers come from live Wayland objects. The connection and the surface outlive this
-        // renderer: the overlay drops the renderer before the layer surface and keeps the connection to the end.
-        let surface = unsafe {
-            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
-                raw_display_handle: Some(RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
-                    display,
-                ))),
-                raw_window_handle: RawWindowHandle::Wayland(WaylandWindowHandle::new(window)),
-            })
-        }
-        .map_err(|e| error("GPU surface", e.to_string()))?;
+        })
+    }
 
+    /// Picks the low-power adapter that can draw to `surface`: the integrated GPU on a hybrid laptop, the only one
+    /// elsewhere.
+    fn new(instance: wgpu::Instance, surface: &wgpu::Surface) -> Result<Self, PlatformError> {
         let adapter = pollster_block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::LowPower,
-            compatible_surface: Some(&surface),
+            compatible_surface: Some(surface),
             ..Default::default()
         }))
         .map_err(|e| error("GPU adapter", e.to_string()))?;
@@ -59,8 +49,57 @@ impl Renderer {
             ..Default::default()
         }))
         .map_err(|e| error("GPU device", e.to_string()))?;
+        Ok(Self {
+            instance,
+            adapter,
+            device,
+            queue,
+        })
+    }
+}
 
-        let caps = surface.get_capabilities(&adapter);
+/// Draws egui into one Wayland surface.
+pub struct Renderer {
+    // Dropped before `_conn`: it holds the display's raw pointer.
+    surface: wgpu::Surface<'static>,
+    gpu: Gpu,
+    config: wgpu::SurfaceConfiguration,
+    egui: egui_wgpu::Renderer,
+    /// Keeps the display alive for `surface`.
+    _conn: Connection,
+}
+
+impl Renderer {
+    /// Sets up drawing to `wl_surface` on the shared GPU, which the first panel makes.
+    pub fn new(
+        gpu: &mut Option<Gpu>,
+        conn: &Connection,
+        wl_surface: &WlSurface,
+    ) -> Result<Self, PlatformError> {
+        let instance = gpu
+            .as_ref()
+            .map_or_else(Gpu::instance, |gpu| gpu.instance.clone());
+        let display = NonNull::new(conn.backend().display_ptr().cast())
+            .ok_or_else(|| error("Wayland display", "null pointer".into()))?;
+        let window = NonNull::new(wl_surface.id().as_ptr().cast())
+            .ok_or_else(|| error("Wayland surface", "null pointer".into()))?;
+        // SAFETY: both pointers come from live Wayland objects, and both outlive the GPU surface: this renderer
+        // keeps the connection (dropped after the surface), and its panel drops it before the layer surface.
+        let surface = unsafe {
+            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::RawHandle {
+                raw_display_handle: Some(RawDisplayHandle::Wayland(WaylandDisplayHandle::new(
+                    display,
+                ))),
+                raw_window_handle: RawWindowHandle::Wayland(WaylandWindowHandle::new(window)),
+            })
+        }
+        .map_err(|e| error("GPU surface", e.to_string()))?;
+        let gpu = match gpu {
+            Some(gpu) => gpu.clone(),
+            None => gpu.insert(Gpu::new(instance, &surface)?).clone(),
+        };
+
+        let caps = surface.get_capabilities(&gpu.adapter);
         // egui blends in gamma space and expects a non-sRGB target.
         let format = caps
             .formats
@@ -87,19 +126,17 @@ impl Renderer {
             view_formats: vec![],
             desired_maximum_frame_latency: 2,
             ..surface
-                .get_default_config(&adapter, 1, 1)
-                .unwrap_or_else(|| {
-                    // Only reached if the adapter cannot present here, which `compatible_surface` rules out.
-                    panic!("adapter cannot present to the surface")
-                })
+                .get_default_config(&gpu.adapter, 1, 1)
+                .ok_or_else(|| error("GPU surface", "the adapter cannot present to it".into()))?
         };
-        let egui = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
+        let egui =
+            egui_wgpu::Renderer::new(&gpu.device, format, egui_wgpu::RendererOptions::default());
         Ok(Self {
             surface,
-            device,
-            queue,
+            gpu,
             config,
             egui,
+            _conn: conn.clone(),
         })
     }
 
@@ -109,7 +146,7 @@ impl Renderer {
         for (id, deltas) in &output.textures_delta.set {
             for delta in deltas {
                 self.egui
-                    .update_texture(&self.device, &self.queue, *id, delta);
+                    .update_texture(&self.gpu.device, &self.gpu.queue, *id, delta);
             }
         }
         self.draw(ctx, output.shapes, output.pixels_per_point, size);
@@ -131,7 +168,7 @@ impl Renderer {
         if [self.config.width, self.config.height] != size {
             self.config.width = size[0];
             self.config.height = size[1];
-            self.surface.configure(&self.device, &self.config);
+            self.surface.configure(&self.gpu.device, &self.config);
         }
         let Some(frame) = self.acquire() else {
             return;
@@ -144,9 +181,14 @@ impl Renderer {
             pixels_per_point,
         };
         let triangles = ctx.tessellate(shapes, pixels_per_point);
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.egui
-            .update_buffers(&self.device, &self.queue, &mut encoder, &triangles, &screen);
+        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        self.egui.update_buffers(
+            &self.gpu.device,
+            &self.gpu.queue,
+            &mut encoder,
+            &triangles,
+            &screen,
+        );
         {
             let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("egui"),
@@ -164,8 +206,8 @@ impl Renderer {
             self.egui
                 .render(&mut pass.forget_lifetime(), &triangles, &screen);
         }
-        self.queue.submit([encoder.finish()]);
-        self.queue.present(frame);
+        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.queue.present(frame);
     }
 
     fn acquire(&mut self) -> Option<wgpu::SurfaceTexture> {
@@ -177,7 +219,7 @@ impl Renderer {
                 tracing::warn!(?other, "no frame to draw into; reconfiguring");
             }
         }
-        self.surface.configure(&self.device, &self.config);
+        self.surface.configure(&self.gpu.device, &self.config);
         match self.surface.get_current_texture() {
             Success(frame) | Suboptimal(frame) => Some(frame),
             other => {

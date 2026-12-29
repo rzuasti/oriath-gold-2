@@ -61,7 +61,7 @@ pub fn parse<'d>(
                             sections.remove(index);
                             break;
                         }
-                        Outcome::NotApplicable => break,
+                        Outcome::Read | Outcome::NotApplicable => break,
                         Outcome::Skipped => {}
                     }
                 }
@@ -98,7 +98,10 @@ impl<'d> ParseState<'d> {
 /// What a section step did with a section.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Outcome {
+    /// Read; the section is taken out.
     Parsed,
+    /// Read; the section stays.
+    Read,
     /// Not this section; try the next.
     Skipped,
     /// Not for this item; skip the step.
@@ -121,14 +124,8 @@ const STEPS: &[Step] = &[
     Step::Section(properties::gem),
     Step::Section(properties::armour),
     Step::Section(properties::weapon),
-    Step::Section(properties::caster),
     Step::Section(properties::other_quality),
-    Step::Section(properties::flask),
-    Step::Section(properties::jewellery),
-    Step::Section(properties::charm_slots),
-    Step::Section(properties::spirit),
     Step::Section(properties::price_note),
-    Step::Section(properties::jewel_radius),
     Step::Section(properties::stack_size),
     Step::Section(properties::corrupted),
     Step::Section(properties::foil),
@@ -160,17 +157,12 @@ mod tests {
     use crate::fixture_items::*;
     use crate::item::{ItemCategory, ModifierType, Requirements};
 
-    fn data() -> GameData {
-        GameData::embedded().unwrap()
+    fn data() -> &'static GameData {
+        &crate::test_support::DATA
     }
 
-    /// EE2 loads the trade-site snapshots in every parser test.
-    fn trade() -> TradeData {
-        TradeData::from_api(
-            include_str!("../tests/fixtures/trade/items.json"),
-            include_str!("../tests/fixtures/trade/stats.json"),
-        )
-        .unwrap()
+    fn trade() -> &'static TradeData {
+        &crate::test_support::TRADE
     }
 
     // From EE2 specs/Parser/parsers.test.ts ("itemTextToSections": "standard item").
@@ -211,7 +203,7 @@ mod tests {
                 .iter()
                 .find(|s| s.iter().any(|l| l.starts_with(labels::REQUIRES)))
                 .unwrap();
-            let mut state = ParseState::new(&data);
+            let mut state = ParseState::new(data);
             assert_eq!(
                 properties::requirements(section, &mut state),
                 Outcome::Parsed
@@ -234,14 +226,14 @@ mod tests {
     // From EE2 specs/Parser/parsers.test.ts ("parseWeapon").
     #[test]
     fn weapon_sections() {
-        let data = GameData::from_ndjson("", "").unwrap();
+        let data = &*crate::test_support::EMPTY;
         for fixture in [
             &MAGIC_ITEM,
             &RARE_ITEM,
             &HIGH_DAMAGE_RARE_ITEM,
             &HIGH_CRIT_WEAPON,
         ] {
-            let mut state = ParseState::new(&data);
+            let mut state = ParseState::new(data);
             let sections = sections::split(fixture.text);
             assert_eq!(
                 properties::weapon(&sections[1], &mut state),
@@ -259,9 +251,9 @@ mod tests {
     // From EE2 specs/Parser/parsers.test.ts ("parseArmour"). The unique case runs without a rarity, as upstream.
     #[test]
     fn armour_sections() {
-        let data = GameData::from_ndjson("", "").unwrap();
+        let data = &*crate::test_support::EMPTY;
         for fixture in [&NORMAL_ITEM, &UNIQUE_ITEM, &ARMOUR_HIGH_VALUE_RARE_ITEM] {
-            let mut state = ParseState::new(&data);
+            let mut state = ParseState::new(data);
             let sections = sections::split(fixture.text);
             assert_eq!(
                 properties::armour(&sections[1], &mut state),
@@ -285,7 +277,7 @@ mod tests {
     #[test]
     fn whole_item_properties() {
         let (data, trade) = (data(), trade());
-        let bow = parse(RARE_ITEM.text, &data, Some(&trade)).unwrap();
+        let bow = parse(RARE_ITEM.text, data, Some(trade)).unwrap();
         let weapon = bow.weapon.unwrap();
         assert_eq!(
             (weapon.physical, weapon.elemental, weapon.aps, weapon.crit),
@@ -301,14 +293,14 @@ mod tests {
             RARE_ITEM.requires
         );
 
-        let sceptre = parse(SPECTRE_INC_SPIRIT.text, &data, Some(&trade)).unwrap();
+        let sceptre = parse(SPECTRE_INC_SPIRIT.text, data, Some(trade)).unwrap();
         assert_eq!(sceptre.weapon.unwrap().spirit, SPECTRE_INC_SPIRIT.spirit);
         assert_eq!(
             sceptre.requires.map(|r| [r.level, r.str, r.dex, r.int]),
             SPECTRE_INC_SPIRIT.requires
         );
 
-        let helmet = parse(NORMAL_ITEM.text, &data, Some(&trade)).unwrap();
+        let helmet = parse(NORMAL_ITEM.text, data, Some(trade)).unwrap();
         let armour = helmet.armour.unwrap();
         assert_eq!(
             (armour.armour, armour.evasion, armour.energy_shield),
@@ -319,7 +311,7 @@ mod tests {
             )
         );
 
-        let charm = parse(CHARM_QUALITY.text, &data, Some(&trade)).unwrap();
+        let charm = parse(CHARM_QUALITY.text, data, Some(trade)).unwrap();
         assert_eq!(charm.quality, CHARM_QUALITY.quality);
     }
 
@@ -328,7 +320,7 @@ mod tests {
         let data = data();
         let text = "Item Class: Rings\nRarity: Rare\nX\nRuby Ring\n--------\nQuality: +20% (Life Modifiers)\n\
                     --------\nItem Level: 80\n--------\n{ Implicit Modifier }\n+20% to Fire Resistance\n";
-        let ring = parse(text, &data, None).unwrap();
+        let ring = parse(text, data, None).unwrap();
         assert_eq!(ring.quality, Some(20));
         assert_eq!(ring.quality_type, Some(crate::item::QualityType::Life));
         assert_eq!(ring.unknown_modifiers, []);
@@ -339,7 +331,7 @@ mod tests {
         let data = data();
         let text = "Item Class: Bows\nRarity: Unique\nDeath's Harp\nDualstring Bow\n--------\nQuality: +20%\n\
                     Physical Damage: 10-20\n--------\nItem Level: 80\n";
-        let bow = parse(text, &data, None).unwrap();
+        let bow = parse(text, data, None).unwrap();
         assert_eq!(bow.weapon, None);
         assert_eq!(bow.quality, Some(20));
     }
@@ -349,11 +341,11 @@ mod tests {
     fn meta_gems_have_no_item_class_line() {
         let data = data();
         let trade = trade();
-        let meta = parse(META_SKILL_GEM.text, &data, Some(&trade)).unwrap();
+        let meta = parse(META_SKILL_GEM.text, data, Some(trade)).unwrap();
         assert_eq!(meta.category, Some(ItemCategory::Gem));
         assert_eq!(meta.gem_level, META_SKILL_GEM.gem_level);
         assert!(matches!(
-            parse("Item Text\nRarity: Rare\nSomething", &data, None),
+            parse("Item Text\nRarity: Rare\nSomething", data, None),
             Err(ParseError::NotAnItem)
         ));
     }
@@ -363,7 +355,7 @@ mod tests {
     fn uncut_gems_are_currency_without_a_gem_level() {
         let (data, trade) = (data(), trade());
         for fixture in [&UNCUT_SKILL_GEM, &UNCUT_SPIRIT_GEM, &UNCUT_SUPPORT_GEM] {
-            let item = parse(fixture.text, &data, Some(&trade)).unwrap();
+            let item = parse(fixture.text, data, Some(trade)).unwrap();
             assert_eq!(
                 item.category,
                 Some(ItemCategory::Currency),
@@ -378,7 +370,7 @@ mod tests {
     #[test]
     fn filter_resolver_picks_the_stat_for_the_item() {
         let (data, trade) = (data(), trade());
-        let item = parse(BLOOD_MAGIC_HELMET.text, &data, Some(&trade)).unwrap();
+        let item = parse(BLOOD_MAGIC_HELMET.text, data, Some(trade)).unwrap();
         let sum = item
             .stats
             .iter()
@@ -398,7 +390,7 @@ mod tests {
     #[test]
     fn mageblood_legacies_have_rolls() {
         let (data, trade) = (data(), trade());
-        let item = parse(MAGEBLOOD.text, &data, Some(&trade)).unwrap();
+        let item = parse(MAGEBLOOD.text, data, Some(trade)).unwrap();
         let legacies: Vec<_> = item
             .modifiers
             .iter()
@@ -419,7 +411,7 @@ mod tests {
         use crate::item::{Generation, StackSize};
         let data = data();
         for fixture in ALL {
-            let item = parse(fixture.text, &data, None).unwrap();
+            let item = parse(fixture.text, data, None).unwrap();
             let count = |f: &dyn Fn(&crate::item::ModifierInfo) -> bool| {
                 Some(item.modifiers.iter().filter(|m| f(&m.info)).count() as u32).filter(|n| *n > 0)
             };
@@ -454,12 +446,12 @@ mod tests {
             assert_eq!(item.gem_level, fixture.gem_level, "{name}");
             assert_eq!(item.unknown_modifiers, [], "{name}");
         }
-        let currency = parse(CURRENCY.text, &data, None).unwrap();
+        let currency = parse(CURRENCY.text, data, None).unwrap();
         assert_eq!(currency.stack_size, Some(StackSize { value: 27, max: 20 }));
-        let barya = parse(DJINN_BARYA.text, &data, None).unwrap();
+        let barya = parse(DJINN_BARYA.text, data, None).unwrap();
         assert_eq!(barya.area_level, Some(74));
         assert_eq!(barya.trials.unwrap().number_of_trials, Some(3));
-        let tablet = parse(TABLET.text, &data, None).unwrap();
+        let tablet = parse(TABLET.text, data, None).unwrap();
         assert_eq!(tablet.modifiers[0].stats[0].roll.unwrap().value, 10.0);
     }
 
@@ -503,7 +495,7 @@ mod tests {
                 })
             });
             for mangled in cuts.chain(doubled).chain(odd) {
-                let _ = parse(&mangled, &data, Some(&trade));
+                let _ = parse(&mangled, data, Some(trade));
             }
         }
     }
@@ -533,7 +525,7 @@ mod tests {
         let (data, trade) = (data(), trade());
         let mut wrong = Vec::new();
         for fixture in ALL.iter().chain(crate::fixture_game::ALL) {
-            let item = parse(fixture.text, &data, Some(&trade))
+            let item = parse(fixture.text, data, Some(trade))
                 .unwrap_or_else(|e| panic!("{}: {e}", fixture.name));
             let mut check = |field: &str, ok: bool| {
                 if !ok && !UPSTREAM_FIXTURE_ERRORS.contains(&(fixture.name, field)) {

@@ -119,6 +119,18 @@ pub struct StatMatcher {
     pub oils: Option<String>,
 }
 
+impl StatMatcher {
+    /// Whether the game writes the stat as this line, with or without advanced descriptions.
+    pub fn matches(&self, line: &str) -> bool {
+        self.string == line || self.advanced.as_deref() == Some(line)
+    }
+
+    /// The lines the game writes the stat as.
+    pub fn strings(&self) -> impl Iterator<Item = &String> {
+        std::iter::once(&self.string).chain(&self.advanced)
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct StatTrade {
     /// Trade-site stat ids by modifier type. `null` in the data for a few stats.

@@ -29,6 +29,14 @@ in {
   };
 
   config = lib.mkIf cfg.enable {
+    # Without it the daemon fails at every start.
+    assertions = [
+      {
+        assertion = cfg.settings ? league;
+        message = "programs.oriath-gold.settings.league must name the trade league.";
+      }
+    ];
+
     home.packages = [cfg.package];
     xdg.configFile."oriath-gold/config.toml".source = toml.generate "oriath-gold-config.toml" cfg.settings;
 

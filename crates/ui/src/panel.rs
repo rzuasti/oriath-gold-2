@@ -7,6 +7,7 @@ use og_core::filters::{ItemFilters, PresetKind, Presets, StatFilter};
 use og_core::item::Rarity;
 use og_core::prices::Rates;
 use og_core::trade::check::{ExchangeResult, Row};
+use og_core::trade::client::site_url;
 
 /// The item at the top of the panel.
 #[derive(Debug, Clone, PartialEq)]
@@ -56,6 +57,17 @@ pub enum Status {
     Failed(String),
 }
 
+impl Status {
+    /// Whether a search may be sent now: none is running or shown, and a rate limit is over.
+    pub fn can_search(&self, now: SystemTime) -> bool {
+        match self {
+            Self::Ready | Self::Failed(_) => true,
+            Self::RateLimited { until } => seconds_left(*until, now) == 0,
+            Self::Searching | Self::Done(_) => false,
+        }
+    }
+}
+
 /// What the user asked for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -73,6 +85,8 @@ pub enum Action {
 /// A price check in the panel.
 #[derive(Debug, Clone)]
 pub struct Panel {
+    /// Which price check this is: the widgets of one keep no state for the next.
+    pub check: u64,
     pub header: Header,
     pub presets: Presets,
     pub status: Status,
@@ -87,8 +101,15 @@ pub struct Panel {
 }
 
 impl Panel {
-    pub fn new(header: Header, presets: Presets, rates: Option<Rates>, league: String) -> Self {
+    pub fn new(
+        check: u64,
+        header: Header,
+        presets: Presets,
+        rates: Option<Rates>,
+        league: String,
+    ) -> Self {
         Self {
+            check,
             header,
             presets,
             status: Status::Ready,
@@ -163,29 +184,13 @@ impl Panel {
         }
     }
 
-    pub fn preset_mut(&mut self) -> &mut og_core::filters::Preset {
-        let active = self.presets.active;
-        self.presets
-            .presets
-            .iter_mut()
-            .find(|p| p.kind == active)
-            .expect("the active preset exists")
-    }
-
     /// The search on the trade site, once there are results.
     pub fn trade_url(&self) -> Option<String> {
         let Status::Done(results) = &self.status else {
             return None;
         };
-        let kind = match results {
-            Results::Listings { .. } => "search",
-            Results::Offers(_) => "exchange",
-        };
-        Some(format!(
-            "https://www.pathofexile.com/trade2/{kind}/poe2/{}/{}",
-            path_segment(&self.league),
-            path_segment(results.query_id())
-        ))
+        let exchange = matches!(results, Results::Offers(_));
+        Some(site_url(exchange, &self.league, results.query_id()).into())
     }
 }
 
@@ -193,19 +198,6 @@ impl Panel {
 pub fn seconds_left(until: SystemTime, now: SystemTime) -> u64 {
     let left = until.duration_since(now).unwrap_or(Duration::ZERO);
     left.as_secs() + u64::from(left.subsec_nanos() > 0)
-}
-
-/// Percent-encodes everything but unreserved characters, for one URL path segment.
-fn path_segment(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
 }
 
 #[cfg(test)]
@@ -224,6 +216,7 @@ pub(crate) mod tests {
             stats: Vec::new(),
         };
         Panel::new(
+            1,
             Header {
                 name: "Doom Crown".into(),
                 base: "Kamasan Tiara".into(),
@@ -323,6 +316,18 @@ pub(crate) mod tests {
         let until = now + Duration::from_millis(2500);
         assert_eq!(seconds_left(until, now), 3);
         assert_eq!(seconds_left(until, now + Duration::from_secs(5)), 0);
+    }
+
+    #[test]
+    fn a_search_waits_for_the_one_running_and_for_the_rate_limit() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1000);
+        let limited = |until| Status::RateLimited { until };
+        assert!(Status::Ready.can_search(now));
+        assert!(Status::Failed("offline".into()).can_search(now));
+        assert!(limited(now).can_search(now));
+        assert!(!limited(now + Duration::from_millis(1)).can_search(now));
+        assert!(!Status::Searching.can_search(now));
+        assert!(!done().can_search(now));
     }
 
     #[test]

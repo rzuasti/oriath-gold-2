@@ -44,6 +44,8 @@ pub enum TradeError {
     NotJson { status: u16 },
     #[error("trade site answered HTTP {status}")]
     UnexpectedStatus { status: u16 },
+    #[error("trade site sent a search id with unexpected characters")]
+    BadId,
     #[error("unexpected trade site response: {0}")]
     BadResponse(#[from] serde_json::Error),
     #[error("league {0:?} is not on the trade site")]
@@ -65,6 +67,8 @@ pub struct Client<T> {
     transport: Arc<T>,
     limiter: Arc<Limiter>,
     share: Share,
+    /// Nobody waits for its answers: a page of listings waits its turn instead of being refused.
+    patient: bool,
 }
 
 impl<T: Transport> Client<T> {
@@ -73,15 +77,17 @@ impl<T: Transport> Client<T> {
             transport: Arc::new(transport),
             limiter: Arc::new(limiter),
             share: Share::ALL,
+            patient: false,
         }
     }
 
-    /// A client over the same limiter that fills only `share` of the limits.
+    /// A client over the same limiter for requests nobody waits for: it fills only `share` of the limits.
     pub fn within(&self, share: Share) -> Self {
         Self {
             transport: Arc::clone(&self.transport),
             limiter: Arc::clone(&self.limiter),
             share,
+            patient: true,
         }
     }
 
@@ -92,9 +98,7 @@ impl<T: Transport> Client<T> {
     /// The trade site's PoE 2 leagues.
     pub async fn leagues(&self) -> Result<Vec<League>, TradeError> {
         let url = api_url(&["data", "leagues"]);
-        let body = self
-            .send(Endpoint::Leagues, None, Method::Get, url, None, BODY_LIMIT)
-            .await?;
+        let body = self.send(Endpoint::Leagues, url, None).await?;
         let leagues: LeaguesResponse = serde_json::from_slice(&body)?;
         Ok(leagues
             .result
@@ -109,16 +113,8 @@ impl<T: Transport> Client<T> {
             DataList::Items => "items",
             DataList::Stats => "stats",
         };
-        let body = self
-            .send(
-                Endpoint::Data,
-                None,
-                Method::Get,
-                api_url(&["data", name]),
-                None,
-                DATA_BODY_LIMIT,
-            )
-            .await?;
+        let url = api_url(&["data", name]);
+        let body = self.send(Endpoint::Data, url, None).await?;
         String::from_utf8(body).map_err(|_| TradeError::NotJson { status: 200 })
     }
 
@@ -138,18 +134,11 @@ impl<T: Transport> Client<T> {
     ) -> Result<SearchResponse, TradeError> {
         let url = api_url(&["search", league]);
         let body = self
-            .send(
-                Endpoint::Search,
-                Some(SEARCH_WAIT_LIMIT),
-                Method::Post,
-                url,
-                Some(json(request)),
-                BODY_LIMIT,
-            )
+            .send(Endpoint::Search, url, Some(json(request)))
             .await?;
         let mut response: SearchResponse = serde_json::from_slice(&body)?;
         if !valid_id(&response.id) {
-            return Err(TradeError::UnexpectedStatus { status: 200 });
+            return Err(TradeError::BadId);
         }
         response.result.retain(|id| {
             let valid = valid_id(id);
@@ -161,24 +150,14 @@ impl<T: Transport> Client<T> {
         Ok(response)
     }
 
-    /// The listings of up to [`FETCH_PAGE`] ids of a search, in order; gone listings are left out.
-    /// `wait_limit` refuses a page that would wait longer.
-    pub async fn fetch(
-        &self,
-        query_id: &str,
-        ids: &[String],
-        wait_limit: Option<Duration>,
-    ) -> Result<Vec<Listing>, TradeError> {
-        let Some(body) = self.fetch_body(query_id, ids, wait_limit).await? else {
+    /// The listings of up to [`FETCH_PAGE`] ids of a search, in order; gone listings are left out. Refused like a
+    /// search, unless nobody waits for it.
+    pub async fn fetch(&self, query_id: &str, ids: &[String]) -> Result<Vec<Listing>, TradeError> {
+        let Some(body) = self.fetch_body(query_id, ids).await? else {
             return Ok(Vec::new());
         };
         let response: FetchResponse = serde_json::from_slice(&body)?;
-        Ok(response
-            .result
-            .into_iter()
-            .flatten()
-            .map(Listing::from)
-            .collect())
+        Ok(response.listings())
     }
 
     /// `None` when no id is one the site gives.
@@ -186,7 +165,6 @@ impl<T: Transport> Client<T> {
         &self,
         query_id: &str,
         ids: &[String],
-        wait_limit: Option<Duration>,
     ) -> Result<Option<Vec<u8>>, TradeError> {
         let ids: Vec<&str> = ids
             .iter()
@@ -199,17 +177,7 @@ impl<T: Transport> Client<T> {
         }
         let mut url = api_url(&["fetch", &ids.join(",")]);
         url.query_pairs_mut().append_pair("query", query_id);
-        let body = self
-            .send(
-                Endpoint::Fetch,
-                wait_limit,
-                Method::Get,
-                url,
-                None,
-                BODY_LIMIT,
-            )
-            .await?;
-        Ok(Some(body))
+        Ok(Some(self.send(Endpoint::Fetch, url, None).await?))
     }
 
     /// Searches an account's listings without a price, of one of [`own::CATEGORIES`] or all, newest or oldest first.
@@ -231,10 +199,7 @@ impl<T: Transport> Client<T> {
         query_id: &str,
         ids: &[String],
     ) -> Result<Vec<OwnListing>, TradeError> {
-        let Some(body) = self
-            .fetch_body(query_id, ids, Some(SEARCH_WAIT_LIMIT))
-            .await?
-        else {
+        let Some(body) = self.fetch_body(query_id, ids).await? else {
             return Ok(Vec::new());
         };
         own::read(&body).map_err(Into::into)
@@ -248,16 +213,12 @@ impl<T: Transport> Client<T> {
     ) -> Result<ExchangeOutcome, TradeError> {
         let url = api_url(&["exchange", league]);
         let body = self
-            .send(
-                Endpoint::Exchange,
-                Some(SEARCH_WAIT_LIMIT),
-                Method::Post,
-                url,
-                Some(json(request)),
-                BODY_LIMIT,
-            )
+            .send(Endpoint::Exchange, url, Some(json(request)))
             .await?;
         let response: ExchangeResponse = serde_json::from_slice(&body)?;
+        if !valid_id(&response.id) {
+            return Err(TradeError::BadId);
+        }
         Ok(ExchangeOutcome {
             query_id: response.id,
             total: response.total,
@@ -269,22 +230,35 @@ impl<T: Transport> Client<T> {
         })
     }
 
-    #[allow(clippy::too_many_arguments)]
+    /// How long a request of `endpoint` may wait for the limits before it is refused instead.
+    fn wait_limit(&self, endpoint: Endpoint) -> Option<Duration> {
+        match endpoint {
+            // A few per start, and nothing works without them.
+            Endpoint::Leagues | Endpoint::Data => None,
+            // Refusing a page would waste the search it belongs to.
+            Endpoint::Fetch if self.patient => None,
+            Endpoint::Search | Endpoint::Fetch | Endpoint::Exchange => Some(SEARCH_WAIT_LIMIT),
+        }
+    }
+
+    /// Sends a GET, or a POST of `body`, through the limiter; the answer's JSON body.
     async fn send(
         &self,
         endpoint: Endpoint,
-        wait_limit: Option<Duration>,
-        method: Method,
         url: Url,
         body: Option<Vec<u8>>,
-        body_limit: usize,
     ) -> Result<Vec<u8>, TradeError> {
-        // In the background a page waits its turn: refusing it would waste the search it belongs to.
-        let wait_limit =
-            wait_limit.filter(|_| endpoint != Endpoint::Fetch || self.share == Share::ALL);
+        let method = match body {
+            Some(_) => Method::Post,
+            None => Method::Get,
+        };
+        let body_limit = match endpoint {
+            Endpoint::Data => DATA_BODY_LIMIT,
+            _ => BODY_LIMIT,
+        };
         let permit = self
             .limiter
-            .acquire_within(self.share, endpoint, wait_limit)
+            .acquire_within(self.share, endpoint, self.wait_limit(endpoint))
             .await?;
         tracing::debug!(?endpoint, path = url.path(), "trade request");
         // On a transport error the permit is dropped unfinished: the endpoint is free again.
@@ -365,6 +339,16 @@ fn api_url(segments: &[&str]) -> Url {
     url
 }
 
+/// The page of a search or an exchange on the trade site, for the browser.
+pub fn site_url(exchange: bool, league: &str, query_id: &str) -> Url {
+    let kind = if exchange { "exchange" } else { "search" };
+    let mut url = Url::parse(SITE).expect("valid base URL");
+    url.path_segments_mut()
+        .expect("base URL has a path")
+        .extend(["trade2", kind, "poe2", league, query_id]);
+    url
+}
+
 fn json(value: &impl Serialize) -> Vec<u8> {
     serde_json::to_vec(value).expect("request types serialize")
 }
@@ -429,14 +413,14 @@ mod tests {
     async fn fetch_reads_listings_and_leaves_out_gone_ones() {
         let recorded = include_str!("../../tests/fixtures/trade/fetch.json");
         let mut body: serde_json::Value = serde_json::from_str(recorded).unwrap();
-        body["result"]
-            .as_array_mut()
-            .unwrap()
-            .insert(1, serde_json::Value::Null);
+        // One listing gone since the search, and one that is not a listing.
+        let result = body["result"].as_array_mut().unwrap();
+        result.insert(1, serde_json::Value::Null);
+        result.insert(3, serde_json::json!({ "id": 5 }));
         let replay = Replay::default().answer(200, &[], &body.to_string());
         let client = client(replay);
         let ids: Vec<String> = (0..12).map(|i| format!("id{i}")).collect();
-        let listings = client.fetch("Q1", &ids, None).await.unwrap();
+        let listings = client.fetch("Q1", &ids).await.unwrap();
         assert_eq!(listings.len(), 21);
         let first = &listings[0];
         assert_eq!(first.account, "Seller01#0001");
@@ -574,12 +558,7 @@ mod tests {
         assert_eq!(search.result.len(), 50);
         let mut listings = Vec::new();
         for page in search.result.chunks(FETCH_PAGE).take(2) {
-            listings.extend(
-                client
-                    .fetch(&search.id, page, Some(SEARCH_WAIT_LIMIT))
-                    .await
-                    .unwrap(),
-            );
+            listings.extend(client.fetch(&search.id, page).await.unwrap());
         }
         assert_eq!(listings.len(), 20);
         assert!(listings.iter().all(|l| l.account.starts_with("Seller")));

@@ -35,7 +35,7 @@ url = "2"
 percent-encoding = "2"
 # RFC 3339 times: `generatedAt` in the price service's index, and the check log.
 humantime = "2"
-# Temporary folders for the price service's file tests.
+# Temporary folders for file tests.
 tempfile = "3"
 toml = "1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

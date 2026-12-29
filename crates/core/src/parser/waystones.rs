@@ -46,7 +46,7 @@ pub fn waystone(section: &[&str], state: &mut ParseState) -> Outcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::data::{BaseType, GameData, MapInfo};
+    use crate::data::{BaseType, MapInfo};
     use crate::fixture_items::*;
     use crate::parser::sections;
     use std::borrow::Cow;
@@ -54,9 +54,9 @@ mod tests {
     // From EE2 specs/Parser/mapParser.test.ts ("parseMap": tier and properties).
     #[test]
     fn waystone_sections() {
-        let data = GameData::from_ndjson("", "").unwrap();
+        let data = &*crate::test_support::EMPTY;
         for fixture in [&RARE_MAP, &RARE_MAP_FAKE_ALL_PROPS, &MAP8_MOD] {
-            let mut state = ParseState::new(&data);
+            let mut state = ParseState::new(data);
             state.item.base = Cow::Owned(BaseType {
                 map: Some(MapInfo {
                     tier: fixture.waystone_tier.map(|t| t as u8),
@@ -80,8 +80,8 @@ mod tests {
 
     #[test]
     fn reads_the_trade_site_s_copy_without_a_monster_level() {
-        let data = GameData::from_ndjson("", "").unwrap();
-        let mut state = ParseState::new(&data);
+        let data = &*crate::test_support::EMPTY;
+        let mut state = ParseState::new(data);
         state.item.base = Cow::Owned(BaseType {
             map: Some(MapInfo { tier: Some(14) }),
             ..BaseType::NONE
@@ -103,8 +103,8 @@ mod tests {
 
     #[test]
     fn items_without_a_tier_are_no_waystones() {
-        let data = GameData::from_ndjson("", "").unwrap();
-        let mut state = ParseState::new(&data);
+        let data = &*crate::test_support::EMPTY;
+        let mut state = ParseState::new(data);
         let sections = sections::split(RARE_MAP.text);
         assert_eq!(waystone(&sections[1], &mut state), Outcome::Skipped);
         assert_eq!(state.item.waystone, None);

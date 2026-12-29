@@ -4,7 +4,7 @@ mod clipboard;
 mod ipc;
 mod overlay;
 
-pub use overlay::{Overlay, OverlayWake};
+pub use overlay::{DrawPanel, Overlay, OverlayWake, PanelId};
 
 use crate::{Platform, PlatformError, Rect};
 

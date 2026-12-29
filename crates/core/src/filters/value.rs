@@ -63,7 +63,7 @@ pub const VALUABLE_STATS: [&str; 46] = [
 ];
 
 /// The damage, speed and critical hit modifiers of a jewel, besides [`VALUABLE_STATS`].
-pub const VALUABLE_JEWEL_STATS: [&str; 30] = [
+const VALUABLE_JEWEL_STATS: [&str; 30] = [
     "#% increased Attack Damage",
     "#% increased Global Physical Damage",
     "#% increased Melee Damage",
@@ -142,10 +142,7 @@ fn valuable(filter: &StatFilter, item: &Item) -> bool {
 /// A shown filter that a modifier of the best tier adds to.
 fn best_tier(filter: &StatFilter, item: &Item) -> bool {
     filter.view.hidden.is_none()
-        && filter.view.sources.iter().any(|s| {
-            item.source_modifier(s)
-                .is_some_and(|m| m.info.tier == Some(1))
-        })
+        && item.any_modifier(&filter.view.sources, |m| m.info.tier == Some(1))
 }
 
 /// The total of an attribute that one modifier of the best tier gives a rare ring. Two modifiers would leave too few
@@ -164,7 +161,7 @@ fn best_ring_attribute(filter: &StatFilter, item: &Item) -> bool {
 }
 
 /// A magic item whose item level lets it roll nearly every modifier, so buyers craft on it.
-pub fn magic_crafting_base(item: &Item) -> bool {
+fn magic_crafting_base(item: &Item) -> bool {
     item.rarity == Some(Rarity::Magic)
         && item.is_modifiable()
         && max_useful_item_level(item.category)
@@ -314,10 +311,9 @@ mod tests {
     // Ported from Kalandra renderer/specs/web/price-check/filters/value-filters.test.ts @ 32381f70 (AGPL-3.0).
     use super::*;
     use crate::filters::model::FilterOptions;
-    use crate::filters::test_support::{DATA, parse};
     use crate::fixture_items::WAND_RARE_ITEM;
     use crate::fixture_kalandra::*;
-    use crate::trade::query::{QueryRefs, TradeOptions, build_search};
+    use crate::test_support::{DATA, parse};
 
     const PHYSICAL: &str = "Adds # to # Physical Damage to Attacks";
     const CRIT_BONUS: &str = "#% increased Critical Damage Bonus";
@@ -361,14 +357,7 @@ mod tests {
 
     fn default_search_of(item: &Item, smart: bool) -> DefaultSearch {
         let preset = active(item, smart);
-        let refs = QueryRefs::new(&DATA).unwrap();
-        let request = build_search(
-            &preset.item,
-            &preset.stats,
-            &TradeOptions { collapse: false },
-            &refs,
-        )
-        .unwrap();
+        let request = crate::test_support::search(&preset);
         let types = request.query.filters.type_filters.filters;
         DefaultSearch {
             ticked: preset
@@ -811,13 +800,7 @@ mod tests {
     #[test]
     fn searches_a_rare_waystone_by_its_bonuses_and_not_by_its_revives_or_modifiers() {
         let preset = active(&parse(MAP_8_MOD_DROP_CHANCE), true);
-        let request = build_search(
-            &preset.item,
-            &preset.stats,
-            &TradeOptions { collapse: false },
-            &QueryRefs::new(&DATA).unwrap(),
-        )
-        .unwrap();
+        let request = crate::test_support::search(&preset);
         let ticked: Vec<_> = preset
             .stats
             .iter()

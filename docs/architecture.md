@@ -38,7 +38,8 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 
 - **Main thread:** the Wayland event loop and egui. Redraws only on input, a message or a frame egui asks for, never
   on a timer. A reader thread waits on the Wayland socket and wakes it *(M0)*.
-- **Worker thread:** a tokio runtime for HTTP, the socket listener and the price-file refresh.
+- **Worker thread:** a tokio runtime for HTTP, the stash job and the price-file refresh.
+- **Socket thread:** reads one request per connection; a client that sends nothing is dropped after a second.
 - **Between them:** channels. A message to the UI wakes the event loop.
 
 ## Platform layer
@@ -62,9 +63,10 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
   socket; on Windows the daemon registers the key itself (`RegisterHotKey`). M6 adds a `watch_hotkey` method and keeps
   the socket for Linux only.
 - The daemon drives `hyprland::Overlay` directly and owns the event loop (`recv` on a channel). winit owns the main
-  thread instead and wakes through an `EventLoopProxy`. M6 extracts an overlay trait (`show`, `hide`, `redraw`,
-  `resize`, `is_visible`, `repaint_after`) and lets the host call the daemon's event handler; the handler itself
-  (`Daemon::handle`) does not depend on the loop.
+  thread instead and wakes through an `EventLoopProxy`. M6 extracts an overlay trait (`add_focused`,
+  `add_click_through`, and per panel `show`, `hide`, `redraw`, `resize`, `is_visible`; `repaint_after` and
+  `repaint_due` for all) and lets the host call the daemon's event handler; the handler itself (`Daemon::handle`)
+  does not depend on the loop.
 - Focus: the panel takes keyboard focus while shown, for Escape, Enter and the min/max fields. The M6 plan's "no
   activation" window would lose those; it must activate on show or on a click in the panel.
 - Coordinates: `Rect` is relative to the game's output here; Win32 gives virtual-screen coordinates. Placement only
@@ -76,9 +78,12 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 - **Overlay host:** our own, on smithay-client-toolkit and egui-wgpu ([decision 29](decisions.md)), in
   `og-platform::hyprland::overlay`. It replaced `wayapp` 0.4.1, which had no GPU choice, made a GPU device per panel
   (50–100 ms), panicked on errors and needed a configure workaround.
-  - one panel and GPU device for the daemon's life; hiding attaches a null buffer (unmap), showing draws once the
-    compositor has configured the surface again;
-  - a reader thread waits on the Wayland socket and wakes the main loop, which reads and dispatches the events;
+  - one connection, reader thread and GPU device for the daemon's life, shared by its panels (the price check and
+    the stash marks); hiding attaches a null buffer (unmap), showing draws once the compositor has configured the
+    surface again;
+  - a reader thread waits on the Wayland socket and wakes the main loop, which reads and dispatches the events; a
+    lost connection ends the daemon, and its service starts it again;
+  - egui gets the real time of each frame: frames come with events, not at a steady rate;
   - the low-power adapter: Intel iGPU on umbu, the only GPU on ruden. No per-machine setting;
   - a non-sRGB surface format, as egui expects;
   - first show about 145 ms, later shows 1–2 ms.
@@ -92,7 +97,7 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
   - The game puts the text on the clipboard 17–33 ms after the keys.
 - **Clipboard:** `wl-clipboard-rs` over data-control. Read the text, write a marker, press the keys, poll every 16 ms
   for up to 500 ms for text starting with `Item Class: ` or `Rarity: `, then put the old text back (or clear). Non-text
-  content is not restored yet.
+  content and text over 16 MiB are not restored.
 - **Measurements on umbu** (daemon idle after a few checks):
   - idle CPU: 0 ticks in 60 s;
   - memory on the NVIDIA dGPU (wgpu's default adapter): 148 MB RSS, of which 113 MB are mapped driver libraries;
@@ -125,7 +130,12 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
   - Our own budget comes on top (`budget_requests` in `budget_seconds`, 20 in 180 by default, 0 for none): every
     request counts, across endpoints and restarts, and a search needs room for its first page too
     ([decision 38](decisions.md)). A refusal logs how many requests we had sent.
-  - It keeps its state across price checks and across daemon restarts.
+  - A search waits for the limits of its listings too: without room to fetch its first page it is not sent
+    ([decision 46](decisions.md)).
+  - It keeps its state across price checks and across daemon restarts. Its clock follows the system's again after
+    the machine slept.
+  - What the site reports is untrusted: a `Retry-After` or restriction counts for a day at most, a hit count up to
+    1,000.
   - A `Retry-After` that names no policy (a block at the site's edge: 600 s seen on 2026-12-28) holds back every
     request. Each 429 is logged with its rate-limit headers.
 - The User-Agent names the tool, its version and the repository URL as contact.
@@ -189,11 +199,12 @@ folder = false      # the tab is in a folder
 trash_below = "1 c" # div, ex or c
 ```
 
-- **Reading** (`crates/app/src/stash.rs`): every 30 minutes while the game is focused, and on the key when the last read
-  is over 5 minutes old, and once more 2 minutes after the game closes. A search returns 50 of the account's unpriced
+- **Reading** (`crates/app/src/stash.rs`, with the timing in `stash/schedule.rs` and the tab in `stash/tab.rs`): every
+  30 minutes while the game is focused, and on the key when the last read is over 5 minutes old, and once more 2
+  minutes after the game closes. A search returns 50 of the account's unpriced
   listings, over all public tabs: the newest first, then the oldest, then by kind until all are found (listings of the
   same time come in any order, so the first two overlap after a tab is renamed). Then only the listings not known yet
-  are fetched; all of them again every 2 hours, to find items that moved.
+  are fetched; all of them again every 2 hours, also across restarts, to find items that moved.
 - **Pricing:** newest first, one search and one or two pages each: about 80 s an item at the pace below. The price is
   meant to sell within a day: the cheapest instant buyout, without one or two sellers far below the rest,
   and 25% less when it has been up for a day ([decision 42](decisions.md)). Fewer than three sellers give a mark
@@ -310,12 +321,19 @@ from a newer upstream commit starts by reading this list.
   and Forbidden Tome.
 - A logbook's faction line only marks an area section; EE2 adds it as a modifier and then removes it.
 - Runes are identified only for 12 rune stats or fewer (the search tries every subset); EE2 has no limit.
+- A rune's effects count only on the item's own category, and each line of a rune has its own values; the data gives
+  every line the values of all the rune's lines, which EE2 searches as they are. EE2 so never finds a Mind rune (nine
+  effects share its mana stat, one over the search's limit of eight options) and takes a rune for another that
+  lists the same number on any line.
+- A rune with several lines, socketed more than once, is found as that many of it; EE2 finds one rune per line.
+  Equal values are one option of the value search.
 - The rune value search returns nothing when no sum fits. A branch past the depth limit (7 runes) fails on its own;
   in EE2 it returns an empty list, which beats every real result and empties the whole search. Repeated options are
   tried once.
 - A rune stat without a rune trade id, or a value no rune matches, is skipped; EE2 throws.
-- A mirrored or sanctified item without a sockets line gets no empty sockets: those flags are read before the
-  sockets. EE2 reads them after, so such items get the sockets currency could add.
+- A mirrored or sanctified item gets no sockets beyond those it has, with or without a sockets line: those flags are
+  read before the sockets. EE2 reads them after, and counts the sockets currency could add unless the item is
+  corrupted.
 - `trivial-merge` groups merge trade ids into a copy of the stat; EE2 merges into the shared data stat, so its ids
   pile up across parses.
 - Magic names test the trade site's item list for a run of words; EE2 builds a stand-in record with a fake
@@ -330,6 +348,8 @@ from a newer upstream commit starts by reading this list.
   2026-12-27); EE2 needs the `Monster Level:` line first.
 - Not ported: PoE 1 steps (influences, synthesised, talisman tier, heist, Atzoatl, Mirrored Tablet, coffin, sentinel,
   blight, metamorph, beasts, divination cards, voidstones), the corpse level, performance marks.
+- Not ported: the steps that only take a section out (a caster weapon's quality, flask charges, jewellery quality,
+  charm slots, spirit, a jewel's radius). No later step reads those sections; their quality is read by its own step.
 - EE2's fixtures carry wrong expected values EE2 never checks; the Rust tests list them
   (`UPSTREAM_FIXTURE_ERRORS` in `parser.rs`).
 
@@ -349,7 +369,13 @@ Filters (M2):
 - Non-finite property rolls (a −100% increase) drop the filter; EE2 sends `NaN` as `null`.
 - Elemental and physical DPS count as a low share when the weapon has no DPS; EE2 divides by zero and, since
   comparisons with `NaN` are false, turns them on.
-- Empty modifier counts stop at 0.
+- Empty modifier counts stop at 0. The slots a stat adds or takes count from the item's stats, a rune's included;
+  EE2 reads them from the filters built so far, which the exact presets build without the runes.
+- Rolls and ranges are rounded from the decimal value they stand for: 1.15 stays 1.15, and a roll at its own decimal
+  places is its own bound. EE2 rounds the binary product, so 1.15 becomes 1.14 and an exact 1, rounded up, 2 (owner,
+  2026-12-28).
+- Choosing one element for the elemental DPS searches from that element's own DPS; EE2 keeps the minimum of all
+  elements together (owner, 2026-12-28).
 - Physical DPS under 67% of the total is off but shown, and hidden only under 15%, as elemental DPS; EE2 hides it
   under 67%.
 - Reload time counts `#% increased Reload speed` (Kalandra's fix).
@@ -388,6 +414,8 @@ Query and search (M2):
   would wait more than 1.5 s for the rate limits is refused; EE2 queues it.
 - A filter whose stat has no trade id for its type is shown but left out of the search (logged at debug); EE2 reads
   `tradeId[0]` of an empty list and throws.
+- A second page that fails for any reason leaves the first standing; a listing that does not read is left out of its
+  page. A search or exchange id with unexpected characters is an error.
 - A radius jewel's ring stat without a roll range is searched as `id|option`; EE2 asserts the range and throws.
 - Trarthan Cannon gets no relaxed search; EE2's relaxed search for it names the same base, so the request is the same.
 - The attribute rule that hides the smallest total skips a top total of 0; EE2 divides by it.
@@ -429,6 +457,8 @@ Prices (M3):
 - The price service URL is a config key, an https folder without a query; Kalandra hard-codes its host.
 - Of two lines with one name, the first with a usable price wins; Kalandra's text search takes the first line,
   priced or not.
+- A run whose file the app would refuse (no usable rate, not in divines), or without one currency price, fails and
+  last hour's file stays; Kalandra writes it.
 - The price service prices one league (`--league`) and runs once (decision 33): no league list, schedule loop,
   ETag cache, last-good-copy fallback, history, or count of 5xx in a row. Any failed request, a 429 included, fails
   the run (non-zero exit) and last hour's file stays; `Retry-After` is only logged, and the hourly timer is the wait.

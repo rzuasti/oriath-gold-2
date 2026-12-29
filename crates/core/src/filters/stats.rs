@@ -1,27 +1,22 @@
 // Ported from Exiled Exchange 2 renderer/src/web/price-check/filters/create-stat-filters.ts,
 // pseudo/missing-fractured-rules.ts and pseudo/utils.ts (findAndResolveByRef, statToNotFilter) @ a025aebe (MIT).
-//! Stat filters: one per stat of the item, with the exact and default selections and their final rules.
+//! The stat filters of a preset: one per stat of the item, with the exact and default selections and their final
+//! rules.
 
-use super::anointments;
-use super::common::{explicit_modifier_count, max_useful_item_level};
+use super::common::max_useful_item_level;
+use super::empty_slots::empty_modifier_filter;
 use super::model::{
-    Extra, FilterOptions, FilterRoll, FilterTag, HideReason, InternalId, Range, Slot, SlotCounts,
-    StatFilter, StatSearch, StatView, Target,
+    FilterOptions, FilterTag, HideReason, InternalId, StatFilter, StatSearch, StatView, Target,
 };
-use super::roll::{RangeRule, ranged};
-use super::{properties, pseudo, value, waystones};
-use crate::data::{Better, Decimals, GameData, Stat};
-use crate::item::{
-    Generation, Item, ItemCategory, ModifierType, Rarity, StatSource, stat_sources_total,
-};
+use super::stat::{not_filter, stat_filter};
+use super::{anointments, properties, pseudo, value, waystones};
+use crate::data::{GameData, Stat};
+use crate::item::{Item, ItemCategory, Modifier, ModifierType, Rarity, StatSource};
+use crate::names::items::TRARTHAN_CANNON;
+use crate::names::stats::USES_REMAINING;
 
-const USES_REMAINING: &str = "# uses remaining";
-const CHARM_SLOTS: &str = "Has # Charm Slot";
 const JEWEL_SOCKET_RUNE: &str = "Destroys all Augment Sockets on the item to create a Jewel Socket";
 const NOT_CANNON: &str = "Cannot load or fire Ammunition";
-const CANNON: &str = "Trarthan Cannon";
-const MORE_PREFIXES: &str = "# Prefix Modifier allowed";
-const MORE_SUFFIXES: &str = "# Suffix Modifier allowed";
 
 /// A stat summed over sources, as the filters see it: steps re-type it or keep some of its sources.
 #[derive(Debug, Clone)]
@@ -140,34 +135,22 @@ pub fn exact_stat_filters(item: &Item, data: &GameData, stat_range: u32) -> Vec<
         if tablet {
             filter.search.enabled = true;
         } else if tag == FilterTag::Explicit {
-            filter.search.enabled = filter.view.sources.iter().any(|s| {
-                item.source_modifier(s)
-                    .and_then(|m| m.info.tier)
-                    .is_some_and(|tier| tier <= 2)
-            });
+            let top_tier = |m: &Modifier| m.info.tier.is_some_and(|tier| tier <= 2);
+            filter.search.enabled = item.any_modifier(&filter.view.sources, top_tier);
         } else if matches!(tag, FilterTag::Desecrated | FilterTag::Crafted) {
             filter.search.enabled = false;
         } else if tag != FilterTag::Property {
             filter.search.enabled = true;
         }
         if filter.view.stat_ref == USES_REMAINING
-            && let Some(roll) = &mut filter.view.roll
+            && let Some(roll) = filter.view.roll
         {
             filter.search.min = Some(roll.value);
-            roll.default = Range {
-                min: roll.value,
-                max: roll.value,
-            };
         }
     }
 
     // Fractured, but no modifier says which: search the explicits as fractured.
-    if item.fractured
-        && !ctx
-            .filters
-            .iter()
-            .any(|f| f.view.tag == FilterTag::Fractured)
-    {
+    if item.fractured {
         let explicits: Vec<_> = item_stats(item)
             .filter(|calc| calc.mod_type == ModifierType::Explicit)
             .map(|calc| stat_filter(&calc, range, item, false))
@@ -175,9 +158,7 @@ pub fn exact_stat_filters(item: &Item, data: &GameData, stat_range: u32) -> Vec<
         missing_fractured(&mut ctx.filters, explicits);
     }
 
-    if let Some(filter) = empty_modifier_filter(&ctx, true) {
-        ctx.filters.push(filter);
-    }
+    ctx.filters.extend(empty_modifier_filter(item, true));
 
     match item.category {
         Some(ItemCategory::Flask) => flask_rules(&mut ctx.filters),
@@ -189,7 +170,7 @@ pub fn exact_stat_filters(item: &Item, data: &GameData, stat_range: u32) -> Vec<
 }
 
 /// Copies of the explicit filters, tagged fractured; they keep their explicit trade ids.
-pub fn missing_fractured(filters: &mut Vec<StatFilter>, explicits: Vec<StatFilter>) {
+fn missing_fractured(filters: &mut Vec<StatFilter>, explicits: Vec<StatFilter>) {
     if filters.iter().any(|f| f.view.tag == FilterTag::Fractured) {
         return;
     }
@@ -210,12 +191,7 @@ pub fn default_stat_filters(
     data: &GameData,
     options: &FilterOptions,
 ) -> Vec<StatFilter> {
-    let stat_range = options.stat_range;
-    let range = if item.rarity == Some(Rarity::Normal) {
-        100
-    } else {
-        stat_range
-    } as f64;
+    let range = options.stat_range as f64;
     // Fractured, desecrated and crafted stats are searched as explicit when the trade site lists them so.
     let searched_as_explicit = |calc: &Calc| {
         matches!(
@@ -301,9 +277,7 @@ fn final_tweaks(ctx: &mut Context) {
     {
         hide_runes(&mut ctx.filters);
     }
-    if let Some(filter) = empty_modifier_filter(ctx, false) {
-        ctx.filters.push(filter);
-    }
+    ctx.filters.extend(empty_modifier_filter(item, false));
     if matches!(
         item.category,
         Some(ItemCategory::Amulet | ItemCategory::Ring)
@@ -353,7 +327,7 @@ fn final_tweaks(ctx: &mut Context) {
             .push(magic_rarity_filter(Some(HideReason::LowItemLevel)));
     }
 
-    if item.rarity == Some(Rarity::Unique) || item.category == Some(ItemCategory::Relic) {
+    if item.rarity == Some(Rarity::Unique) {
         let visible = ctx
             .filters
             .iter()
@@ -368,30 +342,11 @@ fn final_tweaks(ctx: &mut Context) {
 /// Searches magic items only: turned off and hidden when `hidden` says why.
 pub fn magic_rarity_filter(hidden: Option<HideReason>) -> StatFilter {
     StatFilter {
-        search: search(Target::Internal(InternalId::MagicRarity), hidden.is_none()),
+        search: StatSearch::new(Target::Internal(InternalId::MagicRarity), hidden.is_none()),
         view: StatView {
-            stat_ref: "Rarity: Magic".into(),
-            text: "Rarity: Magic".into(),
-            tag: FilterTag::Pseudo,
             hidden,
-            roll: None,
-            sources: Vec::new(),
-            oils: None,
+            ..StatView::new("Rarity: Magic", "Rarity: Magic", FilterTag::Pseudo)
         },
-    }
-}
-
-/// A search part with nothing but a target.
-pub fn search(target: Target, enabled: bool) -> StatSearch {
-    StatSearch {
-        target,
-        option: None,
-        min: None,
-        max: None,
-        invert: false,
-        not: false,
-        enabled,
-        extra: None,
     }
 }
 
@@ -424,10 +379,10 @@ fn hide_runes(filters: &mut [StatFilter]) {
 
 /// Crossbows other than cannons search crossbows that are not cannons.
 fn crossbow_rule(ctx: &mut Context, exact: bool) {
-    if ctx.item.base.ref_name == CANNON {
+    if ctx.item.base.ref_name == TRARTHAN_CANNON {
         return;
     }
-    let Some(stat) = find_by_ref(ctx.data, NOT_CANNON, ModifierType::Implicit) else {
+    let Some(stat) = ctx.data.stat_of_type(NOT_CANNON, ModifierType::Implicit) else {
         tracing::debug!(stat = NOT_CANNON, "stat missing; no cannon filter");
         return;
     };
@@ -438,370 +393,12 @@ fn crossbow_rule(ctx: &mut Context, exact: bool) {
     ctx.filters.push(filter);
 }
 
-/// The single stat with this ref, when it has trade ids of this type.
-pub fn find_by_ref<'d>(
-    data: &'d GameData,
-    stat_ref: &str,
-    mod_type: ModifierType,
-) -> Option<&'d Stat> {
-    data.stat_entry_by_ref(stat_ref)?
-        .stats()
-        .iter()
-        .find(|stat| stat.stat_ref == stat_ref && stat.trade.ids.contains_key(&mod_type))
-}
-
-/// A filter that listings must not have this stat.
-fn not_filter(stat: &Stat, mod_type: ModifierType) -> StatFilter {
-    let text = stat
-        .matchers
-        .iter()
-        .find(|m| !m.negate)
-        .or(stat.matchers.first())
-        .map_or_else(|| stat.stat_ref.clone(), |m| m.string.clone());
-    StatFilter {
-        search: StatSearch {
-            not: true,
-            ..search(Target::Stat(trade_ids(stat, mod_type)), true)
-        },
-        view: StatView {
-            stat_ref: stat.stat_ref.clone(),
-            text,
-            tag: FilterTag::Not,
-            hidden: None,
-            roll: None,
-            sources: Vec::new(),
-            oils: None,
-        },
-    }
-}
-
-fn trade_ids(stat: &Stat, mod_type: ModifierType) -> Vec<String> {
-    stat.trade.ids.get(&mod_type).cloned().unwrap_or_default()
-}
-
-/// The filter of one stat. `enabled` holds unless a rule decides otherwise.
-pub fn stat_filter(calc: &Calc, percent: f64, item: &Item, enabled: bool) -> StatFilter {
-    let Calc {
-        stat,
-        mod_type,
-        sources,
-    } = calc;
-    let roll = stat_sources_total(sources);
-    let (text, negate) = item.translate_stat(stat, roll.as_ref());
-    let first_source = sources.first();
-    let option = stat.trade.option;
-
-    let mut filter = StatFilter {
-        search: search(Target::Stat(trade_ids(stat, *mod_type)), enabled),
-        view: StatView {
-            stat_ref: stat.stat_ref.clone(),
-            text,
-            tag: FilterTag::from(*mod_type),
-            hidden: None,
-            roll: None,
-            sources: sources.clone(),
-            oils: anointments::decode_oils(calc, item),
-        },
-    };
-    if option {
-        filter.search.enabled = true;
-        filter.search.option = first_source.and_then(|s| s.contributes?.option);
-        filter.view.tag = if *mod_type == ModifierType::Enchant {
-            FilterTag::Enchant
-        } else {
-            FilterTag::Variant
-        };
-        if let Some(roll) = roll
-            && roll.option == Some(roll.value)
-            && let Some(source) = first_source.and_then(|s| item.source_stat(s))
-        {
-            filter.view.text = source.matcher().string.clone();
-        }
-    }
-
-    let generation = |g: Generation| {
-        sources.iter().any(|s| {
-            item.source_modifier(s)
-                .is_some_and(|m| m.info.generation == Some(g))
-        })
-    };
-    let fixed = item
-        .base
-        .unique
-        .as_ref()
-        .and_then(|u| u.fixed_stats.as_ref());
-    let variant = fixed.is_some_and(|fixed| !fixed.contains(&stat.stat_ref));
-    match mod_type {
-        ModifierType::Implicit => {
-            let runemastered = item
-                .base
-                .unique
-                .as_ref()
-                .is_some_and(|u| u.base.starts_with("Runemastered"));
-            if runemastered && variant {
-                filter.view.tag = FilterTag::Variant;
-            }
-        }
-        ModifierType::Explicit => {
-            if item.rarity == Some(Rarity::Unique) && generation(Generation::Mutated) {
-                filter.view.tag = FilterTag::Mutated;
-            }
-            if variant {
-                filter.view.tag = FilterTag::Variant;
-            }
-        }
-        ModifierType::Enchant if generation(Generation::Corrupted) => {
-            filter.view.tag = FilterTag::Corrupted;
-        }
-        _ => {}
-    }
-
-    if let Some(roll) = roll
-        && !(option && roll.option == Some(roll.value))
-    {
-        let unique = item.rarity == Some(Rarity::Unique);
-        let perfect = match stat.better {
-            Better::Positive => roll.value >= roll.max,
-            Better::Negative => roll.value <= roll.min,
-            Better::Neutral => false,
-        };
-        let fractured_t1 = sources.iter().any(|s| {
-            item.source_modifier(s).is_some_and(|m| {
-                m.info.tier == Some(1) && m.info.mod_type == ModifierType::Fractured
-            })
-        });
-        let percent = if stat.stat_ref == CHARM_SLOTS {
-            0.0
-        } else {
-            roll_percent(item, percent, perfect, fractured_t1)
-        };
-
-        let rolls_decimals = sources.iter().any(|s| {
-            item.source_stat(s)
-                .is_some_and(|p| p.stat.stat_ref == stat.stat_ref && p.roll.is_some_and(|r| r.dp))
-        });
-        let dp = match stat.dp {
-            Decimals::None if rolls_decimals => Decimals::Auto,
-            dp => dp,
-        };
-        let mut ranged = ranged(
-            &roll,
-            RangeRule {
-                better: stat.better,
-                dp,
-                percent,
-                delta: unique || dp == Decimals::Places(2),
-                bounds: unique && roll.min != roll.max && stat.better != Better::Neutral,
-            },
-        );
-        ranged.invert = stat.trade.inverted;
-        if negate {
-            ranged.negate();
-        }
-        filter.search.min = ranged.min;
-        filter.search.max = ranged.max;
-        filter.search.invert = ranged.invert;
-        filter.view.roll = Some(ranged.roll);
-    }
-
-    let enchanted = sources.iter().any(|s| {
-        item.source_modifier(s)
-            .is_some_and(|m| m.info.mod_type == ModifierType::Enchant)
-    });
-    hide_constant(&mut filter, item, enchanted);
-    filter
-}
-
-/// The percent around a roll: none for rolls currency cannot change, nor for perfect rolls of items bought as
-/// they are (uniques, magic jewels and tablets, tier 1 fractured modifiers).
-pub(crate) fn roll_percent(item: &Item, percent: f64, perfect: bool, fractured_t1: bool) -> f64 {
-    let magic = item.rarity == Some(Rarity::Magic);
-    let locked = magic && (item.unmodifiable || !item.is_modifiable());
-    let as_is = item.rarity == Some(Rarity::Unique)
-        || (magic
-            && matches!(
-                item.category,
-                Some(ItemCategory::Jewel | ItemCategory::Tablet)
-            ))
-        || fractured_t1;
-    if locked || (as_is && perfect) {
-        0.0
-    } else {
-        percent
-    }
-}
-
-/// On uniques, stats every copy rolls the same are hidden. `enchanted`: a source is an enchant.
-pub fn hide_constant(filter: &mut StatFilter, item: &Item, enchanted: bool) {
-    if item.rarity != Some(Rarity::Unique) {
-        return;
-    }
-    let tag = filter.view.tag;
-    if tag == FilterTag::Implicit && item.category == Some(ItemCategory::Jewel) {
-        return;
-    }
-    let checked = matches!(tag, FilterTag::Implicit | FilterTag::Explicit)
-        || (tag == FilterTag::Pseudo && !enchanted);
-    if !checked || filter.view.stat_ref == USES_REMAINING {
-        return;
-    }
-    match &filter.view.roll {
-        None => filter.view.hidden = Some(HideReason::ConstRoll),
-        Some(roll) if roll.bounds.is_none() => {
-            filter.search.min = None;
-            filter.search.max = None;
-            filter.view.hidden = Some(HideReason::ConstRoll);
-        }
-        Some(_) => {}
-    }
-}
-
-/// The empty prefix or suffix slots of a magic or rare item that currency can still change.
-fn empty_modifier_filter(ctx: &Context, exact: bool) -> Option<StatFilter> {
-    let item = ctx.item;
-    if !item.is_modifiable()
-        || item.category == Some(ItemCategory::Map)
-        || !matches!(item.rarity, Some(Rarity::Rare | Rarity::Magic))
-    {
-        return None;
-    }
-    let count = explicit_modifier_count(item);
-    let max = max_modifiers_by_slot(
-        item,
-        ctx.filters
-            .iter()
-            .map(|f| (f.view.stat_ref.as_str(), f.view.roll.map(|r| r.value))),
-    );
-    if count.total() == max.any || count.total() == 0 {
-        return None;
-    }
-    let slot = if count.suffixes == max.suffix {
-        Slot::Prefix
-    } else if count.prefixes == max.prefix {
-        Slot::Suffix
-    } else {
-        Slot::Any
-    };
-    let counts = SlotCounts {
-        any: max.any.saturating_sub(count.total()),
-        prefix: max.prefix.saturating_sub(count.prefixes),
-        suffix: max.suffix.saturating_sub(count.suffixes),
-    };
-    let value = counts.get(slot) as f64;
-    Some(StatFilter {
-        search: StatSearch {
-            min: Some(value),
-            extra: Some(Extra::EmptyModifier { slot, counts }),
-            ..search(Target::Internal(InternalId::EmptyModifier), exact)
-        },
-        view: StatView {
-            stat_ref: "# Empty Modifier".into(),
-            text: "# Empty Modifier".into(),
-            tag: FilterTag::Pseudo,
-            hidden: (!exact).then_some(HideReason::EmptyModifier),
-            roll: Some(FilterRoll {
-                value,
-                default: Range {
-                    min: value,
-                    max: value,
-                },
-                bounds: None,
-                dp: Decimals::None,
-                negated: false,
-            }),
-            sources: Vec::new(),
-            oils: None,
-        },
-    })
-}
-
-/// Modifier slots of the item: by rarity and kind, changed by stats that allow more or fewer.
-pub fn max_modifiers_by_slot<'s>(
-    item: &Item,
-    stats: impl IntoIterator<Item = (&'s str, Option<f64>)>,
-) -> SlotCounts {
-    let base: i64 = match item.rarity {
-        Some(Rarity::Normal) => 0,
-        Some(Rarity::Magic) => 1,
-        _ => match item.category {
-            Some(ItemCategory::Jewel | ItemCategory::Tablet | ItemCategory::Relic) => 2,
-            _ => 3,
-        },
-    };
-    let (mut prefix, mut suffix) = (base, base);
-    for (stat_ref, value) in stats {
-        let value = value.unwrap_or(0.0) as i64;
-        match stat_ref {
-            MORE_PREFIXES => prefix = prefix.saturating_add(value),
-            MORE_SUFFIXES => suffix = suffix.saturating_add(value),
-            _ => {}
-        }
-    }
-    // Crafted text can claim any number of slots.
-    let slots = |n: i64| n.clamp(0, u16::MAX.into()) as u32;
-    let (prefix, suffix) = (slots(prefix), slots(suffix));
-    SlotCounts {
-        any: prefix + suffix,
-        prefix,
-        suffix,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filters::model::{Flag, PresetKind};
-    use crate::filters::test_support::{DATA, OPTIONS, add_stat, find, item, parse, preset};
-
-    // Ported from Exiled Exchange 2 renderer/specs/web/price-check/filters/create-stat-filters.test.ts @ a025aebe (MIT).
-    #[test]
-    fn modifier_slots_by_rarity() {
-        for (rarity, slots) in [(Rarity::Normal, 0), (Rarity::Magic, 1), (Rarity::Rare, 3)] {
-            let mut item = item();
-            item.rarity = Some(rarity);
-            let max = max_modifiers_by_slot(&item, []);
-            assert_eq!((max.any, max.prefix, max.suffix), (2 * slots, slots, slots));
-        }
-    }
-
-    #[test]
-    fn stats_change_the_modifier_slots() {
-        const P: &str = MORE_PREFIXES;
-        const S: &str = MORE_SUFFIXES;
-        type Case = (Rarity, &'static [(&'static str, f64)], u32, u32);
-        let cases: [Case; 20] = [
-            (Rarity::Rare, &[], 3, 3),
-            (Rarity::Rare, &[("# to all Attributes", 1.0)], 3, 3),
-            (Rarity::Magic, &[(S, 2.0)], 1, 3),
-            (Rarity::Magic, &[(P, -1.0)], 0, 1),
-            (Rarity::Rare, &[(S, 2.0)], 3, 5),
-            (Rarity::Rare, &[(S, 1.0)], 3, 4),
-            (Rarity::Rare, &[(S, -1.0)], 3, 2),
-            (Rarity::Rare, &[(S, -2.0)], 3, 1),
-            (Rarity::Rare, &[(S, -3.0)], 3, 0),
-            (Rarity::Rare, &[(P, 2.0)], 5, 3),
-            (Rarity::Rare, &[(P, 1.0)], 4, 3),
-            (Rarity::Rare, &[(P, -1.0)], 2, 3),
-            (Rarity::Rare, &[(P, -2.0)], 1, 3),
-            (Rarity::Rare, &[(P, -3.0)], 0, 3),
-            (Rarity::Rare, &[(P, 1.0), (S, 1.0)], 4, 4),
-            (Rarity::Rare, &[(P, 2.0), (S, -1.0)], 5, 2),
-            (Rarity::Rare, &[(P, -1.0), (S, 2.0)], 2, 5),
-            (Rarity::Rare, &[(P, -2.0), (S, -2.0)], 1, 1),
-            (Rarity::Rare, &[(P, -3.0), (S, 2.0)], 0, 5),
-            (Rarity::Rare, &[(S, 2.0), (S, 2.0)], 3, 7),
-        ];
-        for (i, (rarity, stats, prefix, suffix)) in cases.into_iter().enumerate() {
-            let mut item = item();
-            item.rarity = Some(rarity);
-            let max = max_modifiers_by_slot(&item, stats.iter().map(|(r, v)| (*r, Some(*v))));
-            assert_eq!(
-                (max.any, max.prefix, max.suffix),
-                (prefix + suffix, prefix, suffix),
-                "case {i}"
-            );
-        }
-    }
+    use crate::filters::model::{Extra, Flag, PresetKind, Slot, SlotCounts};
+    use crate::item::Generation;
+    use crate::test_support::{DATA, OPTIONS, add_stat, find, item, parse, preset};
 
     // Ported from Exiled Exchange 2 renderer/specs/web/price-check/filters/missing-fracture-rules.test.ts
     // @ a025aebe (MIT), with real assertions.
@@ -962,11 +559,6 @@ mod tests {
         let mut item = parse(crate::fixture_game::RARE_HELMET.text);
         item.item_level = Some(u32::MAX);
         crate::filters::presets(&item, &DATA, &OPTIONS);
-        let max = max_modifiers_by_slot(
-            &item,
-            [(MORE_PREFIXES, Some(1e30)), (MORE_SUFFIXES, Some(1e30))],
-        );
-        assert_eq!((max.prefix, max.suffix), (65535, 65535));
     }
 
     #[test]
@@ -983,7 +575,7 @@ mod tests {
         let calc = item_stats(&item).next().unwrap();
         let filter = stat_filter(&calc, 10.0, &item, false);
         let roll = filter.view.roll.unwrap();
-        assert!(roll.negated && filter.search.invert);
+        assert!(filter.search.invert);
         assert_eq!(filter.view.text, "#% reduced Movement Speed");
         assert_eq!(roll.value, 10.0);
         assert_eq!((filter.search.min, filter.search.max), (None, Some(11.0)));

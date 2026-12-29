@@ -2,17 +2,17 @@
 
 use std::rc::Rc;
 
-use og_core::trade::client::TradeError;
-use og_core::trade::transport::HttpTransport;
-
-use crate::config::{self, Config};
-use crate::pricer::{CheckError, Dirs, Pricer, load_prices};
+use crate::config::Config;
+use crate::dirs::Dirs;
+use crate::pricer::{CheckError, Pricer};
 use crate::stash::Stash;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StashError {
     #[error("no [stash] in the config")]
     NotConfigured,
+    #[error(transparent)]
+    Config(#[from] crate::config::ConfigError),
     #[error(transparent)]
     Check(#[from] CheckError),
     #[error("no runtime: {0}")]
@@ -27,16 +27,11 @@ pub fn run() -> Result<(), StashError> {
 }
 
 async fn read() -> Result<(), StashError> {
-    let config = Config::load().map_err(CheckError::from)?;
+    let config = Config::load()?;
     let settings = config.stash.clone().ok_or(StashError::NotConfigured)?;
-    let transport = HttpTransport::new()
-        .map_err(TradeError::from)
-        .map_err(CheckError::from)?;
-    let prices = load_prices(&config).await?;
-    let dirs = Dirs::from_xdg().map_err(CheckError::from)?;
-    let pricer = Pricer::new(transport, &config, prices, &dirs).await?;
-    let state = config::state_dir().map_err(CheckError::from)?;
-    let stash = Stash::new(Rc::new(pricer), settings, state).map_err(CheckError::from)?;
+    let dirs = Dirs::from_xdg()?;
+    let pricer = Pricer::from_config(&config, &dirs).await?;
+    let stash = Stash::new(Rc::new(pricer), settings, dirs.state);
     stash.read(&|_| {}).await?;
     println!("{:#}", stash.to_json());
     Ok(())

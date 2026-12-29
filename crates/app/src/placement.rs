@@ -1,4 +1,5 @@
-//! Where the panel goes over the game window.
+// Ported from Kalandra app/renderer/src/web/stash-prices/stash-grid.ts (the grid measures) @ 584d817 (AGPL-3.0).
+//! Where the panel and the stash marks go over the game window.
 
 use og_platform::Rect;
 
@@ -8,8 +9,8 @@ pub const PANEL_WIDTH: u32 = 460;
 /// Height of a panel that only shows a message.
 pub const MESSAGE_HEIGHT: u32 = 110;
 
-/// The stash grid as parts of the game's height (Kalandra app/renderer/src/web/stash-prices/stash-grid.ts @ 584d817,
-/// AGPL-3.0): its left edge, its top for a tab in a folder, one of its 12 cells, and the folder's row of tabs.
+/// The stash grid as parts of the game's height: its left edge, its top for a tab in a folder, one of its 12 cells,
+/// and the folder's row of tabs.
 const GRID_LEFT: f64 = 17.0 / 1080.0;
 const GRID_TOP: f64 = 161.0 / 1080.0;
 const GRID_CELL: f64 = 52.5 / 1080.0;

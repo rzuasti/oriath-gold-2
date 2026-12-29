@@ -3,9 +3,7 @@
 //!
 //! Generated from the upstream file; rune socket expectations added with the rune tests.
 
-#![allow(dead_code)]
-
-use og_core::item::{ItemCategory, Rarity};
+use crate::item::{ItemCategory, Rarity};
 
 /// Expected rune sockets: counts, and each socket's rune by ref name.
 pub struct Sockets {
@@ -29,7 +27,6 @@ pub struct Fixture {
     pub block: Option<u32>,
     pub drop_chance: Option<u32>,
     pub effectiveness: Option<u32>,
-    pub enchants: Option<u32>,
     pub energy_shield: Option<u32>,
     pub evasion: Option<u32>,
     pub gem_level: Option<u32>,
@@ -43,7 +40,6 @@ pub struct Fixture {
     pub quality: Option<u32>,
     pub rare_monsters: Option<u32>,
     pub revives: Option<u32>,
-    pub rolling_unique_affixes: Option<u32>,
     pub section_count: Option<u32>,
     pub skills: Option<u32>,
     pub spirit: Option<u32>,
@@ -78,7 +74,6 @@ pub const EMPTY: Fixture = Fixture {
     block: None,
     drop_chance: None,
     effectiveness: None,
-    enchants: None,
     energy_shield: None,
     evasion: None,
     gem_level: None,
@@ -92,7 +87,6 @@ pub const EMPTY: Fixture = Fixture {
     quality: None,
     rare_monsters: None,
     revives: None,
-    rolling_unique_affixes: None,
     section_count: None,
     skills: None,
     spirit: None,
@@ -180,7 +174,6 @@ pub const UNIQUE_ITEM: Fixture = Fixture {
     ref_name: Some("The Eternal Spark"),
     section_count: Some(6),
     unique_affixes: Some(5),
-    rolling_unique_affixes: Some(2),
     ..EMPTY
 };
 
@@ -485,7 +478,6 @@ pub const NEW_EXPLICIT_TYPE_DEFINITIONS: Fixture = Fixture {
     prefixes: Some(3),
     suffixes: Some(3),
     implicits: Some(1),
-    enchants: Some(1),
     ..EMPTY
 };
 
@@ -506,7 +498,6 @@ pub const ITEM_ALL_THE_MODIFIER_TYPES: Fixture = Fixture {
     ref_name: Some("Gemini Crossbow"),
     section_count: Some(11),
     implicits: Some(1),
-    enchants: Some(1),
     skills: Some(1),
     prefixes: Some(3),
     suffixes: Some(3),
@@ -662,7 +653,6 @@ pub const BLOOD_MAGIC_HELMET: Fixture = Fixture {
     ref_name: Some("Mask of the Sanguimancer"),
     section_count: Some(8),
     unique_affixes: Some(5),
-    rolling_unique_affixes: Some(5),
     rune_sockets: Some(Sockets {
         empty: 0,
         current: 1,
@@ -683,7 +673,6 @@ pub const MAGEBLOOD: Fixture = Fixture {
     ref_name: Some("Mageblood"),
     section_count: Some(6),
     unique_affixes: Some(5),
-    rolling_unique_affixes: Some(5),
     ..EMPTY
 };
 

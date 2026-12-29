@@ -232,8 +232,8 @@ mod tests {
     use serde_json::json;
 
     use super::*;
-    use crate::filters::test_support::{DATA, parse};
     use crate::item::{Generation, Item, ItemCategory, ModifierType, Rarity, UltimatumHint};
+    use crate::test_support::{DATA, parse};
 
     fn saved() -> Vec<Value> {
         [
@@ -513,18 +513,14 @@ Corrupted"
     #[test]
     fn reads_every_other_listing_as_the_base_and_level_it_lists() {
         // "Precursor Tablet" is only in the trade site's list.
-        let trade = crate::data::TradeData::from_api(
-            include_str!("../../tests/fixtures/trade/items.json"),
-            include_str!("../../tests/fixtures/trade/stats.json"),
-        )
-        .unwrap();
+        let trade = &*crate::test_support::TRADE;
         for saved in saved() {
             let (id, item) = (text(&saved["id"]), &saved["item"]);
             if id.starts_with("ae5ce7896b") {
                 continue; // The logbook.
             }
             let text_of = item_text(item).unwrap();
-            let read = crate::parser::parse(&text_of, &DATA, Some(&trade)).unwrap();
+            let read = crate::parser::parse(&text_of, &DATA, Some(trade)).unwrap();
             let name = if item["rarity"] == "Unique" {
                 &item["name"]
             } else {

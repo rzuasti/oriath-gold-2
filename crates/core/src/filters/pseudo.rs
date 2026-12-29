@@ -4,9 +4,11 @@
 
 use super::model::{HideReason, StatFilter};
 use super::roll::{RangeRule, ranged};
-use super::stats::{Calc, Context, stat_filter};
+use super::stat::stat_filter;
+use super::stats::{Calc, Context};
 use crate::data::{Better, Decimals};
 use crate::item::{Item, ModifierType, StatRoll, StatSource};
+use crate::names::stats::USES_REMAINING;
 
 /// A resistance stat and what it adds to.
 struct Resistance {
@@ -263,7 +265,7 @@ fn rules() -> Vec<Rule> {
             )
         },
         rule(
-            "# uses remaining",
+            USES_REMAINING,
             None,
             true,
             TABLET_USES.iter().map(|s| part(s)).collect(),
@@ -358,12 +360,7 @@ fn rule_sources(rule: &Rule, stats: &[Calc]) -> Vec<StatSource> {
             Some(calc.sources.iter().filter_map(move |source| {
                 let c = source.contributes?;
                 Some(StatSource {
-                    contributes: Some(StatRoll {
-                        value: c.value * part.multiplier,
-                        min: c.min * part.multiplier,
-                        max: c.max * part.multiplier,
-                        option: None,
-                    }),
+                    contributes: Some(c.map(|value| value * part.multiplier)),
                     ..*source
                 })
             }))
@@ -438,17 +435,8 @@ fn all_resistances(built: &mut Vec<(Option<Group>, StatFilter)>, ctx: &Context) 
     else {
         return;
     };
-    let zero = StatRoll {
-        value: 0.0,
-        min: 0.0,
-        max: 0.0,
-        option: None,
-    };
-    let add = |total: &mut StatRoll, c: StatRoll| {
-        total.value += c.value;
-        total.min += c.min;
-        total.max += c.max;
-    };
+    let zero = StatRoll::fixed(0.0);
+    let add = |total: &mut StatRoll, c: StatRoll| *total += c;
     let (mut all, mut elements) = (zero, [zero; 3]);
     for source in &built[index].1.view.sources {
         let (Some(stat), Some(c)) = (ctx.item.source_stat(source), source.contributes) else {
@@ -505,7 +493,7 @@ mod tests {
     // @ 32381f70 (AGPL-3.0).
     use super::*;
     use crate::filters::stats::item_stats;
-    use crate::filters::test_support::{DATA, add_stat, item};
+    use crate::test_support::{DATA, add_stat, item};
 
     const FIRE_RES: &str = "#% to Fire Resistance";
     const COLD_RES: &str = "#% to Cold Resistance";

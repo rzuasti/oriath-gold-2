@@ -131,7 +131,7 @@ fn info_line_or_default(line: &str, mod_type: ModifierType) -> ModifierInfo {
 }
 
 /// `{ Prefix Modifier "Name" (Tier: 1) — Tag, Tag — 20% Increased }`.
-pub(crate) fn info_line(line: &str, mod_type: ModifierType) -> Option<ModifierInfo> {
+fn info_line(line: &str, mod_type: ModifierType) -> Option<ModifierInfo> {
     let inner = line.strip_prefix('{')?.strip_suffix('}')?;
     let mut parts = inner.split('—').map(str::trim);
     let head = parts.next().unwrap_or_default();
@@ -322,7 +322,7 @@ mod tests {
     // From EE2 specs/Parser/modifiersParsers.test.ts ("[e2e] parseModifiers": each mod section is recognized).
     #[test]
     fn each_modifier_section_is_recognized() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         let cases: [(&Fixture, &[usize]); 9] = [
             (&MAGIC_ITEM, &[4]),
             (&RARE_ITEM, &[4]),
@@ -336,7 +336,7 @@ mod tests {
         ];
         for (fixture, indexes) in cases {
             let sections = sections::split(fixture.text);
-            let mut state = state_for(&data, fixture);
+            let mut state = state_for(data, fixture);
             for &index in indexes {
                 assert_eq!(
                     modifiers(&sections[index], &mut state),
@@ -351,7 +351,7 @@ mod tests {
     // From EE2 specs/Parser/modifiersParsers.test.ts ("[e2e] parseModifiers": each mod section adds correct count).
     #[test]
     fn each_modifier_section_adds_its_modifiers() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         let explicits = |f: &Fixture| {
             f.prefixes.unwrap_or(0) + f.suffixes.unwrap_or(0) + f.unique_affixes.unwrap_or(0)
         };
@@ -389,7 +389,7 @@ mod tests {
         ];
         for (fixture, index, count) in cases {
             let sections = sections::split(fixture.text);
-            let mut state = state_for(&data, fixture);
+            let mut state = state_for(data, fixture);
             assert_eq!(modifiers(&sections[index], &mut state), Outcome::Parsed);
             let name = format!("{} section {index}", fixture.name);
             assert_eq!(state.item.modifiers.len(), count as usize, "{name}");
@@ -411,9 +411,9 @@ mod tests {
 
     #[test]
     fn explicit_modifiers() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         let state = parse_bow_section(
-            &data,
+            data,
             "{ Fractured Prefix Modifier \"Electrocuting\" (Tier: 2) — Damage, Elemental, Lightning, Attack }
 Adds 10(1-16) to 273(239-300) Lightning Damage
 { Prefix Modifier \"Razor-sharp\" (Tier: 3) — Damage, Physical, Attack }
@@ -445,9 +445,9 @@ Gain 21(21-27) Mana per enemy killed
 
     #[test]
     fn implicit_modifiers() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         let state = parse_bow_section(
-            &data,
+            data,
             "{ Implicit Modifier — Attack }\nLoads an additional bolt\n",
         );
         assert_eq!(state.item.modifiers.len(), 1);
@@ -459,17 +459,17 @@ Gain 21(21-27) Mana per enemy killed
 
     #[test]
     fn granted_skill_modifiers() {
-        let data = GameData::embedded().unwrap();
-        let state = parse_bow_section(&data, "Grants Skill: Level 18 Cackling Companions\n");
+        let data = &*crate::test_support::DATA;
+        let state = parse_bow_section(data, "Grants Skill: Level 18 Cackling Companions\n");
         assert_eq!(state.item.modifiers.len(), 1);
         assert_eq!(state.item.modifiers[0].info.mod_type, ModifierType::Skill);
     }
 
     #[test]
     fn rune_modifiers() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         let state = parse_bow_section(
-            &data,
+            data,
             "18% increased Physical Damage (rune)\nGain 24 Mana per enemy killed (rune)\n",
         );
         assert_eq!(state.item.modifiers.len(), 1);
@@ -479,18 +479,18 @@ Gain 21(21-27) Mana per enemy killed
 
     #[test]
     fn enchant_modifiers() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         parse_bow_section(
-            &data,
+            data,
             "45% increased Elemental Damage with Attacks (enchant)\n",
         );
     }
 
     #[test]
     fn new_enchant_modifiers() {
-        let data = GameData::embedded().unwrap();
+        let data = &*crate::test_support::DATA;
         let state = parse_bow_section(
-            &data,
+            data,
             "{ Enhancement }\nAllocates Core of the Guardian — Unscalable Value\n",
         );
         assert_eq!(state.item.modifiers.len(), 1);
@@ -502,16 +502,16 @@ Gain 21(21-27) Mana per enemy killed
 
     #[test]
     fn built_in_skills_add_no_stat() {
-        let data = GameData::embedded().unwrap();
-        let state = parse_bow_section(&data, "Grants Skill: Raise Shield");
+        let data = &*crate::test_support::DATA;
+        let state = parse_bow_section(data, "Grants Skill: Raise Shield");
         assert_eq!(state.item.modifiers.len(), 1);
         assert!(state.item.modifiers[0].stats.is_empty());
     }
 
     #[test]
     fn unknown_lines_are_kept() {
-        let data = GameData::embedded().unwrap();
-        let mut state = ParseState::new(&data);
+        let data = &*crate::test_support::DATA;
+        let mut state = ParseState::new(data);
         state.item.rarity = Some(Rarity::Rare);
         let section = lines("{ Prefix Modifier \"X\" (Tier: 1) }\nNo such stat 5\n");
         assert_eq!(modifiers(&section, &mut state), Outcome::Parsed);
@@ -526,8 +526,8 @@ Gain 21(21-27) Mana per enemy killed
 
     #[test]
     fn unrevealed_modifiers_mark_the_item() {
-        let data = GameData::embedded().unwrap();
-        let mut state = ParseState::new(&data);
+        let data = &*crate::test_support::DATA;
+        let mut state = ParseState::new(data);
         state.item.rarity = Some(Rarity::Rare);
         let section = lines("{ Prefix Modifier }\nDesecrated Prefix");
         assert_eq!(modifiers(&section, &mut state), Outcome::Parsed);
@@ -537,8 +537,8 @@ Gain 21(21-27) Mana per enemy killed
 
     #[test]
     fn relic_explicits_are_sanctum_modifiers() {
-        let data = GameData::embedded().unwrap();
-        let mut state = ParseState::new(&data);
+        let data = &*crate::test_support::DATA;
+        let mut state = ParseState::new(data);
         state.item.rarity = Some(Rarity::Magic);
         state.item.category = Some(ItemCategory::Relic);
         let section = lines("{ Prefix Modifier }\n+10 to something unknown");
@@ -548,8 +548,8 @@ Gain 21(21-27) Mana per enemy killed
 
     #[test]
     fn items_without_rarity_have_no_modifiers() {
-        let data = GameData::embedded().unwrap();
-        let mut state = ParseState::new(&data);
+        let data = &*crate::test_support::DATA;
+        let mut state = ParseState::new(data);
         assert_eq!(
             modifiers(&["{ Implicit Modifier }"], &mut state),
             Outcome::NotApplicable
@@ -557,9 +557,7 @@ Gain 21(21-27) Mana per enemy killed
     }
 
     fn with_types(types: &[ModifierType]) -> ParseState<'static> {
-        static DATA: std::sync::LazyLock<GameData> =
-            std::sync::LazyLock::new(|| GameData::from_ndjson("", "").unwrap());
-        let mut state = ParseState::new(&DATA);
+        let mut state = ParseState::new(&crate::test_support::EMPTY);
         state.item.modifiers = types
             .iter()
             .map(|t| Modifier {

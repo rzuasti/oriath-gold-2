@@ -1,10 +1,13 @@
-//! The config file (`$XDG_CONFIG_HOME/oriath-gold/config.toml`) and the app's other files.
+//! The config file (`$XDG_CONFIG_HOME/oriath-gold/config.toml`), checked whole when it is read.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use og_core::prices::{Orb, Rates};
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use url::Url;
+
+use crate::dirs;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
@@ -22,14 +25,11 @@ pub enum ConfigError {
         path: PathBuf,
         source: toml::de::Error,
     },
-    #[error("price_service must be an https URL: {0}")]
-    PriceService(String),
-    #[error("stash.trash_below must be an amount of div, ex or c, such as `1 c`: {0}")]
-    TrashBelow(String),
 }
 
-/// Settings of the trade search (owner Q8: the rest is fixed to upstream defaults).
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+/// The settings: the trade search (owner Q8: the rest is fixed to upstream defaults), our request budget, the game's
+/// window and the stash tab.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
     /// Trade league, as the trade site names it.
@@ -43,9 +43,10 @@ pub struct Config {
     /// One listing per seller.
     #[serde(default = "yes")]
     pub collapse_by_account: bool,
-    /// The price service's folder of price files (https); no reference prices or estimate without it.
-    #[serde(default)]
-    pub price_service: Option<String>,
+    /// The price service's folder of price files (https, ending in `/` so file names join onto it); no reference
+    /// prices or estimate without it.
+    #[serde(default, deserialize_with = "price_service")]
+    pub price_service: Option<Url>,
     /// Requests sent to the trade site at most in `budget_seconds`, below what its edge blocks; 0 for no budget.
     #[serde(default = "default_budget_requests")]
     pub budget_requests: u32,
@@ -60,7 +61,7 @@ pub struct Config {
 }
 
 /// The stash tab to price.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StashConfig {
     /// The account with its number: `Name#1234`.
@@ -75,15 +76,19 @@ pub struct StashConfig {
     pub folder: bool,
     /// Items worth less than this are trash: an amount of `div`, `ex` or `c`.
     #[serde(default = "default_trash_below")]
-    pub trash_below: String,
+    pub trash_below: Threshold,
 }
 
-fn default_trash_below() -> String {
-    "1 c".to_owned()
+fn default_trash_below() -> Threshold {
+    Threshold {
+        amount: 1.0,
+        orb: Orb::Chaos,
+    }
 }
 
-/// An amount of one orb.
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// An amount of one orb, written as `1 c`, `2ex` or `0.5 div`.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(try_from = "String")]
 pub struct Threshold {
     amount: f64,
     orb: Orb,
@@ -101,13 +106,15 @@ impl Threshold {
     }
 }
 
-impl StashConfig {
-    pub fn trash_below(&self) -> Result<Threshold, ConfigError> {
-        let text = self.trash_below.trim();
-        let split = text
+impl TryFrom<String> for Threshold {
+    type Error = String;
+
+    fn try_from(text: String) -> Result<Self, String> {
+        let trimmed = text.trim();
+        let split = trimmed
             .find(|c: char| c.is_ascii_alphabetic())
-            .unwrap_or(text.len());
-        let (amount, orb) = text.split_at(split);
+            .unwrap_or(trimmed.len());
+        let (amount, orb) = trimmed.split_at(split);
         let orb = match orb {
             "div" => Some(Orb::Divine),
             "ex" => Some(Orb::Exalted),
@@ -116,9 +123,31 @@ impl StashConfig {
         };
         let amount = amount.trim().parse::<f64>().ok();
         match (amount.filter(|a| a.is_finite() && *a >= 0.0), orb) {
-            (Some(amount), Some(orb)) => Ok(Threshold { amount, orb }),
-            _ => Err(ConfigError::TrashBelow(self.trash_below.clone())),
+            (Some(amount), Some(orb)) => Ok(Self { amount, orb }),
+            _ => Err(format!(
+                "must be an amount of div, ex or c, such as `1 c`: {text}"
+            )),
         }
+    }
+}
+
+/// An https folder URL without a query.
+fn price_service<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Url>, D::Error> {
+    let Some(text) = Option::<String>::deserialize(deserializer)? else {
+        return Ok(None);
+    };
+    let folder = if text.ends_with('/') {
+        text.clone()
+    } else {
+        format!("{text}/")
+    };
+    match Url::parse(&folder) {
+        Ok(url) if url.scheme() == "https" && url.query().is_none() && url.fragment().is_none() => {
+            Ok(Some(url))
+        }
+        _ => Err(D::Error::custom(format!(
+            "must be an https URL without a query: {text}"
+        ))),
     }
 }
 
@@ -144,7 +173,7 @@ fn default_stat_range() -> u32 {
 
 impl Config {
     pub fn load() -> Result<Self, ConfigError> {
-        let path = dir("XDG_CONFIG_HOME", ".config")?.join("config.toml");
+        let path = dirs::config_dir()?.join("config.toml");
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -156,59 +185,14 @@ impl Config {
     }
 
     fn parse(text: &str) -> Result<Self, toml::de::Error> {
-        toml::from_str(text)
-    }
-
-    /// The price service's folder URL, ending in `/` so file names join onto it.
-    pub fn price_service(&self) -> Result<Option<Url>, ConfigError> {
-        let Some(text) = &self.price_service else {
-            return Ok(None);
-        };
-        let folder = if text.ends_with('/') {
-            text.clone()
-        } else {
-            format!("{text}/")
-        };
-        match Url::parse(&folder) {
-            Ok(url)
-                if url.scheme() == "https" && url.query().is_none() && url.fragment().is_none() =>
-            {
-                Ok(Some(url))
-            }
-            _ => Err(ConfigError::PriceService(text.clone())),
+        let config: Self = toml::from_str(text)?;
+        if config.budget_requests > 0 && config.budget_seconds == 0 {
+            return Err(toml::de::Error::custom(
+                "budget_seconds must be above 0; set budget_requests = 0 for no budget",
+            ));
         }
+        Ok(config)
     }
-}
-
-/// `$XDG_CACHE_HOME/oriath-gold`: files the app can download again.
-pub fn cache_dir() -> Result<PathBuf, ConfigError> {
-    dir("XDG_CACHE_HOME", ".cache")
-}
-
-/// `$XDG_STATE_HOME/oriath-gold`: state kept across restarts.
-pub fn state_dir() -> Result<PathBuf, ConfigError> {
-    dir("XDG_STATE_HOME", ".local/state")
-}
-
-/// `$<var>/oriath-gold`, or `$HOME/<fallback>/oriath-gold`.
-fn dir(var: &'static str, fallback: &str) -> Result<PathBuf, ConfigError> {
-    let base = match std::env::var_os(var).filter(|v| !v.is_empty()) {
-        Some(dir) => PathBuf::from(dir),
-        None => {
-            PathBuf::from(std::env::var_os("HOME").ok_or(ConfigError::NoHome(var))?).join(fallback)
-        }
-    };
-    Ok(base.join("oriath-gold"))
-}
-
-/// Writes a file whole or not at all: readers never see half of it.
-pub fn write_atomic(path: &Path, contents: &[u8]) -> std::io::Result<()> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)?;
-    }
-    let temp = path.with_extension("tmp");
-    std::fs::write(&temp, contents)?;
-    std::fs::rename(&temp, path)
 }
 
 #[cfg(test)]
@@ -240,8 +224,7 @@ mod tests {
             Config::parse(&format!(
                 "league = \"Standard\"\nprice_service = \"{text}\""
             ))
-            .unwrap()
-            .price_service()
+            .map(|config| config.price_service)
         };
         assert_eq!(
             url("https://prices.example/prices")
@@ -253,6 +236,17 @@ mod tests {
         assert!(url("http://prices.example/").is_err());
         assert!(url("https://prices.example/p?t=1").is_err());
         assert!(url("not a url").is_err());
+    }
+
+    #[test]
+    fn a_budget_needs_a_window() {
+        let budget = |requests: u32| {
+            Config::parse(&format!(
+                "league = \"Standard\"\nbudget_requests = {requests}\nbudget_seconds = 0"
+            ))
+        };
+        assert!(budget(20).is_err());
+        assert!(budget(0).is_ok());
     }
 
     #[test]
@@ -269,7 +263,7 @@ mod tests {
                 tab: "loot".into(),
                 quad: true,
                 folder: false,
-                trash_below: "1 c".into(),
+                trash_below: default_trash_below(),
             }
         );
         assert!(stash("tab = \"loot\"").is_err());
@@ -283,15 +277,7 @@ mod tests {
             chaos: 25.0,
         };
         let met = |text: &str, divines: f64| {
-            StashConfig {
-                account: String::new(),
-                tab: String::new(),
-                quad: false,
-                folder: false,
-                trash_below: text.into(),
-            }
-            .trash_below()
-            .map(|t| t.is_met_by(divines, rates))
+            Threshold::try_from(text.to_owned()).map(|t| t.is_met_by(divines, rates))
         };
         for (text, divines) in [("1 c", 0.04), ("2ex", 0.005), ("0.5 div", 0.5)] {
             assert!(met(text, divines).unwrap(), "{text}");
@@ -302,6 +288,10 @@ mod tests {
         for bad in ["", "5", "c", "-1 c", "1 orb", "nan c"] {
             assert!(met(bad, 1.0).is_err(), "{bad}");
         }
+        let stash =
+            "league = \"Standard\"\n[stash]\naccount = \"A#1\"\ntab = \"t\"\ntrash_below = ";
+        assert!(Config::parse(&format!("{stash}\"2 ex\"")).is_ok());
+        assert!(Config::parse(&format!("{stash}\"2 orbs\"")).is_err());
     }
 
     #[test]

@@ -78,7 +78,10 @@ impl GameData {
 
     /// Tables from ndjson text: one JSON record per line.
     pub fn from_ndjson(items: &str, stats: &str) -> Result<Self, DataError> {
-        let items: Vec<BaseType> = parse_lines("items.ndjson", items)?;
+        let mut items: Vec<BaseType> = parse_lines("items.ndjson", items)?;
+        for item in &mut items {
+            own_rune_values(&mut item.augment);
+        }
         let stats: Vec<StatEntry> = parse_lines("stats.ndjson", stats)?;
         Ok(Self {
             items_by_name: index_items(&items, |item| &item.name)?,
@@ -86,7 +89,7 @@ impl GameData {
             stat_by_match: index_stats(&stats, |stat| {
                 stat.matchers
                     .iter()
-                    .flat_map(|matcher| std::iter::once(&matcher.string).chain(&matcher.advanced))
+                    .flat_map(StatMatcher::strings)
                     .collect()
             })?,
             stat_by_ref: index_stats(&stats, |stat| vec![&stat.stat_ref])?,
@@ -101,6 +104,12 @@ impl GameData {
     /// Records with this display name: every base of a unique, else one record. Empty when unknown.
     pub fn items_by_name(&self, namespace: Namespace, name: &str) -> &[BaseType] {
         self.run(&self.items_by_name, namespace, name)
+    }
+
+    /// Every rune and soul core.
+    #[cfg(test)]
+    pub(crate) fn runes(&self) -> impl Iterator<Item = &BaseType> {
+        self.items.iter().filter(|item| !item.augment.is_empty())
     }
 
     /// The item the exchange names with this tag (`exalted`).
@@ -140,12 +149,15 @@ impl GameData {
 
     /// The stat with this ref and a pseudo trade id, also inside a group.
     pub fn pseudo_stat(&self, stat_ref: &str) -> Option<&Stat> {
+        self.stat_of_type(stat_ref, ModifierType::Pseudo)
+    }
+
+    /// The stat with this ref that has trade ids of this type, also inside a group.
+    pub fn stat_of_type(&self, stat_ref: &str, mod_type: ModifierType) -> Option<&Stat> {
         self.stat_entry_by_ref(stat_ref)?
             .stats()
             .iter()
-            .find(|stat| {
-                stat.stat_ref == stat_ref && stat.trade.ids.contains_key(&ModifierType::Pseudo)
-            })
+            .find(|stat| stat.stat_ref == stat_ref && stat.trade.ids.contains_key(&mod_type))
     }
 
     /// Lines in the longest matcher string: no stat spans more lines of item text.
@@ -173,9 +185,7 @@ impl GameData {
 }
 
 fn matcher_for<'s>(stat: &'s Stat, line: &str) -> Option<&'s StatMatcher> {
-    stat.matchers
-        .iter()
-        .find(|matcher| matcher.string == line || matcher.advanced.as_deref() == Some(line))
+    stat.matchers.iter().find(|matcher| matcher.matches(line))
 }
 
 fn parse_lines<T: serde::de::DeserializeOwned>(
@@ -262,10 +272,31 @@ fn max_matcher_lines(stats: &[StatEntry]) -> usize {
         .iter()
         .flat_map(StatEntry::stats)
         .flat_map(|stat| &stat.matchers)
-        .flat_map(|matcher| std::iter::once(&matcher.string).chain(&matcher.advanced))
+        .flat_map(StatMatcher::strings)
         .map(|string| string.lines().count())
         .max()
         .unwrap_or(1)
+}
+
+/// Leaves each effect its own values. The data gives every line of a rune the values of all its lines on the same
+/// categories, in the order of the lines: a line takes one value for each `#`, or one if it has none.
+fn own_rune_values(effects: &mut [RuneEffect]) {
+    let taken = |effect: &RuneEffect| effect.string.matches('#').count().max(1);
+    for index in 0..effects.len() {
+        let before = &effects[..index];
+        let same_items = |other: &&RuneEffect| other.categories == effects[index].categories;
+        let start: usize = before.iter().filter(same_items).map(taken).sum();
+        let count = taken(&effects[index]);
+        let values = &mut effects[index].values;
+        // A list of another shape: its first values.
+        let start = if start + count <= values.len() {
+            start
+        } else {
+            0
+        };
+        values.truncate(start + count);
+        values.drain(..start);
+    }
 }
 
 /// Effects of soul cores and runes that have a trade id, by that id.
@@ -293,8 +324,8 @@ fn index_runes(items: &[BaseType]) -> HashMap<String, Vec<(usize, usize)>> {
 mod tests {
     use super::*;
 
-    fn embedded() -> GameData {
-        GameData::embedded().expect("embedded data loads")
+    fn embedded() -> &'static GameData {
+        &crate::test_support::DATA
     }
 
     // From EE2 specs/data/dataLoader.test.ts: "Random stats should be present".
@@ -320,30 +351,31 @@ mod tests {
         }
     }
 
-    /// Stat refs the parser names in code exist in the data (EE2 checks its own at start and only logs).
+    /// Stat refs and item names the code names exist in the data (EE2 checks its own at start and only logs).
     #[test]
-    fn hard_coded_stat_refs_exist() {
+    fn hard_coded_names_exist() {
         let data = embedded();
-        for stat_ref in [
+        let parser_only = [
             "Grants Skill: Parry",
             "Grants Skill: Raise Shield",
             "Grants Skill: Spear Throw",
-            "Allocates #",
-            "Legacy of #",
-            "# uses remaining",
-            "Adds # to # Fire Damage",
-            "Adds # to # Cold Damage",
-            "Adds # to # Lightning Damage",
             "Blood Magic",
-        ] {
+        ];
+        for stat_ref in crate::names::stats::ALL.into_iter().chain(parser_only) {
             assert!(data.stat_entry_by_ref(stat_ref).is_some(), "{stat_ref}");
+        }
+        for name in crate::names::items::ALL {
+            let found = [Namespace::Item, Namespace::Unique]
+                .iter()
+                .any(|namespace| !data.items_by_ref(*namespace, name).is_empty());
+            assert!(found, "{name}");
         }
     }
 
     // From EE2 specs/data/dataLoader.test.ts: "should not throw with empty list", retargeted to the rune index.
     #[test]
     fn empty_tables_load() {
-        let data = GameData::from_ndjson("", "").unwrap();
+        let data = &*crate::test_support::EMPTY;
         assert_eq!(data.runes_by_trade_id("rune.stat_1").count(), 0);
         assert!(data.items_by_name(Namespace::Item, "Anything").is_empty());
     }
@@ -421,6 +453,44 @@ mod tests {
                 .any(|category| *category == ItemCategory::TowerShield)
         );
         assert!(categories.all(|category| *category != ItemCategory::Unknown));
+    }
+
+    #[test]
+    fn rune_lines_keep_their_own_values() {
+        let data = embedded();
+        let effect = |rune: &str, line: &str| {
+            let rune = &data.items_by_ref(Namespace::Item, rune)[0];
+            let effect = rune.augment.iter().find(|effect| effect.string == line);
+            effect.unwrap_or_else(|| panic!("{line}")).values.clone()
+        };
+        // One line.
+        assert_eq!(
+            effect("Greater Iron Rune", "#% increased Physical Damage"),
+            [18.0]
+        );
+        // A range.
+        assert_eq!(
+            effect("Greater Storm Rune", "Adds # to # Lightning Damage"),
+            [1.0, 30.0]
+        );
+        // Lines that share a list: 30, 30 and 10.
+        assert_eq!(effect("Rune of Foundations", "# to Armour"), [30.0]);
+        assert_eq!(
+            effect("Rune of Foundations", "# to maximum Energy Shield"),
+            [10.0]
+        );
+        // A line without a number takes a value too.
+        let line = "#% to Chaos Resistance for each Corrupted Item Equipped";
+        assert_eq!(effect("Atziri's Soul Core of Inoculation", line), [2.0]);
+        assert_eq!(
+            effect("Legacy of Erian's Cobble", "# to maximum Mana"),
+            [10.0]
+        );
+        // Every line gets as many values as it has numbers.
+        for effect in data.items.iter().flat_map(|item| &item.augment) {
+            let numbers = effect.string.matches('#').count().max(1);
+            assert_eq!(effect.values.len(), numbers, "{}", effect.string);
+        }
     }
 
     #[test]

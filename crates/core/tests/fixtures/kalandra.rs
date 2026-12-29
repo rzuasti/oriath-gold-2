@@ -1,8 +1,6 @@
 // Ported from Kalandra renderer/specs/Parser/items.ts @ 32381f70 (AGPL-3.0).
 //! Item texts Kalandra's filter tests use that EE2's fixtures lack.
 
-#![allow(dead_code)]
-
 pub const HYPNOTIC_KNUCKLE: &str = r#"Item Class: Gloves
 Rarity: Rare
 Hypnotic Knuckle

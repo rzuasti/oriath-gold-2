@@ -7,9 +7,11 @@ use std::sync::Mutex;
 use og_core::trade::transport::{Request, Response, TransportError};
 use serde_json::{Value, json};
 
+use super::schedule::{READ_AFTER_CLOSE, READ_EVERY, READ_ON_KEY};
 use super::*;
-use crate::pricer::Dirs;
-use crate::pricer::tests::{config, dirs, price_file};
+use crate::config::Threshold;
+use crate::dirs::Dirs;
+use crate::test_support::{self, TempDirs, config, dirs, price_file};
 
 /// A trade site with one account's listings, whose every other search finds the recorded helmets.
 #[derive(Default)]
@@ -82,7 +84,7 @@ impl Site {
     }
 }
 
-impl Transport for &Site {
+impl Transport for Site {
     async fn send(&self, request: Request, _: usize) -> Result<Response, TransportError> {
         let (name, body) = self.answer(&request);
         self.sent.lock().unwrap().push(name);
@@ -99,9 +101,9 @@ impl Transport for &Site {
     }
 }
 
+/// The body of a response recorded from the trade site.
 fn recorded(name: &str) -> Value {
-    let path = format!("../core/tests/fixtures/trade/recorded/{name}.json");
-    let recorded: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    let recorded: Value = serde_json::from_str(&test_support::recorded(name)).unwrap();
     recorded["response"]["body"].clone()
 }
 
@@ -119,7 +121,7 @@ fn listing(number: u32, tab: &str, item: Value) -> (String, Value) {
 }
 
 fn saved_item(index: usize) -> Value {
-    let body = include_str!("../../core/tests/fixtures/trade/fetch.json");
+    let body = include_str!("../../../core/tests/fixtures/trade/fetch.json");
     serde_json::from_str::<Value>(body).unwrap()["result"][index]["item"].clone()
 }
 
@@ -145,19 +147,26 @@ fn settings() -> StashConfig {
         tab: "loot".into(),
         quad: true,
         folder: false,
-        trash_below: "1 c".into(),
+        trash_below: threshold("1 c"),
     }
 }
 
-async fn stash<'a>(site: &'a Site, name: &str) -> Stash<&'a Site> {
-    reopened(site, &dirs(name), settings()).await
+fn threshold(text: &str) -> Threshold {
+    Threshold::try_from(text.to_owned()).unwrap()
+}
+
+/// The stash job over `site`, with the folders it writes to.
+async fn stash(site: &Site) -> (TempDirs, Stash<&Site>) {
+    let dirs = dirs();
+    let stash = reopened(site, &dirs, settings()).await;
+    (dirs, stash)
 }
 
 async fn reopened<'a>(site: &'a Site, dirs: &Dirs, settings: StashConfig) -> Stash<&'a Site> {
     let pricer = Pricer::new(site, &config(true), Some(price_file()), dirs)
         .await
         .unwrap();
-    Stash::new(Rc::new(pricer), settings, dirs.state.clone()).unwrap()
+    Stash::new(Rc::new(pricer), settings, dirs.state.clone())
 }
 
 fn kinds(marks: &StashMarks) -> Vec<MarkKind> {
@@ -171,7 +180,7 @@ async fn prices_the_items_of_the_tab_and_keeps_the_prices() {
         listing(2, "loot", rare()),
         listing(3, "other", rare()),
     ]);
-    let dirs = dirs("stash-prices");
+    let dirs = dirs();
     let stash = reopened(&site, &dirs, settings()).await;
     stash.set_focused(true);
     let published = RefCell::new(Vec::new());
@@ -203,13 +212,23 @@ async fn prices_the_items_of_the_tab_and_keeps_the_prices() {
     let log = std::fs::read_to_string(dirs.state.join("stash.jsonl")).unwrap();
     assert_eq!(log.lines().count(), 2, "one check and its search");
 
-    // A new start: read again, nothing searched again.
+    // A new start: read again, nothing fetched or searched again.
     drop(stash);
-    let pricer = Pricer::new(&site, &config(true), Some(price_file()), &dirs)
-        .await
-        .unwrap();
-    let stash = Stash::new(Rc::new(pricer), settings(), dirs.state.clone()).unwrap();
+    let stash = reopened(&site, &dirs, settings()).await;
     assert_eq!(kinds(&stash.marks()), kinds_now);
+    stash.set_focused(true);
+    stash.round(&|_| {}).await.unwrap();
+    assert_eq!(site.sent(), ["leagues", "own desc"]);
+    assert_eq!(kinds(&stash.marks()), kinds_now);
+
+    // A start long after: every listing is fetched again, to find the items that moved.
+    drop(stash);
+    let path = dirs.state.join("stash.json");
+    let mut saved: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert!(saved["read_all_at"].as_u64().unwrap() > 0);
+    saved["read_all_at"] = json!(1);
+    std::fs::write(&path, saved.to_string()).unwrap();
+    let stash = reopened(&site, &dirs, settings()).await;
     stash.set_focused(true);
     stash.round(&|_| {}).await.unwrap();
     assert_eq!(site.sent(), ["leagues", "own desc", "fetch 3"]);
@@ -222,7 +241,7 @@ async fn a_later_read_fetches_only_what_is_new() {
         listing(2, "loot", orbs(5)),
         listing(3, "other", rare()),
     ]);
-    let stash = stash(&site, "stash-new").await;
+    let (_dirs, stash) = stash(&site).await;
     stash.read(&|_| {}).await.unwrap();
     site.sent();
     {
@@ -242,7 +261,7 @@ async fn searches_the_oldest_too_when_there_are_more_than_a_search_returns() {
     let own = (1..=4).map(|n| listing(n, "loot", orbs(n))).collect();
     let mut site = Site::new(own);
     site.page = 2;
-    let stash = stash(&site, "stash-oldest").await;
+    let (_dirs, stash) = stash(&site).await;
     stash.read(&|_| {}).await.unwrap();
     assert_eq!(site.sent(), ["leagues", "own desc", "own asc", "fetch 4"]);
     assert_eq!(stash.marks().marks.len(), 4);
@@ -254,7 +273,7 @@ async fn searches_by_kind_what_both_searches_miss() {
     let own = (1..).zip(items).map(|(n, i)| listing(n, "loot", i));
     let mut site = Site::new(own.collect());
     site.page = 2;
-    let stash = stash(&site, "stash-kinds").await;
+    let (_dirs, stash) = stash(&site).await;
     stash.read(&|_| {}).await.unwrap();
     assert_eq!(
         site.sent()[1..],
@@ -279,7 +298,7 @@ async fn searches_by_kind_what_both_searches_miss() {
 #[tokio::test(start_paused = true)]
 async fn a_unique_is_searched_by_its_rolls() {
     let site = Site::new(vec![listing(1, "loot", unique())]);
-    let stash = stash(&site, "stash-unique").await;
+    let (_dirs, stash) = stash(&site).await;
     stash.set_focused(true);
     stash.round(&|_| {}).await.unwrap();
     let searches = site.searches.lock().unwrap();
@@ -290,15 +309,13 @@ async fn a_unique_is_searched_by_its_rolls() {
 #[tokio::test(start_paused = true)]
 async fn the_threshold_decides_what_is_trash() {
     let site = Site::new(vec![listing(1, "loot", orbs(20))]);
-    for (index, (trash_below, trash)) in [("0.01 div", false), ("1 div", true)]
-        .into_iter()
-        .enumerate()
-    {
+    for (trash_below, trash) in [("0.01 div", false), ("1 div", true)] {
         let settings = StashConfig {
-            trash_below: trash_below.into(),
+            trash_below: threshold(trash_below),
             ..settings()
         };
-        let stash = reopened(&site, &dirs(&format!("stash-trash-{index}")), settings).await;
+        let dirs = dirs();
+        let stash = reopened(&site, &dirs, settings).await;
         stash.read(&|_| {}).await.unwrap();
         assert_eq!(kinds(&stash.marks())[0] == MarkKind::Trash, trash);
     }
@@ -307,7 +324,7 @@ async fn the_threshold_decides_what_is_trash() {
 #[tokio::test(start_paused = true)]
 async fn names_the_tabs_that_do_have_items() {
     let site = Site::new(vec![listing(1, "other", rare())]);
-    let stash = stash(&site, "stash-empty").await;
+    let (_dirs, stash) = stash(&site).await;
     assert_eq!(stash.marks().status, "Not read yet");
     stash.read(&|_| {}).await.unwrap();
     assert_eq!(
@@ -319,7 +336,7 @@ async fn names_the_tabs_that_do_have_items() {
 #[tokio::test(start_paused = true)]
 async fn waits_while_a_price_check_is_open() {
     let site = Site::new(vec![listing(1, "loot", orbs(5))]);
-    let stash = stash(&site, "stash-paused").await;
+    let (_dirs, stash) = stash(&site).await;
     stash.set_paused(true);
     let read = async { stash.read(&|_| {}).await.unwrap() };
     let resume = async {
@@ -334,7 +351,7 @@ async fn waits_while_a_price_check_is_open() {
 #[tokio::test(start_paused = true)]
 async fn a_block_stops_it_for_longer_each_time() {
     let site = Site::new(vec![listing(1, "loot", orbs(5))]);
-    let stash = stash(&site, "stash-blocked").await;
+    let (_dirs, stash) = stash(&site).await;
     *site.blocked.lock().unwrap() = true;
     let error = stash.read(&|_| {}).await.unwrap_err();
     assert!(matches!(
@@ -351,27 +368,27 @@ async fn a_block_stops_it_for_longer_each_time() {
 #[tokio::test(start_paused = true)]
 async fn reads_when_the_game_is_focused_or_the_key_is_pressed() {
     let site = Site::new(Vec::new());
-    let stash = stash(&site, "stash-due").await;
-    assert!(!stash.due());
+    let (_dirs, stash) = stash(&site).await;
+    assert!(!stash.schedule.due());
     stash.set_focused(true);
-    assert!(stash.due());
+    assert!(stash.schedule.due());
     stash.read(&|_| {}).await.unwrap();
-    assert!(!stash.due());
+    assert!(!stash.schedule.due());
     stash.ask();
-    assert!(!stash.due(), "it was just read");
+    assert!(!stash.schedule.due(), "it was just read");
     tokio::time::advance(READ_ON_KEY).await;
-    assert!(stash.due());
+    assert!(stash.schedule.due());
     stash.read(&|_| {}).await.unwrap();
     tokio::time::advance(READ_ON_KEY).await;
-    assert!(!stash.due());
+    assert!(!stash.schedule.due());
     tokio::time::advance(READ_EVERY).await;
-    assert!(stash.due());
+    assert!(stash.schedule.due());
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_steady_stream_of_requests_keeps_the_pace() {
     let site = Site::new(vec![listing(1, "loot", orbs(5))]);
-    let stash = stash(&site, "stash-pace").await;
+    let (_dirs, stash) = stash(&site).await;
     let start = Instant::now();
     while site.sent.lock().unwrap().len() < PACE {
         stash.read(&|_| {}).await.unwrap();
@@ -384,34 +401,37 @@ async fn a_steady_stream_of_requests_keeps_the_pace() {
 #[tokio::test(start_paused = true)]
 async fn reads_once_more_after_the_game_closes() {
     let site = Site::new(Vec::new());
-    let stash = stash(&site, "stash-closed").await;
+    let (_dirs, stash) = stash(&site).await;
     stash.read(&|_| {}).await.unwrap();
     stash.set_running(false);
-    assert!(!stash.due(), "the site may not list the last items yet");
+    assert!(
+        !stash.schedule.due(),
+        "the site may not list the last items yet"
+    );
     // A read before its time, such as one under way at the close, does not count.
     stash.read(&|_| {}).await.unwrap();
     tokio::time::advance(READ_AFTER_CLOSE).await;
-    assert!(stash.due());
+    assert!(stash.schedule.due());
     stash.read(&|_| {}).await.unwrap();
     tokio::time::advance(READ_EVERY * 2).await;
-    assert!(!stash.due(), "only once");
+    assert!(!stash.schedule.due(), "only once");
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_game_that_opens_again_needs_no_last_read() {
     let site = Site::new(Vec::new());
-    let stash = stash(&site, "stash-reopened").await;
+    let (_dirs, stash) = stash(&site).await;
     stash.set_running(false);
     tokio::time::advance(READ_AFTER_CLOSE / 2).await;
     stash.set_running(true);
     tokio::time::advance(READ_AFTER_CLOSE).await;
-    assert!(!stash.due());
+    assert!(!stash.schedule.due());
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_running_job_makes_the_last_read_by_itself() {
     let site = Site::new(vec![listing(1, "loot", orbs(5))]);
-    let stash = stash(&site, "stash-last").await;
+    let (_dirs, stash) = stash(&site).await;
     let publish = |_: StashMarks| {};
     tokio::select! {
         () = stash.run(publish) => unreachable!("it runs for good"),
@@ -423,4 +443,23 @@ async fn the_running_job_makes_the_last_read_by_itself() {
         } => {}
     }
     assert_eq!(site.sent(), ["leagues", "own desc", "fetch 1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_tab_prints_as_json_without_searching_its_items() {
+    let site = Site::new(vec![
+        listing(1, "loot", rare()),
+        listing(2, "sell", orbs(5)),
+    ]);
+    let (_dirs, stash) = stash(&site).await;
+    stash.read(&|_| {}).await.unwrap();
+    let printed = stash.to_json();
+    assert_eq!(printed["tab"], "loot");
+    assert_eq!(printed["other_tabs"], json!(["sell"]));
+    assert!(printed["status"].is_string());
+    let items = printed["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1);
+    assert!(items[0]["text"].as_str().unwrap().contains("Rarity: Rare"));
+    assert_eq!(items[0]["price"], "waiting");
+    assert!(!site.sent().contains(&"search".to_owned()));
 }

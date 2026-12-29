@@ -58,7 +58,7 @@ impl<T: Transport> Transport for Recorder<T> {
             },
         });
         let text = serde_json::to_string_pretty(&fixture).expect("JSON values serialize");
-        if let Err(error) = crate::config::write_atomic(&path, text.as_bytes()) {
+        if let Err(error) = og_core::files::write_atomic(&path, text.as_bytes()) {
             tracing::warn!(%error, path = %path.display(), "cannot write the recorded response");
         }
         Ok(response)
@@ -143,6 +143,56 @@ mod tests {
         }
         assert_eq!(scrubbed.matches("Seller01#0001").count(), 2);
         assert!(scrubbed.contains("Seller02#0002") && scrubbed.contains("divine"));
+    }
+
+    #[tokio::test]
+    async fn each_request_and_its_scrubbed_answer_become_a_numbered_fixture() {
+        use og_core::trade::replay::Replay;
+
+        let dir = tempfile::tempdir().unwrap();
+        let listing =
+            r#"{"result":[{"listing":{"account":{"name":"RealName#1234"},"whisper":"hi"}}]}"#;
+        let site = Replay::default()
+            .answer(
+                200,
+                &[("Set-Cookie", "secret"), ("X-Rate-Limit-Ip", "5:10:60")],
+                listing,
+            )
+            .answer(503, &[], "<html>");
+        let recorder = Recorder::new(site, dir.path().to_owned());
+        let request = |method, body: Option<&str>| Request {
+            method,
+            url: "https://www.pathofexile.com/api/trade2/search/Standard"
+                .parse()
+                .unwrap(),
+            body: body.map(|body| body.as_bytes().to_vec()),
+        };
+        let answered = recorder.send(request(Method::Post, Some(r#"{"query":{}}"#)), 1024);
+        // The caller gets the answer as it came.
+        assert_eq!(answered.await.unwrap().body, listing.as_bytes());
+        recorder
+            .send(request(Method::Get, None), 1024)
+            .await
+            .unwrap();
+
+        let fixture = |name: &str| -> Value {
+            serde_json::from_str(&std::fs::read_to_string(dir.path().join(name)).unwrap()).unwrap()
+        };
+        let first = fixture("01.json");
+        assert_eq!(first["request"]["method"], "POST");
+        assert_eq!(first["request"]["body"], json!({ "query": {} }));
+        assert_eq!(first["response"]["status"], 200);
+        assert_eq!(
+            first["response"]["headers"],
+            json!({ "x-rate-limit-ip": "5:10:60" })
+        );
+        let account = &first["response"]["body"]["result"][0]["listing"]["account"];
+        assert_eq!(account["name"], "Seller01#0001");
+        assert!(!first.to_string().contains("whisper"));
+        let second = fixture("02.json");
+        assert_eq!(second["request"]["method"], "GET");
+        assert!(second["request"]["body"].is_null());
+        assert_eq!(second["response"]["body"], "<html>");
     }
 
     #[test]

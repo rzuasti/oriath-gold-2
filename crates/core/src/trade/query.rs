@@ -14,6 +14,7 @@ use crate::filters::model::{
 };
 use crate::filters::trials;
 use crate::item::{Item, ItemCategory, ModifierType};
+use crate::names;
 
 const UNREVEALED_COUNT: &str = "pseudo.pseudo_number_of_unrevealed_mods";
 const RING_PASSIVES: &str = "Only affects Passives in # Ring";
@@ -84,9 +85,9 @@ impl QueryRefs {
                 pseudo("# Empty Prefix Modifiers")?,
                 pseudo("# Empty Suffix Modifiers")?,
             ],
-            fire: all_ids("Adds # to # Fire Damage")?,
-            cold: all_ids("Adds # to # Cold Damage")?,
-            lightning: all_ids("Adds # to # Lightning Damage")?,
+            fire: all_ids(names::stats::ADDS_FIRE)?,
+            cold: all_ids(names::stats::ADDS_COLD)?,
+            lightning: all_ids(names::stats::ADDS_LIGHTNING)?,
             legacies: legacy
                 .matchers
                 .iter()
@@ -128,36 +129,49 @@ pub fn build_search(
     options: &TradeOptions,
     refs: &QueryRefs,
 ) -> Result<SearchRequest, QueryError> {
+    // A relaxed search names the category instead of the item.
+    let named = filters.relaxed.is_none_or(|relaxed| !relaxed.enabled);
     let mut query = Query {
         status: OptionValue::new("securable"),
-        name: None,
-        item_type: None,
+        name: filters.search.name.clone().filter(|_| named),
+        item_type: filters.search.base_type.clone().filter(|_| named),
         stats: vec![StatGroup::and()],
-        filters: Filters::default(),
+        filters: item_filters(filters, options)?,
     };
-    let f = &mut query.filters;
+    let legacies_sent = internal_filters(stats, &mut query, refs)?;
+    stat_groups(stats, &mut query, legacies_sent)?;
+    if let Some(unrevealed) = filters.unrevealed.filter(|n| n.enabled) {
+        query.filters.misc_filters.filters.veiled = Some(OptionValue::flag(true));
+        if unrevealed.value > 0 {
+            query.stats[0].filters.push(StatEntry {
+                id: UNREVEALED_COUNT.into(),
+                value: Some(Range::min(unrevealed.value.into())),
+                disabled: Some(false),
+            });
+        }
+    }
+    Ok(SearchRequest {
+        query,
+        sort: Sort::default(),
+    })
+}
+
+/// The filters on the item itself: its kind, levels, quality, sockets and flags.
+fn item_filters(filters: &ItemFilters, options: &TradeOptions) -> Result<Filters, QueryError> {
+    let mut f = Filters::default();
     if options.collapse {
         f.trade_filters.filters.collapse = Some(OptionValue::flag(true));
     }
 
-    match filters.relaxed.filter(|r| r.enabled) {
-        Some(relaxed) => {
-            let id = relaxed
-                .value
-                .trade_id()
-                .ok_or(QueryError::UnknownCategory(relaxed.value))?;
-            f.type_filters.filters.category = Some(OptionValue::new(id));
-        }
-        None => {
-            query.name = filters.search.name.clone();
-            query.item_type = filters.search.base_type.clone();
-        }
-    }
-
     let types = &mut f.type_filters.filters;
-    if filters.foil == Some(true) {
-        types.rarity = Some(OptionValue::new("uniquefoil"));
-    } else if let Some(rarity) = filters.rarity {
+    if let Some(relaxed) = filters.relaxed.filter(|r| r.enabled) {
+        let id = relaxed
+            .value
+            .trade_id()
+            .ok_or(QueryError::UnknownCategory(relaxed.value))?;
+        types.category = Some(OptionValue::new(id));
+    }
+    if let Some(rarity) = filters.rarity {
         let value = match (rarity.enabled, rarity.value) {
             (true, RarityFilter::Normal) => "normal",
             (true, RarityFilter::Magic) => "magic",
@@ -166,10 +180,7 @@ pub fn build_search(
         types.rarity = Some(OptionValue::new(value));
     }
     if let Some(level) = filters.item_level.filter(|n| n.enabled) {
-        types.ilvl = Some(Range {
-            min: Some(level.value.into()),
-            max: level.max.map(f64::from),
-        });
+        types.ilvl = Some(Range::min(level.value.into()));
     }
     if let Some(quality) = filters.quality.filter(|n| n.enabled) {
         types.quality = Some(Range::min(quality.value.into()));
@@ -216,10 +227,7 @@ pub fn build_search(
         misc.area_level.get_or_insert_with(Range::default).min = Some(min);
     }
     if let Some(level) = filters.gem_level.filter(|n| n.enabled) {
-        misc.gem_level = Some(Range {
-            min: Some(level.value.into()),
-            max: level.max.map(f64::from),
-        });
+        misc.gem_level = Some(Range::min(level.value.into()));
     }
     if let Some(unidentified) = filters.unidentified.filter(|t| t.enabled) {
         match unidentified.value {
@@ -232,7 +240,16 @@ pub fn build_search(
     misc.fractured_item = flag(filters.fractured);
     misc.mirrored = flag(filters.mirrored);
     misc.sanctified = flag(filters.sanctified);
+    Ok(f)
+}
 
+/// The filters that are no trade stat: a Mageblood's Legacies, item properties, empty slots. Says whether the
+/// Legacies were sent.
+fn internal_filters(
+    stats: &[StatFilter],
+    query: &mut Query,
+    refs: &QueryRefs,
+) -> Result<bool, QueryError> {
     let legacies: Vec<&StatFilter> = stats.iter().filter(|s| s.view.stat_ref == LEGACY).collect();
     let mut legacies_sent = false;
     for stat in stats {
@@ -244,10 +261,18 @@ pub fn build_search(
             }
             legacies_sent = true;
         } else {
-            internal_filter(stat, &mut query, refs)?;
+            internal_filter(stat, query, refs)?;
         }
     }
+    Ok(legacies_sent)
+}
 
+/// The trade stats: each in the `and` group, in the `not` group, or as a count group over its ids.
+fn stat_groups(
+    stats: &[StatFilter],
+    query: &mut Query,
+    legacies_sent: bool,
+) -> Result<(), QueryError> {
     let mut not: Option<usize> = None;
     for stat in stats {
         let Target::Stat(ids) = &stat.search.target else {
@@ -305,22 +330,7 @@ pub fn build_search(
             });
         }
     }
-
-    if let Some(unrevealed) = filters.unrevealed.filter(|n| n.enabled) {
-        query.filters.misc_filters.filters.veiled = Some(OptionValue::flag(true));
-        if unrevealed.value > 0 {
-            query.stats[0].filters.push(StatEntry {
-                id: UNREVEALED_COUNT.into(),
-                value: Some(Range::min(unrevealed.value.into())),
-                disabled: Some(false),
-            });
-        }
-    }
-
-    Ok(SearchRequest {
-        query,
-        sort: Sort::default(),
-    })
+    Ok(())
 }
 
 /// The rings a radius jewel's stat can name, from its roll's range; `None` when the filter has no range (an option
@@ -478,44 +488,69 @@ fn entry(id: &str, stat: &StatFilter) -> Result<StatEntry, QueryError> {
     })
 }
 
-/// The filters of item properties, empty slots and the like, which are not trade stats.
+/// One filter of an item property, an empty slot or the like, which is no trade stat.
 fn internal_filter(
     stat: &StatFilter,
     query: &mut Query,
     refs: &QueryRefs,
 ) -> Result<(), QueryError> {
     let search = &stat.search;
-    let disabled = Some(!search.enabled);
     if let Some(Extra::EmptyModifier { slot, .. }) = &search.extra {
-        let id = match slot {
-            Slot::Any => &refs.empty[0],
-            Slot::Prefix => &refs.empty[1],
-            Slot::Suffix => &refs.empty[2],
-        };
-        query.stats.push(StatGroup {
-            value: Some(Range {
-                min: Some(1.0),
-                max: Some(1.0),
-            }),
-            disabled,
-            filters: vec![StatEntry {
-                id: id.clone(),
-                value: Some(range(search, &stat.view.stat_ref)?),
-                disabled,
-            }],
-            ..group(GroupType::Count)
-        });
+        query.stats.push(empty_modifier_group(stat, *slot, refs)?);
     }
-
     let Target::Internal(id) = search.target else {
         return Ok(());
     };
     if !search.enabled {
         return Ok(());
     }
-    let e = &mut query.filters.equipment_filters.filters;
-    let m = &mut query.filters.map_filters.filters;
-    let slot = match id {
+    if let Some(slot) = property_slot(id, &mut query.filters) {
+        *slot = Some(range(search, &stat.view.stat_ref)?);
+    }
+    match (id, &search.extra) {
+        (InternalId::ElementalDps, Some(Extra::Elemental(elemental))) => {
+            query.stats.extend(other_elements(elemental.choice, refs));
+        }
+        (InternalId::MagicRarity, _) => {
+            query.filters.type_filters.filters.rarity = Some(OptionValue::new("magic"));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// A count of one over the empty slots of one kind, with the filter's range.
+fn empty_modifier_group(
+    stat: &StatFilter,
+    slot: Slot,
+    refs: &QueryRefs,
+) -> Result<StatGroup, QueryError> {
+    let id = match slot {
+        Slot::Any => &refs.empty[0],
+        Slot::Prefix => &refs.empty[1],
+        Slot::Suffix => &refs.empty[2],
+    };
+    let disabled = Some(!stat.search.enabled);
+    Ok(StatGroup {
+        value: Some(Range {
+            min: Some(1.0),
+            max: Some(1.0),
+        }),
+        disabled,
+        filters: vec![StatEntry {
+            id: id.clone(),
+            value: Some(range(&stat.search, &stat.view.stat_ref)?),
+            disabled,
+        }],
+        ..group(GroupType::Count)
+    })
+}
+
+/// Where the trade site takes the range of an item property; `None` for filters it takes another way.
+fn property_slot(id: InternalId, filters: &mut Filters) -> Option<&mut Option<Range>> {
+    let e = &mut filters.equipment_filters.filters;
+    let m = &mut filters.map_filters.filters;
+    match id {
         InternalId::Armour => Some(&mut e.ar),
         InternalId::Evasion => Some(&mut e.ev),
         InternalId::EnergyShield => Some(&mut e.es),
@@ -537,40 +572,26 @@ fn internal_filter(
         InternalId::EmptyModifier | InternalId::MagicRarity | InternalId::MagebloodDuplicates => {
             None
         }
+    }
+}
+
+/// Listings must have no added damage of the elements other than the one chosen.
+fn other_elements(choice: Element, refs: &QueryRefs) -> Option<StatGroup> {
+    let others: Vec<&String> = match choice {
+        Element::Any => return None,
+        Element::Fire => refs.cold.iter().chain(&refs.lightning).collect(),
+        Element::Cold => refs.fire.iter().chain(&refs.lightning).collect(),
+        Element::Lightning => refs.fire.iter().chain(&refs.cold).collect(),
     };
-    if let Some(slot) = slot {
-        *slot = Some(range(search, &stat.view.stat_ref)?);
-    }
-    match id {
-        InternalId::ElementalDps => {
-            if let Some(Extra::Elemental(elemental)) = &search.extra {
-                let others: Vec<&String> = match elemental.choice {
-                    Element::Any => Vec::new(),
-                    Element::Fire => refs.cold.iter().chain(&refs.lightning).collect(),
-                    Element::Cold => refs.fire.iter().chain(&refs.lightning).collect(),
-                    Element::Lightning => refs.fire.iter().chain(&refs.cold).collect(),
-                };
-                if !others.is_empty() {
-                    query.stats.push(StatGroup {
-                        filters: others
-                            .into_iter()
-                            .map(|id| StatEntry {
-                                id: id.clone(),
-                                value: None,
-                                disabled: None,
-                            })
-                            .collect(),
-                        ..group(GroupType::Not)
-                    });
-                }
-            }
-        }
-        InternalId::MagicRarity => {
-            query.filters.type_filters.filters.rarity = Some(OptionValue::new("magic"));
-        }
-        _ => {}
-    }
-    Ok(())
+    let filters = others.into_iter().map(|id| StatEntry {
+        id: id.clone(),
+        value: None,
+        disabled: None,
+    });
+    Some(StatGroup {
+        filters: filters.collect(),
+        ..group(GroupType::Not)
+    })
 }
 
 #[cfg(test)]
@@ -578,7 +599,7 @@ mod tests {
     use super::*;
     use crate::filters::item::item_filters;
     use crate::filters::model::PresetKind;
-    use crate::filters::test_support::{DATA, parse, preset};
+    use crate::test_support::{DATA, parse, preset};
     use serde_json::{Value, json};
 
     const OPTIONS: TradeOptions = TradeOptions { collapse: true };
@@ -796,9 +817,6 @@ mod tests {
             .unwrap();
         magic.search.enabled = true;
         assert_eq!(rarity(&preset), "magic");
-        preset.stats.retain(|f| f.view.stat_ref != "Rarity: Magic");
-        preset.item.foil = Some(true);
-        assert_eq!(rarity(&preset), "uniquefoil");
     }
 
     #[test]
@@ -811,14 +829,15 @@ mod tests {
             .iter_mut()
             .find(|f| f.search.target == Target::Internal(InternalId::ElementalDps))
             .unwrap();
-        let any = edps.view.roll.unwrap();
-        edps.search.extra = Some(Extra::Elemental(Box::new(ElementalDps {
-            choice: Element::Cold,
-            any,
+        edps.search.extra = Some(Extra::Elemental(ElementalDps {
+            choice: Element::Any,
+            any: edps.search.min,
             fire: None,
-            cold: Some(any),
+            cold: Some(12.0),
             lightning: None,
-        })));
+        }));
+        edps.search.choose_element(Element::Cold);
+        assert_eq!(edps.search.min, Some(12.0));
         let refs = refs();
         let request = build_search(&preset.item, &preset.stats, &OPTIONS, &refs).unwrap();
         let not = request
@@ -885,7 +904,7 @@ mod tests {
     #[test]
     fn currency_goes_to_the_exchange_paid_in_the_other_core_currencies() {
         let item = parse(crate::fixture_game::CURRENCY.text);
-        let preset = crate::filters::presets(&item, &DATA, &crate::filters::test_support::OPTIONS)
+        let preset = crate::filters::presets(&item, &DATA, &crate::test_support::OPTIONS)
             .active()
             .clone();
         assert!(uses_exchange(&item, &preset.stats));

@@ -59,14 +59,21 @@
             patchelf --add-rpath ${pkgs.lib.makeLibraryPath (runtimeLibsFor pkgs)} $out/bin/oriath-gold
           '';
         });
-      # The price service, for the homelab.
-      og-prices = craneLib.buildPackage (commonArgs
-        // {
-          inherit cargoArtifacts;
-          pname = "og-prices";
-          cargoExtraArgs = "-p og-prices";
-          meta.mainProgram = "og-prices";
-        });
+      # The price service, for the homelab: its own dependencies only, without the overlay's GUI libraries.
+      og-prices = let
+        args =
+          commonArgs
+          // {
+            pname = "og-prices";
+            buildInputs = [];
+            cargoExtraArgs = "-p og-prices";
+          };
+      in
+        craneLib.buildPackage (args
+          // {
+            cargoArtifacts = craneLib.buildDepsOnly args;
+            meta.mainProgram = "og-prices";
+          });
     });
 
     nixosModules.og-prices = import ./nix/og-prices.nix self;

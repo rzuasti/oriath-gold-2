@@ -5,11 +5,12 @@ use std::sync::{Arc, mpsc};
 use std::time::{Instant, SystemTime};
 
 use og_core::trade::client::TradeError;
-use og_platform::hyprland::{Hyprland, Overlay, OverlayWake};
+use og_platform::hyprland::{DrawPanel, Hyprland, Overlay, OverlayWake, PanelId};
 use og_platform::{Platform, PlatformError, Rect};
 use og_ui::{Action, Header, Panel, Results, StashMarks, Status};
 
-use crate::config::{self, Config, ConfigError};
+use crate::config::{Config, ConfigError};
+use crate::dirs::Dirs;
 use crate::history::History;
 use crate::placement::{self, PANEL_WIDTH};
 use crate::pricer::{CheckError, Found};
@@ -18,7 +19,6 @@ use crate::worker::{self, Job, Update};
 
 enum Event {
     Overlay(OverlayWake),
-    Marks(OverlayWake),
     Request(Request, Instant),
     Copied(Result<ItemCopy, PlatformError>),
     GameFocus(bool),
@@ -54,20 +54,16 @@ enum View {
 
 pub fn run() -> Result<(), DaemonError> {
     let config = Config::load()?;
-    if let Some(stash) = &config.stash {
-        stash.trash_below()?;
-    }
+    let dirs = Dirs::from_xdg()?;
     let in_folder = config.stash.as_ref().is_some_and(|stash| stash.folder);
-    let history = History::new(config::state_dir()?);
+    let history = History::new(dirs.state.clone());
     let (tx, rx) = mpsc::channel();
     let wake_tx = tx.clone();
     let mut overlay = Overlay::new(move |wake| {
         let _ = wake_tx.send(Event::Overlay(wake));
     })?;
-    let marks_tx = tx.clone();
-    let mut marks_overlay = Overlay::click_through(move |wake| {
-        let _ = marks_tx.send(Event::Marks(wake));
-    })?;
+    let panel = overlay.add_focused();
+    let marks_panel = overlay.add_click_through();
     let request_tx = tx.clone();
     socket::listen(&socket::default_path()?, move |request| {
         let _ = request_tx.send(Event::Request(request, Instant::now()));
@@ -86,7 +82,7 @@ pub fn run() -> Result<(), DaemonError> {
         tracing::warn!(%error, "not watching the game's window");
     }
     let worker_tx = tx.clone();
-    let jobs = worker::spawn(config, history, move |update| {
+    let jobs = worker::spawn(config, dirs, history, move |update| {
         let _ = worker_tx.send(Event::Worker(update));
     });
     if let Ok(Some(_)) = platform.focused_game_window() {
@@ -96,7 +92,8 @@ pub fn run() -> Result<(), DaemonError> {
 
     let mut daemon = Daemon {
         overlay: &mut overlay,
-        marks_overlay: &mut marks_overlay,
+        panel,
+        marks_panel,
         marks: StashMarks::default(),
         in_folder,
         platform: &platform,
@@ -104,6 +101,7 @@ pub fn run() -> Result<(), DaemonError> {
         view: None,
         place: None,
         copying: false,
+        checks: 0,
         requested: None,
     };
     loop {
@@ -112,7 +110,7 @@ pub fn run() -> Result<(), DaemonError> {
             Some(after) => match rx.recv_timeout(after) {
                 Ok(event) => event,
                 Err(mpsc::RecvTimeoutError::Timeout) => {
-                    daemon.redraw();
+                    daemon.drawing(|overlay, ui| overlay.repaint_due(ui));
                     continue;
                 }
                 Err(mpsc::RecvTimeoutError::Disconnected) => break,
@@ -122,15 +120,17 @@ pub fn run() -> Result<(), DaemonError> {
                 Err(_) => break,
             },
         };
-        daemon.handle(event, &tx);
+        daemon.handle(event, &tx)?;
     }
     Ok(())
 }
 
 struct Daemon<'a> {
     overlay: &'a mut Overlay,
+    /// The price check.
+    panel: PanelId,
     /// The prices over the stash tab: only drawn, the game keeps every key and click.
-    marks_overlay: &'a mut Overlay,
+    marks_panel: PanelId,
     marks: StashMarks,
     /// The stash tab is in a folder.
     in_folder: bool,
@@ -140,15 +140,18 @@ struct Daemon<'a> {
     /// Where the next panel goes: the game window and the cursor at the copy.
     place: Option<(Rect, (i32, i32))>,
     copying: bool,
+    /// Price checks sent to the worker; the last one's number is its id.
+    checks: u64,
     /// When the key was pressed, for the log.
     requested: Option<Instant>,
 }
 
 impl Daemon<'_> {
-    fn handle(&mut self, event: Event, tx: &mpsc::Sender<Event>) {
+    /// An error ends the daemon: the compositor is gone.
+    fn handle(&mut self, event: Event, tx: &mpsc::Sender<Event>) -> Result<(), DaemonError> {
         match event {
             Event::Request(Request::Check, received) => {
-                if self.overlay.is_visible() {
+                if self.overlay.is_visible(self.panel) {
                     self.hide();
                 } else if !self.copying {
                     self.copying = true;
@@ -162,7 +165,7 @@ impl Daemon<'_> {
             }
             Event::Request(Request::Hide, _) => {
                 self.hide();
-                self.marks_overlay.hide();
+                self.overlay.hide(self.marks_panel);
             }
             Event::Request(Request::Stash, _) => self.toggle_marks(),
             Event::Copied(result) => {
@@ -171,7 +174,13 @@ impl Daemon<'_> {
                     Ok(ItemCopy::Item { game, cursor, text }) => {
                         self.place = Some((game, cursor));
                         match text {
-                            Ok(text) => self.send(Job::Check { text }),
+                            Ok(text) => {
+                                self.checks += 1;
+                                self.send(Job::Check {
+                                    id: self.checks,
+                                    text,
+                                });
+                            }
                             Err(PlatformError::ClipboardTimeout) => self.show(View::Message(
                                 "The game copied no item. Point at an item and press the key again."
                                     .to_owned(),
@@ -190,72 +199,73 @@ impl Daemon<'_> {
                 tracing::info!(running, "the game's window opened or closed");
                 if !running {
                     // No focus change is reported when no other window takes the focus.
-                    self.handle(Event::GameFocus(false), tx);
+                    self.lost_focus();
                 }
                 self.send(Job::GameRunning(running));
             }
-            Event::GameFocus(focused) => {
-                self.send(Job::GameFocus(focused));
-                if !focused {
-                    self.marks_overlay.hide();
-                }
-                if !focused && self.overlay.is_visible() {
-                    tracing::info!("the game lost focus");
+            Event::GameFocus(true) => self.send(Job::GameFocus(true)),
+            Event::GameFocus(false) => self.lost_focus(),
+            Event::Overlay(wake) => {
+                self.drawing(|overlay, ui| overlay.dispatch(wake, ui))?;
+                if self.view.is_some() && !self.overlay.is_visible(self.panel) {
+                    // The compositor closed the panel.
                     self.hide();
                 }
             }
-            Event::Marks(wake) => {
-                let marks = &self.marks;
-                self.marks_overlay
-                    .dispatch(wake, &mut |ui| og_ui::stash_marks(ui, marks));
-            }
-            Event::Overlay(wake) => {
-                let mut actions = Vec::new();
-                let view = &mut self.view;
-                let now = SystemTime::now();
-                self.overlay
-                    .dispatch(wake, &mut |ui| actions.extend(draw(ui, view, now)));
-                self.act(actions);
-            }
+        }
+        Ok(())
+    }
+
+    fn lost_focus(&mut self) {
+        self.send(Job::GameFocus(false));
+        self.overlay.hide(self.marks_panel);
+        if self.overlay.is_visible(self.panel) {
+            tracing::info!("the game lost focus");
+            self.hide();
         }
     }
 
     fn update(&mut self, update: Update) {
         match update {
+            // A check the user has already replaced.
+            Update::Checked { id, .. } | Update::Found { check: id, .. } if id != self.checks => {}
             Update::Checked {
+                id,
                 checked,
                 rates,
                 league,
             } => match checked {
                 Ok(checked) => {
                     let header = Header {
-                        name: checked.item.name.clone(),
-                        base: checked.item.ref_name.clone(),
+                        name: checked.item.name,
+                        base: checked.item.ref_name,
                         rarity: checked.item.rarity,
                         stack: checked.item.stack,
                         reference: checked.reference.as_ref().map(|r| r.divines),
                     };
-                    let mut panel = Panel::new(header, checked.presets, rates, league);
+                    let mut panel = Panel::new(id, header, checked.presets, rates, league);
                     let search = checked.search_now.then(|| panel.search());
                     self.show(View::Check(Box::new(panel)));
                     self.act(search.into_iter().collect());
                 }
                 Err(error) => self.show(View::Message(error)),
             },
-            Update::Found { generation, found } => {
+            Update::Found {
+                generation, found, ..
+            } => {
                 let Some(View::Check(panel)) = &mut self.view else {
                     return;
                 };
                 if panel.finish(generation, status(found)) {
-                    self.redraw();
+                    let id = self.panel;
+                    self.drawing(|overlay, ui| overlay.redraw(id, ui));
                 }
             }
             Update::Stash(marks) => {
                 self.marks = marks;
-                if self.marks_overlay.is_visible() {
-                    let marks = &self.marks;
-                    self.marks_overlay
-                        .redraw(&mut |ui| og_ui::stash_marks(ui, marks));
+                let id = self.marks_panel;
+                if self.overlay.is_visible(id) {
+                    self.drawing(|overlay, ui| overlay.redraw(id, ui));
                 }
             }
         }
@@ -263,8 +273,9 @@ impl Daemon<'_> {
 
     /// Shows or hides the marks over the stash. Nothing is sent to the game or read from it but its window's place.
     fn toggle_marks(&mut self) {
-        if self.marks_overlay.is_visible() {
-            self.marks_overlay.hide();
+        let id = self.marks_panel;
+        if self.overlay.is_visible(id) {
+            self.overlay.hide(id);
             return;
         }
         let game = match self.platform.focused_game_window() {
@@ -280,12 +291,9 @@ impl Daemon<'_> {
         };
         self.send(Job::Stash);
         let place = placement::stash_marks(game, self.in_folder);
-        let marks = &self.marks;
-        let shown =
-            self.marks_overlay
-                .show(place.x, place.y, place.width, place.height, &mut |ui| {
-                    og_ui::stash_marks(ui, marks)
-                });
+        let shown = self.drawing(|overlay, ui| {
+            overlay.show(id, place.x, place.y, place.width, place.height, ui)
+        });
         if let Err(error) = shown {
             tracing::warn!(%error, "stash prices not shown");
         }
@@ -328,42 +336,47 @@ impl Daemon<'_> {
         } else {
             placement::panel_height(game)
         };
-        let mut actions = Vec::new();
-        let view = &mut self.view;
-        let now = SystemTime::now();
-        let shown = if self.overlay.is_visible() {
-            self.overlay.resize(PANEL_WIDTH, height);
-            self.overlay
-                .redraw(&mut |ui| actions.extend(draw(ui, view, now)));
-            Ok(())
-        } else {
-            self.overlay
-                .show(left, top, PANEL_WIDTH, height, &mut |ui| {
-                    actions.extend(draw(ui, view, now))
-                })
-        };
+        let id = self.panel;
+        let shown = self.drawing(|overlay, ui| {
+            if overlay.is_visible(id) {
+                overlay.resize(id, PANEL_WIDTH, height);
+                overlay.redraw(id, ui);
+                Ok(())
+            } else {
+                overlay.show(id, left, top, PANEL_WIDTH, height, ui)
+            }
+        });
         match shown {
             Ok(()) => {
                 if let Some(requested) = self.requested.take() {
                     tracing::info!(since_request = ?requested.elapsed(), "shown");
                 }
             }
-            Err(error) => tracing::warn!(%error, "panel not shown"),
+            Err(error) => {
+                tracing::warn!(%error, "panel not shown");
+                self.hide();
+            }
         }
-        self.act(actions);
     }
 
-    fn redraw(&mut self) {
+    /// Runs `run` with what draws the panels, then does what the user asked for in the price check.
+    fn drawing<R>(&mut self, run: impl FnOnce(&mut Overlay, DrawPanel) -> R) -> R {
         let mut actions = Vec::new();
-        let view = &mut self.view;
+        let (view, marks, panel) = (&mut self.view, &self.marks, self.panel);
         let now = SystemTime::now();
-        self.overlay
-            .redraw(&mut |ui| actions.extend(draw(ui, view, now)));
+        let result = run(self.overlay, &mut |id, ui| {
+            if id == panel {
+                actions.extend(draw(ui, view, now));
+            } else {
+                og_ui::stash_marks(ui, marks);
+            }
+        });
         self.act(actions);
+        result
     }
 
     fn hide(&mut self) {
-        self.overlay.hide();
+        self.overlay.hide(self.panel);
         self.view = None;
         self.send(Job::Cancel);
     }

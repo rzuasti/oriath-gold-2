@@ -8,6 +8,7 @@ use std::borrow::Cow;
 
 use crate::data::{GameData, Resolver, Stat, StatEntry, StatGroup, TradeData};
 use crate::item::{ItemCategory, ModifierType, ParsedStat, Rarity, Roll};
+use crate::names;
 
 /// What a stat group's resolver may test.
 #[derive(Debug, Clone, Copy)]
@@ -119,9 +120,7 @@ fn find<'d>(
 }
 
 fn matcher_index(stat: &Stat, text: &str) -> Option<usize> {
-    stat.matchers
-        .iter()
-        .position(|m| m.string == text || m.advanced.as_deref() == Some(text))
+    stat.matchers.iter().position(|m| m.matches(text))
 }
 
 /// The stat of a group that applies to this item.
@@ -200,7 +199,7 @@ fn resolve<'d>(
             let mut matching = on_trade
                 .iter()
                 .map(|&i| &group.stats[i])
-                .filter(|stat| text.is_empty() || matcher_index(stat, text).is_some());
+                .filter(|stat| matcher_index(stat, text).is_some());
             let first = matching.next()?;
             let mut merged = Cow::Borrowed(first);
             for other in matching {
@@ -256,7 +255,7 @@ struct Scan<'t> {
     values: Vec<(Value, String)>,
 }
 
-/// Which numbers to keep as text, by count of numbers: all `#` first, then fewer.
+/// Which numbers to keep as text, by count of numbers: all of them first, none (all `#`) last.
 const KEPT_NUMBERS: [&[&[usize]]; 5] = [
     &[&[]],
     &[&[0], &[]],
@@ -319,7 +318,7 @@ impl<'t> Scan<'t> {
         }
     }
 
-    /// Texts to look up, most placeholders first, ending with the line as it is.
+    /// Texts to look up, fewest placeholders first, ending with the line as it is.
     fn candidates(&self) -> impl Iterator<Item = Candidate> + '_ {
         let sets = KEPT_NUMBERS.get(self.values.len()).copied().unwrap_or(&[]);
         sets.iter()
@@ -481,7 +480,7 @@ fn roll(stat: &Stat, matcher: usize, mut values: Vec<Value>, unscalable: bool) -
             value.bounds = value.bounds.map(|(min, max)| (-min, -max));
         }
     }
-    if stat.stat_ref == "# uses remaining"
+    if stat.stat_ref == names::stats::USES_REMAINING
         && let Some(uses) = values.first_mut()
     {
         uses.bounds = Some((1.0, uses.bounds.map_or(uses.roll, |(_, max)| max)));

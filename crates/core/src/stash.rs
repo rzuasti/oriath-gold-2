@@ -78,13 +78,11 @@ pub fn search_what_sells(filters: &mut [StatFilter], item: &Item) {
 fn is_well_rolled(filter: &StatFilter, item: &Item) -> bool {
     filter.view.hidden.is_none()
         && filter.view.tag != FilterTag::Property
-        && filter.view.sources.iter().any(|source| {
-            item.source_modifier(source).is_some_and(|modifier| {
-                // Next to filler a stat rolls low at any tier: the accuracy that comes with light radius.
-                let filler = |s: &ParsedStat| FILLER.contains(&s.stat.stat_ref.as_str());
-                modifier.info.tier.is_some_and(|tier| tier <= GOOD_TIER)
-                    && !modifier.stats.iter().any(filler)
-            })
+        && item.any_modifier(&filter.view.sources, |modifier| {
+            // Next to filler a stat rolls low at any tier: the accuracy that comes with light radius.
+            let filler = |s: &ParsedStat| FILLER.contains(&s.stat.stat_ref.as_str());
+            modifier.info.tier.is_some_and(|tier| tier <= GOOD_TIER)
+                && !modifier.stats.iter().any(filler)
         })
 }
 
@@ -105,9 +103,9 @@ fn search_every_roll(filters: &mut [StatFilter]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filters::test_support::{DATA, parse, preset};
     use crate::filters::{FilterOptions, PresetKind, presets};
     use crate::fixture_game::UNIQUE_BELT;
+    use crate::test_support::{DATA, parse, preset};
 
     #[test]
     fn a_unique_is_searched_by_every_roll_that_varies() {

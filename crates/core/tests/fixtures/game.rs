@@ -1,7 +1,7 @@
 //! Items copied from the game (Ctrl+C) for the M1 exit check, with the values the parser must read from them.
 
 use crate::fixture_items::{EMPTY, Fixture, Sockets};
-use og_core::item::{ItemCategory, Rarity};
+use crate::item::{ItemCategory, Rarity};
 
 pub const RARE_HELMET: Fixture = Fixture {
     name: "game/rare",

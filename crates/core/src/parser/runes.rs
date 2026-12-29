@@ -5,10 +5,13 @@
 
 use super::{Outcome, ParseError, ParseState, labels};
 use crate::data::{BaseType, GameData, RuneRef};
-use crate::item::{ItemCategory, ModifierType, RuneSockets, SocketedRune, StatSum};
+use crate::item::{Item, ItemCategory, ModifierType, RuneSockets, SocketedRune, StatSum};
 
 /// Runes the value search adds up at most.
 const MAX_RUNES: usize = 7;
+
+/// Different values the search chooses from at most: more make it too wide.
+const MAX_OPTIONS: usize = 8;
 
 /// Rune stats above this many are not identified: the search tries every subset of them.
 const MAX_RUNE_STATS: usize = 12;
@@ -21,11 +24,7 @@ pub fn sockets(section: &[&str], state: &mut ParseState) -> Outcome {
     }
     if let Some(sockets) = section[0].strip_prefix(labels::SOCKETS) {
         let current = sockets.trim_end().matches('S').count() as u32;
-        let len = if item.is_modifiable() {
-            normal.max(current)
-        } else {
-            current
-        };
+        let len = socket_count(item, current, normal);
         item.rune_sockets = Some(RuneSockets {
             empty: 0,
             current,
@@ -48,13 +47,24 @@ pub fn sockets(section: &[&str], state: &mut ParseState) -> Outcome {
     Outcome::Skipped
 }
 
+/// The sockets the item has or can still get: currency adds them up to `normal`, unless the item is corrupted,
+/// mirrored or sanctified.
+fn socket_count(item: &Item, current: u32, normal: u32) -> u32 {
+    if item.corrupted.is_some() || item.mirrored || item.sanctified {
+        current
+    } else {
+        normal.max(current)
+    }
+}
+
 /// Fills the sockets with the runes the rune modifiers add up to; the rest are empty.
 pub fn identify(state: &mut ParseState) -> Result<(), ParseError> {
     let data = state.data;
     let item = &mut state.item;
-    let Some(sockets) = item.rune_sockets.as_mut() else {
+    let Some(sockets) = &item.rune_sockets else {
         return Ok(());
     };
+    let sockets_len = socket_count(item, sockets.current, sockets.normal) as usize;
     let category = item.category.unwrap_or(ItemCategory::Unknown);
     let has_rune_modifier = item
         .modifiers
@@ -72,7 +82,7 @@ pub fn identify(state: &mut ParseState) -> Result<(), ParseError> {
     if has_rune_modifier && stats.len() > MAX_RUNE_STATS {
         tracing::warn!(count = stats.len(), "too many rune stats to identify runes");
     } else if has_rune_modifier {
-        for group in rune_groups(&stats, data) {
+        for group in rune_groups(&stats, data, category) {
             runes.extend(
                 group
                     .into_iter()
@@ -82,21 +92,16 @@ pub fn identify(state: &mut ParseState) -> Result<(), ParseError> {
         }
     }
 
-    let sockets_len = sockets.current.max(sockets.normal) as usize;
-    if runes.len() < sockets_len {
-        let empty = if item.corrupted.is_some() {
-            (sockets.current as usize).saturating_sub(runes.len())
-        } else {
-            sockets_len - runes.len()
-        };
-        runes.extend(std::iter::repeat_n(None, empty));
+    let empty = sockets_len.saturating_sub(runes.len());
+    runes.extend(std::iter::repeat_n(None, empty));
+    if let Some(sockets) = &mut item.rune_sockets {
+        sockets.empty = runes.iter().filter(|rune| rune.is_none()).count() as u32;
+        sockets.available = runes
+            .iter()
+            .filter(|rune| rune.as_ref().is_none_or(|rune| !rune.socket_bound))
+            .count() as u32;
+        sockets.runes = runes;
     }
-    sockets.empty = runes.iter().filter(|rune| rune.is_none()).count() as u32;
-    sockets.available = runes
-        .iter()
-        .filter(|rune| rune.as_ref().is_none_or(|rune| !rune.socket_bound))
-        .count() as u32;
-    sockets.runes = runes;
     Ok(())
 }
 
@@ -114,7 +119,11 @@ fn socketed(rune: &BaseType, category: ItemCategory) -> Option<SocketedRune> {
 }
 
 /// Groups of runes, one per set of stats they explain; the largest sets are tried first.
-fn rune_groups<'d>(stats: &[&StatSum], data: &'d GameData) -> Vec<Vec<&'d BaseType>> {
+fn rune_groups<'d>(
+    stats: &[&StatSum],
+    data: &'d GameData,
+    category: ItemCategory,
+) -> Vec<Vec<&'d BaseType>> {
     // Every non-empty subset, as a bit mask over `stats`, largest first (stable, as upstream).
     let mut subsets: Vec<u32> = (1..1u32 << stats.len()).collect();
     subsets.sort_by_key(|mask| std::cmp::Reverse(mask.count_ones()));
@@ -127,7 +136,7 @@ fn rune_groups<'d>(stats: &[&StatSum], data: &'d GameData) -> Vec<Vec<&'d BaseTy
             .filter(|i| mask & (1 << i) != 0)
             .map(|i| stats[i])
             .collect();
-        let runes = runes_for(&subset, data);
+        let runes = runes_for(&subset, data, category);
         if runes.is_empty() {
             index += 1;
             continue;
@@ -143,93 +152,94 @@ fn rune_groups<'d>(stats: &[&StatSum], data: &'d GameData) -> Vec<Vec<&'d BaseTy
     groups
 }
 
-/// The runes whose effects add up to these stats.
-fn runes_for<'d>(stats: &[&StatSum], data: &'d GameData) -> Vec<&'d BaseType> {
-    let applied: Vec<f64> = stats
+/// The runes whose effects on items of `category` add up to these stats.
+fn runes_for<'d>(
+    stats: &[&StatSum],
+    data: &'d GameData,
+    category: ItemCategory,
+) -> Vec<&'d BaseType> {
+    // Each stat's value on the item and the effects with its trade id; stats no rune has are left out.
+    let by_stat: Vec<(Option<f64>, Vec<RuneRef<'d>>)> = stats
         .iter()
-        .filter_map(|sum| sum.sources.first()?.contributes.map(|roll| roll.value))
-        .collect();
-    // Effects of each stat's trade id; only runes that have all of them.
-    let by_stat: Vec<Vec<RuneRef<'d>>> = stats
-        .iter()
-        .filter_map(|sum| sum.stat.trade.ids.get(&ModifierType::Rune)?.first())
-        .map(|id| data.runes_by_trade_id(id).collect::<Vec<_>>())
-        .filter(|effects| !effects.is_empty())
-        .collect();
-    let in_all = |rune: &RuneRef| {
-        by_stat.iter().all(|effects| {
-            effects
-                .iter()
-                .any(|e| e.rune.ref_name == rune.rune.ref_name)
+        .filter_map(|sum| {
+            let id = sum.stat.trade.ids.get(&ModifierType::Rune)?.first()?;
+            let effects: Vec<_> = data
+                .runes_by_trade_id(id)
+                .filter(|rune| rune.effect.categories.contains(&category))
+                .collect();
+            let applied = sum.sources.first()?.contributes.map(|roll| roll.value);
+            (!effects.is_empty()).then_some((applied, effects))
         })
-    };
-    let Some(possible) = by_stat
-        .iter()
-        .map(|effects| effects.iter().copied().filter(in_all).collect::<Vec<_>>())
-        .find(|effects| !effects.is_empty())
-    else {
+        .collect();
+    let Some((applied, effects)) = by_stat.first() else {
         return Vec::new();
     };
+    // Only runes that have every stat.
+    let effect_of = |rune: &BaseType, effects: &[RuneRef<'d>]| {
+        let same = |e: &&RuneRef| e.rune.ref_name == rune.ref_name;
+        effects.iter().find(same).copied()
+    };
+    let has_all = |rune: &RuneRef| {
+        by_stat
+            .iter()
+            .all(|(_, e)| effect_of(rune.rune, e).is_some())
+    };
+    let possible: Vec<RuneRef<'d>> = effects.iter().copied().filter(has_all).collect();
 
-    match applied[..] {
+    match (&by_stat[..], applied) {
+        (_, _) if possible.is_empty() => Vec::new(),
         // A stat without a value ("Raven-Touched"): the first rune with it.
-        [] => vec![possible[0].rune],
-        [value] => {
+        ([_], None) => vec![possible[0].rune],
+        ([_], Some(value)) => {
             let mut options: Vec<f64> = possible.iter().filter_map(effect_value).collect();
             options.sort_by(|a, b| b.total_cmp(a));
-            value_search(value, &mut Vec::new(), &options)
+            options.dedup();
+            let rune_of = |value: f64| possible.iter().find(|r| effect_value(r) == Some(value));
+            value_search(*value, &mut Vec::new(), &options)
                 .unwrap_or_default()
                 .into_iter()
-                .filter_map(|v| {
-                    possible
-                        .iter()
-                        .find(|r| {
-                            r.effect.values.contains(&v) || average(&r.effect.values) == Some(v)
-                        })
-                        .map(|r| r.rune)
-                })
+                .filter_map(|value| rune_of(value).map(|r| r.rune))
                 .collect()
         }
-        // Several stats from one rune: the rune with all their values.
+        // Several stats from one rune, socketed once or more: every stat is the same number of its lines.
         _ => {
-            let mut distinct = applied.clone();
-            distinct.sort_by(f64::total_cmp);
-            distinct.dedup();
-            possible
-                .iter()
-                .find(|r| {
-                    distinct
-                        .iter()
-                        .filter(|v| r.effect.values.contains(v))
-                        .count()
-                        == applied.len()
+            let copies = |rune: &RuneRef| {
+                (1..=MAX_RUNES).find(|&count| {
+                    by_stat.iter().all(|(applied, effects)| {
+                        let line = effect_of(rune.rune, effects)
+                            .as_ref()
+                            .and_then(effect_value);
+                        match (applied, line) {
+                            (Some(applied), Some(line)) => same(*applied, line * count as f64),
+                            _ => true,
+                        }
+                    })
                 })
-                .map(|r| vec![r.rune])
-                .unwrap_or_default()
+            };
+            let found = possible.iter().find_map(|r| Some((r.rune, copies(r)?)));
+            found.map_or(Vec::new(), |(rune, count)| vec![rune; count])
         }
     }
+}
+
+/// Whether two sums of rune values are the same, but for rounding.
+fn same(a: f64, b: f64) -> bool {
+    (a - b).abs() < 1e-6
 }
 
 /// What one rune adds: its value, or the average of a range ("Adds # to # Lightning Damage").
 fn effect_value(rune: &RuneRef) -> Option<f64> {
     let values = &rune.effect.values;
-    if values.len() > 1 && rune.effect.string.matches('#').count() > 1 {
-        return Some(average(values).unwrap_or(0.0));
-    }
-    values.first().copied()
-}
-
-fn average(values: &[f64]) -> Option<f64> {
     (!values.is_empty()).then(|| values.iter().sum::<f64>() / values.len() as f64)
 }
 
 /// The fewest values from `options` (repeats allowed) that sum to `remaining`, preferring more repeats of one value.
-/// At most 7 values and 8 options; `None` when there is no such sum.
+/// At most [`MAX_RUNES`] values and [`MAX_OPTIONS`] options; `None` when there is no such sum.
 fn value_search(remaining: f64, combo: &mut Vec<f64>, options: &[f64]) -> Option<Vec<f64>> {
     if remaining == 0.0 {
         return Some(combo.clone());
     }
-    if combo.len() >= MAX_RUNES || options.len() > 8 {
+    if combo.len() >= MAX_RUNES || options.len() > MAX_OPTIONS {
         return None;
     }
     // Not reachable with the runes left, even with the largest (positive values only).
@@ -289,13 +299,12 @@ fn distinct(values: &[f64]) -> usize {
 #[cfg(test)]
 mod tests {
     use std::borrow::Cow;
-    use std::sync::LazyLock;
 
     use super::*;
     use crate::item::{Modifier, ModifierInfo, ParsedStat, Roll};
     use crate::parser::sums::sum_by_type;
 
-    static DATA: LazyLock<GameData> = LazyLock::new(|| GameData::embedded().unwrap());
+    use crate::test_support::DATA;
 
     /// A rune stat with this value, as EE2's `makeCalcStat` builds it.
     fn stat(stat_ref: &str, value: f64) -> ParsedStat<'static> {
@@ -303,6 +312,10 @@ mod tests {
             .stat_entry_by_ref(stat_ref)
             .and_then(|entry| entry.stats().iter().find(|s| s.stat_ref == stat_ref))
             .unwrap_or_else(|| panic!("{stat_ref}"));
+        parsed(stat, value)
+    }
+
+    fn parsed(stat: &'static crate::data::Stat, value: f64) -> ParsedStat<'static> {
         ParsedStat {
             stat: Cow::Borrowed(stat),
             matcher: 0,
@@ -330,10 +343,10 @@ mod tests {
         state
     }
 
-    fn found(stats: Vec<ParsedStat<'static>>) -> Vec<String> {
-        let state = state(ItemCategory::Bow, stats);
+    fn found(category: ItemCategory, stats: Vec<ParsedStat<'static>>) -> Vec<String> {
+        let state = state(category, stats);
         let sums: Vec<&StatSum> = state.item.stats.iter().collect();
-        runes_for(&sums, &DATA)
+        runes_for(&sums, &DATA, category)
             .iter()
             .map(|rune| rune.ref_name.clone())
             .collect()
@@ -344,7 +357,10 @@ mod tests {
     #[test]
     fn two_runes_of_one_kind() {
         assert_eq!(
-            found(vec![stat("#% increased Physical Damage", 36.0)]),
+            found(
+                ItemCategory::Bow,
+                vec![stat("#% increased Physical Damage", 36.0)]
+            ),
             ["Greater Iron Rune", "Greater Iron Rune"]
         );
     }
@@ -352,7 +368,10 @@ mod tests {
     #[test]
     fn one_rune() {
         assert_eq!(
-            found(vec![stat("#% to Lightning Resistance", 10.0)]),
+            found(
+                ItemCategory::Helmet,
+                vec![stat("#% to Lightning Resistance", 10.0)]
+            ),
             ["Lesser Storm Rune"]
         );
     }
@@ -360,7 +379,10 @@ mod tests {
     #[test]
     fn a_range_rune() {
         assert_eq!(
-            found(vec![stat("Adds # to # Lightning Damage", 15.5)]),
+            found(
+                ItemCategory::Bow,
+                vec![stat("Adds # to # Lightning Damage", 15.5)]
+            ),
             ["Greater Storm Rune"]
         );
     }
@@ -368,10 +390,13 @@ mod tests {
     #[test]
     fn a_bonded_idol() {
         assert_eq!(
-            found(vec![stat(
-                "Other Idols socketed in this item gain the benefits of their Bonded modifiers",
-                1.0
-            )]),
+            found(
+                ItemCategory::BodyArmour,
+                vec![stat(
+                    "Other Idols socketed in this item gain the benefits of their Bonded modifiers",
+                    1.0
+                )]
+            ),
             ["Fox Idol"]
         );
     }
@@ -557,6 +582,113 @@ mod tests {
         );
         assert_eq!((found.empty, found.current, found.normal), (1, 1, 2));
         assert_eq!(names(&found), [Some("Fox Idol"), None]);
+    }
+
+    /// The stats a rune gives an item of `category`, as the item shows them with `count` of it socketed.
+    fn stats_of(rune: &BaseType, category: ItemCategory, count: u32) -> Vec<ParsedStat<'static>> {
+        let on_item = |effect: &&crate::data::RuneEffect| effect.categories.contains(&category);
+        let stats = rune.augment.iter().filter(on_item).filter_map(|effect| {
+            let id = effect.trade_id.as_ref()?.first()?;
+            let entry = DATA.stat_entry_by_match(&effect.string)?;
+            let rune_id = |s: &&crate::data::Stat| {
+                let ids = s.trade.ids.get(&ModifierType::Rune);
+                ids.and_then(|ids| ids.first()) == Some(id)
+            };
+            let stat = entry.stats().iter().find(rune_id)?;
+            let value = effect.values.iter().sum::<f64>() / effect.values.len() as f64;
+            Some(parsed(stat, value * f64::from(count)))
+        });
+        stats.collect()
+    }
+
+    /// The runes found in an item of `category` with `count` of `rune` in as many sockets.
+    fn socketing(rune: &BaseType, category: ItemCategory, count: u32) -> Vec<Option<String>> {
+        let stats = stats_of(rune, category, count);
+        let found = identified(category, stats, [0, count, count, count]);
+        names(&found)
+            .into_iter()
+            .map(|n| n.map(str::to_owned))
+            .collect()
+    }
+
+    #[test]
+    fn mind_runes_are_identified() {
+        let rune = &DATA.items_by_ref(crate::data::Namespace::Item, "Greater Mind Rune")[0];
+        for category in [ItemCategory::Helmet, ItemCategory::Staff] {
+            for count in [1, 2] {
+                assert_eq!(
+                    socketing(rune, category, count),
+                    vec![Some("Greater Mind Rune".to_owned()); count as usize],
+                    "{category:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_rune_with_several_lines_counts_once_per_socket() {
+        let rune = &DATA.items_by_ref(crate::data::Namespace::Item, "Rune of Foundations")[0];
+        for count in [1, 2] {
+            assert_eq!(
+                socketing(rune, ItemCategory::BodyArmour, count),
+                vec![Some("Rune of Foundations".to_owned()); count as usize]
+            );
+        }
+    }
+
+    /// Runes that give some items the same stat and value as another: the first in the data is found.
+    const TWINS: [(&str, &str); 2] = [
+        ("Soul Core of Vizoma", "Perfect Vision Rune"),
+        ("Vision Rune", "Soul Core of Vizoma"),
+    ];
+
+    #[test]
+    fn every_rune_is_identified_alone() {
+        for rune in DATA.runes() {
+            let mut categories: Vec<ItemCategory> = rune
+                .augment
+                .iter()
+                .flat_map(|effect| effect.categories.clone())
+                .collect();
+            categories.sort_by_key(|category| format!("{category:?}"));
+            categories.dedup();
+            for category in categories {
+                if stats_of(rune, category, 1).is_empty() {
+                    continue;
+                }
+                let name = rune.ref_name.as_str();
+                let found = socketing(rune, category, 1);
+                let twin = TWINS.iter().find(|(twin, _)| *twin == name);
+                let is_twin = twin.is_some_and(|(_, other)| found == [Some((*other).to_owned())]);
+                assert!(
+                    found == [Some(name.to_owned())] || is_twin,
+                    "{name} on {category:?}: {found:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn mirrored_and_sanctified_items_gain_no_sockets() {
+        let sockets = [0, 1, 1, 2];
+        let open = identified(ItemCategory::BodyArmour, Vec::new(), sockets);
+        assert_eq!(open.empty, 2);
+        for close in [
+            |item: &mut Item| item.mirrored = true,
+            |item: &mut Item| item.sanctified = true,
+        ] {
+            let mut state = state(ItemCategory::BodyArmour, Vec::new());
+            close(&mut state.item);
+            state.item.rune_sockets = Some(RuneSockets {
+                empty: 0,
+                current: 1,
+                available: 1,
+                normal: 2,
+                runes: Vec::new(),
+            });
+            identify(&mut state).unwrap();
+            assert_eq!(state.item.rune_sockets.unwrap().empty, 1);
+        }
     }
 
     #[test]
