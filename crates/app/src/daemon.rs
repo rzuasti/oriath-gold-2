@@ -14,6 +14,7 @@ use crate::dirs::Dirs;
 use crate::history::History;
 use crate::placement::{self, PANEL_WIDTH};
 use crate::pricer::{CheckError, Found};
+use crate::session::{SessionFile, SignInError};
 use crate::socket::{self, Request, SocketError};
 use crate::worker::{self, Job, Update};
 
@@ -24,6 +25,8 @@ enum Event {
     GameFocus(bool),
     GameRunning(bool),
     Worker(Update),
+    /// The login window closed.
+    SignedIn(Result<(), SignInError>),
 }
 
 /// An item copied from the game, and where its panel goes.
@@ -57,6 +60,7 @@ pub fn run() -> Result<(), DaemonError> {
     let dirs = Dirs::from_xdg()?;
     let in_folder = config.stash.as_ref().is_some_and(|stash| stash.folder);
     let history = History::new(dirs.state.clone());
+    let session = SessionFile::new(&dirs.state);
     let (tx, rx) = mpsc::channel();
     let wake_tx = tx.clone();
     let mut overlay = Overlay::new(move |wake| {
@@ -95,6 +99,8 @@ pub fn run() -> Result<(), DaemonError> {
         panel,
         marks_panel,
         marks: StashMarks::default(),
+        session,
+        signing_in: false,
         in_folder,
         platform: &platform,
         jobs: &jobs,
@@ -132,6 +138,9 @@ struct Daemon<'a> {
     /// The prices over the stash tab: only drawn, the game keeps every key and click.
     marks_panel: PanelId,
     marks: StashMarks,
+    session: SessionFile,
+    /// The login window is open.
+    signing_in: bool,
     /// The stash tab is in a folder.
     in_folder: bool,
     platform: &'a Arc<Hyprland>,
@@ -167,7 +176,7 @@ impl Daemon<'_> {
                 self.hide();
                 self.overlay.hide(self.marks_panel);
             }
-            Event::Request(Request::Stash, _) => self.toggle_marks(),
+            Event::Request(Request::Stash, _) => self.toggle_marks(tx),
             Event::Copied(result) => {
                 self.copying = false;
                 match result {
@@ -195,6 +204,16 @@ impl Daemon<'_> {
                 }
             }
             Event::Worker(update) => self.update(update),
+            Event::SignedIn(result) => {
+                self.signing_in = false;
+                match result {
+                    Ok(()) => {
+                        tracing::info!("signed in to the trade site");
+                        self.send(Job::SignedIn);
+                    }
+                    Err(error) => tracing::warn!(%error, "not signed in"),
+                }
+            }
             Event::GameRunning(running) => {
                 tracing::info!(running, "the game's window opened or closed");
                 if !running {
@@ -272,10 +291,14 @@ impl Daemon<'_> {
     }
 
     /// Shows or hides the marks over the stash. Nothing is sent to the game or read from it but its window's place.
-    fn toggle_marks(&mut self) {
+    /// Hiding them opens the login when they ask for one.
+    fn toggle_marks(&mut self, tx: &mpsc::Sender<Event>) {
         let id = self.marks_panel;
         if self.overlay.is_visible(id) {
             self.overlay.hide(id);
+            if self.marks.sign_in {
+                self.sign_in(tx);
+            }
             return;
         }
         let game = match self.platform.focused_game_window() {
@@ -297,6 +320,18 @@ impl Daemon<'_> {
         if let Err(error) = shown {
             tracing::warn!(%error, "stash prices not shown");
         }
+    }
+
+    /// Opens the login window, unless it is open.
+    fn sign_in(&mut self, tx: &mpsc::Sender<Event>) {
+        if self.signing_in {
+            return;
+        }
+        self.signing_in = true;
+        let (session, tx) = (self.session.clone(), tx.clone());
+        std::thread::spawn(move || {
+            let _ = tx.send(Event::SignedIn(session.sign_in()));
+        });
     }
 
     fn act(&mut self, actions: Vec<Action>) {

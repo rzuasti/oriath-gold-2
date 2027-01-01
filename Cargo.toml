@@ -44,6 +44,10 @@ smithay-client-toolkit = "0.21"
 wayland-backend = { version = "0.3", features = ["client_system"] }
 # Clipboard through the data-control protocols (ext and wlr).
 wl-clipboard-rs = "0.9"
+# The login window: the trade site's own page, in WebKitGTK. Only `oriath-gold-login` links them.
+# webkit6 needs `v4_10`.
+gtk4 = { version = "0.11", features = ["v4_10"] }
+webkit6 = "0.6"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

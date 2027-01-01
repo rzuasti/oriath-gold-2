@@ -2,10 +2,21 @@
 
 use std::rc::Rc;
 
+use og_core::trade::client::TradeError;
+
 use crate::config::Config;
 use crate::dirs::Dirs;
 use crate::pricer::{CheckError, Pricer};
 use crate::stash::Stash;
+
+impl From<CheckError> for StashError {
+    fn from(error: CheckError) -> Self {
+        match error {
+            CheckError::Trade(TradeError::SignInNeeded) => Self::SignIn,
+            error => Self::Check(error),
+        }
+    }
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum StashError {
@@ -13,8 +24,10 @@ pub enum StashError {
     NotConfigured,
     #[error(transparent)]
     Config(#[from] crate::config::ConfigError),
+    #[error("sign in first: oriath-gold login")]
+    SignIn,
     #[error(transparent)]
-    Check(#[from] CheckError),
+    Check(CheckError),
     #[error("no runtime: {0}")]
     Runtime(#[from] std::io::Error),
 }

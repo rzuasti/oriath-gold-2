@@ -242,6 +242,8 @@ Before M6, at the owner's ask (2026-12-28). How it works: [stash prices](archite
       both show and hide, tooltips and the countdown run on real time, a new item opens scrolled to the top with empty
       fields, and the daemon exits when Hyprland does
 - [x] Bind Super+F in the dotfiles
+- [x] Sign-in for the account search ([decision 48](decisions.md))
+- [ ] Check in the game: the key opens the login, and the tab is read after it
 
 Exit: a full dump tab priced and sorted with the marks alone.
 
@@ -258,7 +260,7 @@ Exit: the M4 checklist passes on Windows with the game in windowed fullscreen.
 
 ## Later, unordered
 
-- Sign-in (`POESESSID`, then a webview) for per-account rate limits
+- Sign-in for every request, for per-account rate limits (the stash search has it)
 - More languages
 - Widgets (timers, images, item search)
 - Anything that needs screen reading (grey area under GGG's rules; decide then)

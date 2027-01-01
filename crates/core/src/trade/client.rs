@@ -15,7 +15,7 @@ use super::api::{
 };
 use super::limiter::{Endpoint, Headers, Limiter, RateLimited, Share};
 use super::own::{self, OwnListing};
-use super::transport::{Method, Request, Transport, TransportError};
+use super::transport::{Method, Request, Session, Transport, TransportError};
 
 const SITE: &str = "https://www.pathofexile.com";
 /// A search that would wait this long is refused instead (EE2's threshold): the panel counts down.
@@ -27,6 +27,8 @@ const BODY_LIMIT: usize = 4 * 1024 * 1024;
 const DATA_BODY_LIMIT: usize = 8 * 1024 * 1024;
 /// A search id is the packed query, so it grows with the filters.
 const MAX_ID_LENGTH: usize = 4096;
+/// The site's error code for a query over the limit, which is lower for visitors.
+const TOO_COMPLEX: u32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TradeError {
@@ -50,6 +52,8 @@ pub enum TradeError {
     BadId,
     #[error("unexpected trade site response: {0}")]
     BadResponse(#[from] serde_json::Error),
+    #[error("the trade site lists a stash only for a signed-in user")]
+    SignInNeeded,
     #[error("league {0:?} is not on the trade site")]
     LeagueNotListed(String),
     #[error(transparent)]
@@ -100,7 +104,7 @@ impl<T: Transport> Client<T> {
     /// The trade site's PoE 2 leagues.
     pub async fn leagues(&self) -> Result<Vec<League>, TradeError> {
         let url = api_url(&["data", "leagues"]);
-        let body = self.send(Endpoint::Leagues, url, None).await?;
+        let body = self.send(Endpoint::Leagues, url, None, None).await?;
         let leagues: LeaguesResponse = serde_json::from_slice(&body)?;
         Ok(leagues
             .result
@@ -116,7 +120,7 @@ impl<T: Transport> Client<T> {
             DataList::Stats => "stats",
         };
         let url = api_url(&["data", name]);
-        let body = self.send(Endpoint::Data, url, None).await?;
+        let body = self.send(Endpoint::Data, url, None, None).await?;
         String::from_utf8(body).map_err(|_| TradeError::NotJson { status: 200 })
     }
 
@@ -126,17 +130,18 @@ impl<T: Transport> Client<T> {
         league: &str,
         request: &SearchRequest,
     ) -> Result<SearchResponse, TradeError> {
-        self.search_body(league, request).await
+        self.search_body(league, request, None).await
     }
 
     async fn search_body(
         &self,
         league: &str,
         request: &impl Serialize,
+        session: Option<&Session>,
     ) -> Result<SearchResponse, TradeError> {
         let url = api_url(&["search", league]);
         let body = self
-            .send(Endpoint::Search, url, Some(json(request)))
+            .send(Endpoint::Search, url, Some(json(request)), session)
             .await?;
         let mut response: SearchResponse = serde_json::from_slice(&body)?;
         if !valid_id(&response.id) {
@@ -179,19 +184,27 @@ impl<T: Transport> Client<T> {
         }
         let mut url = api_url(&["fetch", &ids.join(",")]);
         url.query_pairs_mut().append_pair("query", query_id);
-        Ok(Some(self.send(Endpoint::Fetch, url, None).await?))
+        Ok(Some(self.send(Endpoint::Fetch, url, None, None).await?))
     }
 
     /// Searches an account's listings without a price, of one of [`own::CATEGORIES`] or all, newest or oldest first.
+    /// The site answers it only for a signed-in user.
     pub async fn own_listings(
         &self,
+        session: &Session,
         league: &str,
         account: &str,
         category: Option<&str>,
         oldest_first: bool,
     ) -> Result<SearchResponse, TradeError> {
-        self.search_body(league, &own::search(account, category, oldest_first))
-            .await
+        let request = own::search(account, category, oldest_first);
+        match self.search_body(league, &request, Some(session)).await {
+            // What a visitor gets, so the session is no longer valid. A search by kind may be over the user's limit.
+            Err(TradeError::Site {
+                code: TOO_COMPLEX, ..
+            }) if category.is_none() => Err(TradeError::SignInNeeded),
+            found => found,
+        }
     }
 
     /// The listings of up to [`FETCH_PAGE`] ids that are still for sale without a price, with their place in the
@@ -215,7 +228,7 @@ impl<T: Transport> Client<T> {
     ) -> Result<ExchangeOutcome, TradeError> {
         let url = api_url(&["exchange", league]);
         let body = self
-            .send(Endpoint::Exchange, url, Some(json(request)))
+            .send(Endpoint::Exchange, url, Some(json(request)), None)
             .await?;
         let response: ExchangeResponse = serde_json::from_slice(&body)?;
         if !valid_id(&response.id) {
@@ -249,6 +262,7 @@ impl<T: Transport> Client<T> {
         endpoint: Endpoint,
         url: Url,
         body: Option<Vec<u8>>,
+        session: Option<&Session>,
     ) -> Result<Vec<u8>, TradeError> {
         let method = match body {
             Some(_) => Method::Post,
@@ -266,7 +280,15 @@ impl<T: Transport> Client<T> {
         // On a transport error the permit is dropped unfinished: the endpoint is free again.
         let response = self
             .transport
-            .send(Request { method, url, body }, body_limit)
+            .send(
+                Request {
+                    method,
+                    url,
+                    body,
+                    session: session.cloned(),
+                },
+                body_limit,
+            )
             .await?;
         let headers = Headers::new(
             response
@@ -486,6 +508,31 @@ mod tests {
             .unwrap_err();
         assert!(matches!(error, TradeError::RateLimited { .. }));
         assert_eq!(client.transport.requests.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn only_the_account_search_is_signed_in() {
+        let refused = r#"{"error":{"code":2,"message":"Query is too complex."}}"#;
+        let found = r#"{"id":"Q1","result":["a1"],"total":1}"#;
+        let replay = Replay::default()
+            .answer(200, &[], found)
+            .answer(200, &[], r#"{"result":[null]}"#)
+            .answer(200, &[], found)
+            .answer(400, &[], refused)
+            .answer(400, &[], refused);
+        let client = client(replay);
+        let session = Session::parse(&"a1".repeat(16)).unwrap();
+        let own = |category| client.own_listings(&session, "Standard", "Name#1", category, false);
+        own(None).await.unwrap();
+        client.fetch_own("Q1", &["a1".to_owned()]).await.unwrap();
+        client.search("Standard", &search_request()).await.unwrap();
+        let error = own(None).await.unwrap_err();
+        assert!(matches!(error, TradeError::SignInNeeded), "{error}");
+        let error = own(Some("weapon")).await.unwrap_err();
+        assert!(matches!(error, TradeError::Site { .. }), "{error}");
+        let requests = client.transport.requests.lock().unwrap();
+        let signed: Vec<bool> = requests.iter().map(|r| r.session.is_some()).collect();
+        assert_eq!(signed, [true, false, false, true, true]);
     }
 
     #[tokio::test(start_paused = true)]

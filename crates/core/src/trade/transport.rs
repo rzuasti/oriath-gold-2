@@ -1,6 +1,7 @@
 //! How requests reach the trade site and the other HTTPS services: a trait, so tests replay recorded responses;
 //! reqwest in the binaries.
 
+use std::fmt;
 use std::future::Future;
 use std::time::Duration;
 
@@ -13,6 +14,35 @@ pub struct Request {
     pub url: Url,
     /// JSON body of a POST.
     pub body: Option<Vec<u8>>,
+    /// Sends the request as the signed-in user.
+    pub session: Option<Session>,
+}
+
+/// The trade site's session cookie: whoever has it is signed in as the user, so it is never printed.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Session(String);
+
+impl Session {
+    /// The cookie's name on the site.
+    pub const COOKIE: &str = "POESESSID";
+
+    /// Reads the cookie's value; `None` when it does not look like one.
+    pub fn parse(text: &str) -> Option<Self> {
+        let value = text.trim();
+        let valid = value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit());
+        valid.then(|| Self(value.to_owned()))
+    }
+
+    /// The value, to send or to save.
+    pub fn secret(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Debug for Session {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Session(hidden)")
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,7 +108,8 @@ impl<T: Transport> Transport for std::sync::Arc<T> {
     }
 }
 
-/// HTTPS only: short timeouts, no redirects, no cookies, a fixed User-Agent, a body limit counted after gzip.
+/// HTTPS only: short timeouts, no redirects, no cookies but a request's own session, a fixed User-Agent, a
+/// body limit counted after gzip.
 pub struct HttpTransport {
     client: reqwest::Client,
 }
@@ -131,6 +162,13 @@ impl Transport for HttpTransport {
             builder = builder
                 .header(reqwest::header::CONTENT_TYPE, "application/json")
                 .body(body);
+        }
+        if let Some(session) = request.session {
+            let cookie = format!("{}={}", Session::COOKIE, session.secret());
+            let mut cookie =
+                reqwest::header::HeaderValue::from_str(&cookie).expect("a session is plain ASCII");
+            cookie.set_sensitive(true);
+            builder = builder.header(reqwest::header::COOKIE, cookie);
         }
         let mut response = builder.send().await.map_err(failed)?;
         let status = response.status().as_u16();
@@ -198,6 +236,7 @@ mod tests {
             method: Method::Get,
             url,
             body: None,
+            session: None,
         };
         transport.send(request, limit).await
     }
@@ -247,6 +286,17 @@ mod tests {
     }
 
     #[test]
+    fn a_session_is_the_cookie_s_value_and_is_never_printed() {
+        let value = "0123456789abcdef0123456789ABCDEF";
+        let session = Session::parse(&format!("{value}\n")).unwrap();
+        assert_eq!(session.secret(), value);
+        assert_eq!(format!("{session:?}"), "Session(hidden)");
+        for bad in ["", "abc", &"g".repeat(32), &format!("{value}; a=b")] {
+            assert!(Session::parse(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
     fn reads_retry_after_in_seconds_up_to_a_day() {
         let day = Some(Duration::from_secs(86_400));
         let long = "9".repeat(5000);
@@ -274,6 +324,7 @@ mod tests {
             method: Method::Get,
             url: Url::parse("http://127.0.0.1:1/file.json").unwrap(),
             body: None,
+            session: None,
         };
         assert!(matches!(
             transport.send(request, 1024).await,

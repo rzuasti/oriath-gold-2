@@ -91,6 +91,7 @@ impl<T: Transport, P: Pause> NinjaClient<T, P> {
             method: Method::Get,
             url: url.clone(),
             body: None,
+            session: None,
         };
         let url = url.to_string();
         let response = match self.transport.send(request, BODY_LIMIT).await {

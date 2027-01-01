@@ -17,6 +17,7 @@ mod pricer;
 mod prices;
 mod recent;
 mod record;
+mod session;
 mod socket;
 mod stash;
 mod stash_command;
@@ -56,6 +57,10 @@ enum Command {
         #[arg(long)]
         json: bool,
     },
+    /// Sign in to the trade site in a window of its own, for the stash prices.
+    Login,
+    /// Forget the trade site session on this machine.
+    Logout,
     /// Parse copied item text and print the item as JSON. Reads stdin when no file is given.
     Parse { file: Option<PathBuf> },
 }
@@ -80,6 +85,8 @@ fn main() -> ExitCode {
         Command::Hide => send(Request::Hide),
         Command::Stash { json: true } => stash_command::run().map_err(Into::into),
         Command::Stash { json: false } => send(Request::Stash),
+        Command::Login => session().and_then(|file| Ok(file.sign_in()?)),
+        Command::Logout => session().and_then(|file| Ok(file.forget()?)),
         Command::Parse { file } => parse::run(file.as_deref()).map_err(Into::into),
     };
     match result {
@@ -89,6 +96,10 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn session() -> Result<session::SessionFile, Box<dyn std::error::Error>> {
+    Ok(session::SessionFile::new(&dirs::Dirs::from_xdg()?.state))
 }
 
 /// Sends one request to the running daemon.

@@ -8,7 +8,7 @@ mod schedule;
 mod tab;
 
 use std::cell::{Cell, RefCell};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
@@ -18,10 +18,10 @@ use og_core::prices::shown;
 use og_core::stash::priced_by_name;
 use og_core::trade::client::{FETCH_PAGE, TradeError};
 use og_core::trade::own::CATEGORIES;
-use og_core::trade::transport::Transport;
+use og_core::trade::transport::{Transport, TransportError};
 use og_ui::{Mark, MarkKind, StashMarks};
 use schedule::Schedule;
-use tab::{Price, Tab};
+use tab::{Entry, Price, Tab};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 
@@ -35,8 +35,11 @@ const PACE_WINDOW: Duration = Duration::from_secs(10 * 60);
 // The limiter forgets older requests.
 const _: () = assert!(PACE_WINDOW.as_secs() <= og_core::trade::limiter::REMEMBERED.as_secs());
 const PACE_CHECK: Duration = Duration::from_secs(5);
-/// The wait after an error that is not about one item.
+const SIGN_IN: &str = "Sign-in needed: press the key again to open the login";
+/// The wait after an error that is not a block.
 const RETRY: Duration = Duration::from_secs(10 * 60);
+/// An item is skipped after this many errors of its own.
+const MAX_FAILURES: u32 = 3;
 /// The wait after a block, on top of the site's; doubled for each block within [`BLOCK_MEMORY`] of the last.
 const AFTER_BLOCK: Duration = Duration::from_secs(10 * 60);
 const BLOCK_MEMORY: Duration = Duration::from_secs(4 * 60 * 60);
@@ -48,6 +51,10 @@ pub struct Stash<T> {
     path: PathBuf,
     history: History,
     tab: RefCell<Tab>,
+    /// Errors by item text. Not saved: a restart tries skipped items again.
+    failures: RefCell<BTreeMap<String, u32>>,
+    /// The last read was refused for want of a session.
+    sign_in_needed: Cell<bool>,
     /// What the job is doing, when it is not pricing.
     note: RefCell<Option<String>>,
     schedule: Schedule,
@@ -89,6 +96,8 @@ impl<T: Transport> Stash<T> {
             history: History::of_stash(state),
             schedule: Schedule::new(tab.since_read_all(SystemTime::now())),
             tab: RefCell::new(tab),
+            failures: RefCell::new(BTreeMap::new()),
+            sign_in_needed: Cell::new(false),
             note: RefCell::new(None),
             paused: Cell::new(false),
             blocks: Cell::new(None),
@@ -119,6 +128,11 @@ impl<T: Transport> Stash<T> {
         self.changed.notify_waiters();
     }
 
+    /// The user signed in: try again.
+    pub fn signed_in(&self) {
+        self.changed.notify_waiters();
+    }
+
     /// Reads and prices for as long as the daemon runs; `publish` is called after each change.
     pub async fn run(&self, publish: impl Fn(StashMarks)) {
         publish(self.marks());
@@ -127,6 +141,15 @@ impl<T: Transport> Stash<T> {
                 Ok(()) => {
                     self.note.replace(None);
                     None
+                }
+                Err(CheckError::Trade(TradeError::SignInNeeded)) => {
+                    tracing::info!("stash pricing waits for a sign-in");
+                    self.sign_in_needed.set(true);
+                    self.note.replace(Some(SIGN_IN.to_owned()));
+                    publish(self.marks());
+                    // Trying again costs no request without a session.
+                    self.changed.notified().await;
+                    continue;
                 }
                 Err(error) => {
                     tracing::warn!(%error, "stash pricing stopped for a while");
@@ -160,20 +183,51 @@ impl<T: Transport> Stash<T> {
             let Some((id, text)) = self.next() else {
                 return Ok(());
             };
-            let price = self.price(&text).await?;
+            let price = match self.price(&text).await {
+                Ok(price) => price,
+                Err(error) => {
+                    if may_be_the_item(&error) && self.failed(&text) {
+                        tracing::warn!(%error, id, "stash item skipped until a restart");
+                        publish(self.marks());
+                        continue;
+                    }
+                    return Err(error);
+                }
+            };
             self.tab.borrow_mut().set_price(&id, price);
             self.save();
             publish(self.marks());
         }
     }
 
-    /// The newest item without a price.
+    /// The newest item without a price; those that failed come last.
     fn next(&self) -> Option<(String, String)> {
         // Without the orb rates no listing can be valued.
         self.pricer.orb_rates()?;
         let tab = self.tab.borrow();
-        let item = tab.items.iter().find(|i| i.price == Price::Waiting)?;
-        Some((item.id.clone(), item.text.clone()?))
+        let (_, id, text) = tab
+            .items
+            .iter()
+            .filter(|item| item.price == Price::Waiting)
+            .filter_map(|item| {
+                let text = item.text.as_deref()?;
+                Some((self.failures_of(text), &item.id, text))
+            })
+            .filter(|(failures, ..)| *failures < MAX_FAILURES)
+            .min_by_key(|(failures, ..)| *failures)?;
+        Some((id.clone(), text.to_owned()))
+    }
+
+    fn failures_of(&self, text: &str) -> u32 {
+        self.failures.borrow().get(text).copied().unwrap_or(0)
+    }
+
+    /// Counts an error of the item; whether it is skipped from now on.
+    fn failed(&self, text: &str) -> bool {
+        let mut failures = self.failures.borrow_mut();
+        let count = failures.entry(text.to_owned()).or_default();
+        *count += 1;
+        *count >= MAX_FAILURES
     }
 
     /// Reads the tab: searches the account's listings, then fetches those not known yet.
@@ -217,6 +271,7 @@ impl<T: Transport> Stash<T> {
             publish(self.marks());
         }
         self.price_by_name(true);
+        self.sign_in_needed.set(false);
         self.schedule.finish(read);
         if read.all {
             self.tab.borrow_mut().read_all(SystemTime::now());
@@ -331,7 +386,7 @@ impl<T: Transport> Stash<T> {
         }
     }
 
-    /// Prices one item with a search. Errors are those that concern every item.
+    /// Prices one item with a search.
     async fn price(&self, text: &str) -> Result<Price, CheckError> {
         let (checked, Some(stats)) = self.pricer.check_to_sell(text)? else {
             return Ok(Price::Unknown);
@@ -386,7 +441,12 @@ impl<T: Transport> Stash<T> {
     pub fn marks(&self) -> StashMarks {
         let tab = self.tab.borrow();
         let rates = self.pricer.orb_rates();
-        let kind = |price: Price| match (price, rates) {
+        let skipped = |item: &Entry| {
+            let text = item.text.as_deref();
+            text.is_some_and(|text| self.failures_of(text) >= MAX_FAILURES)
+        };
+        let kind = |item: &Entry| match (item.price, rates) {
+            (Price::Waiting, _) if skipped(item) => MarkKind::NoPrice,
             (Price::Waiting, _) => MarkKind::Waiting,
             (Price::ByName(divines) | Price::Searched(divines), Some(rates)) => {
                 if self.config.trash_below.is_met_by(divines, rates) {
@@ -404,10 +464,11 @@ impl<T: Transport> Stash<T> {
                 .iter()
                 .map(|item| Mark {
                     cells: item.cells,
-                    kind: kind(item.price),
+                    kind: kind(item),
                 })
                 .collect(),
             status: String::new(),
+            sign_in: self.sign_in_needed.get(),
         };
         marks.status = self.status(&tab, &marks, rates.is_some());
         marks
@@ -447,6 +508,22 @@ impl<T: Transport> Stash<T> {
             "other_tabs": tab.other_tabs,
             "items": tab.items,
         })
+    }
+}
+
+/// Whether the item's own search may have caused the error, rather than the site or the connection.
+fn may_be_the_item(error: &CheckError) -> bool {
+    match error {
+        CheckError::Parse(_) | CheckError::Query(_) => true,
+        CheckError::Trade(error) => matches!(
+            error,
+            TradeError::Site { .. }
+                | TradeError::UnexpectedStatus { .. }
+                | TradeError::BadId
+                | TradeError::BadResponse(_)
+                | TradeError::Transport(TransportError::TooLarge { .. })
+        ),
+        CheckError::Config(_) | CheckError::Read(_) | CheckError::Data(_) => false,
     }
 }
 

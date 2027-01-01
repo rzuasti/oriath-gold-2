@@ -27,6 +27,7 @@ use crate::config::{Config, ConfigError};
 use crate::dirs::Dirs;
 use crate::prices::Loaded;
 use crate::recent::Recent;
+use crate::session::SessionFile;
 
 /// The trade lists are downloaded again when older than this (owner answer 16).
 const TRADE_DATA_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
@@ -124,6 +125,7 @@ pub struct Pricer<T> {
     options: FilterOptions,
     trade: TradeOptions,
     limits_path: PathBuf,
+    session: SessionFile,
     recent_searches: Recent<SearchOutcome>,
     recent_exchanges: Recent<ExchangeResult>,
 }
@@ -171,6 +173,7 @@ impl<T: Transport> Pricer<T> {
                 collapse: config.collapse_by_account,
             },
             limits_path,
+            session: SessionFile::new(&dirs.state),
             recent_searches: Recent::new(),
             recent_exchanges: Recent::new(),
         })
@@ -256,19 +259,25 @@ impl<T: Transport> Pricer<T> {
         found
     }
 
-    /// The account's listings without a price, in the background.
+    /// The account's listings without a price, in the background. Needs a session; one the site refuses is forgotten.
     pub async fn own_listings(
         &self,
         account: &str,
         category: Option<&str>,
         oldest_first: bool,
     ) -> Result<SearchResponse, CheckError> {
+        let session = self.session.load().ok_or(TradeError::SignInNeeded)?;
         self.check_league(&self.background).await?;
         let found = self
             .background
-            .own_listings(&self.league, account, category, oldest_first)
+            .own_listings(&session, &self.league, account, category, oldest_first)
             .await;
         self.save_limits();
+        if let Err(TradeError::SignInNeeded) = &found
+            && let Err(error) = self.session.forget()
+        {
+            tracing::warn!(%error, "cannot delete the refused session");
+        }
         Ok(found?)
     }
 

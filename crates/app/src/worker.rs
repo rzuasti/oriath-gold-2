@@ -43,6 +43,8 @@ pub enum Job {
     GameRunning(bool),
     /// The user looks at the stash tab.
     Stash,
+    /// The user signed in to the trade site.
+    SignedIn,
 }
 
 pub enum Update {
@@ -199,6 +201,11 @@ impl<S: Source, U: Fn(Update) + 'static> Worker<S, U> {
             Job::Stash => {
                 if let Some(stash) = self.ensure_stash().await {
                     stash.ask();
+                }
+            }
+            Job::SignedIn => {
+                if let Some(stash) = self.ensure_stash().await {
+                    stash.signed_in();
                 }
             }
         }

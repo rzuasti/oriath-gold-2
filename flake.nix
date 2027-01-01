@@ -30,6 +30,14 @@
         vulkan-loader
         libGL
       ];
+
+    # The login window; glib-networking gives WebKit its TLS.
+    loginLibsFor = pkgs:
+      with pkgs; [
+        gtk4
+        webkitgtk_6_0
+        glib-networking
+      ];
   in {
     packages = forEachSystem (system: let
       pkgs = pkgsBySystem.${system};
@@ -43,7 +51,7 @@
         };
         strictDeps = true;
         nativeBuildInputs = [pkgs.pkg-config];
-        buildInputs = runtimeLibsFor pkgs; # smithay-client-toolkit links libxkbcommon
+        buildInputs = runtimeLibsFor pkgs ++ loginLibsFor pkgs; # smithay-client-toolkit links libxkbcommon
         # Tests run in scripts/check.sh; skipping them here keeps deploys fast.
         doCheck = false;
       };
@@ -52,11 +60,14 @@
       default = craneLib.buildPackage (commonArgs
         // {
           inherit cargoArtifacts;
-          cargoExtraArgs = "-p oriath-gold";
+          cargoExtraArgs = "-p oriath-gold -p og-login";
+          nativeBuildInputs = commonArgs.nativeBuildInputs ++ [pkgs.wrapGAppsHook4];
+          dontWrapGApps = true; # only the login window needs it
           meta.mainProgram = "oriath-gold";
           # dlopen'd libraries are found through the RPATH.
           postFixup = ''
             patchelf --add-rpath ${pkgs.lib.makeLibraryPath (runtimeLibsFor pkgs)} $out/bin/oriath-gold
+            wrapGApp $out/bin/oriath-gold-login
           '';
         });
       # The price service, for the homelab: its own dependencies only, without the overlay's GUI libraries.
@@ -105,7 +116,8 @@
             cargo-deny # Dependency licenses and advisories
             rust-analyzer
           ]
-          ++ runtimeLibs;
+          ++ runtimeLibs
+          ++ loginLibsFor pkgs;
 
         # dlopen'd, so they must be on the library path too.
         LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;

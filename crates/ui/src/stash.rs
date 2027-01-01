@@ -19,6 +19,8 @@ pub struct StashMarks {
     pub marks: Vec<Mark>,
     /// The bar's text.
     pub status: String,
+    /// The tab cannot be read until the user signs in.
+    pub sign_in: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -189,6 +191,7 @@ mod tests {
                 mark(22, MarkKind::Waiting),
             ],
             status: "3 of 4 priced".into(),
+            sign_in: false,
         }
     }
 

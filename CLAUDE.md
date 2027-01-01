@@ -24,6 +24,7 @@ are done.
 | `crates/platform` (`og-platform`) | Game window, copy keys, clipboard, overlay surface |
 | `crates/ui` (`og-ui`) | egui views |
 | `crates/app` (`oriath-gold`) | The binary: daemon, socket commands, headless commands |
+| `crates/login` (`og-login`) | The trade site's login window, a process of its own |
 | `crates/prices` (`og-prices`) | Price service that runs on the homelab |
 | `data/` | Game data synced from EE2 by `scripts/sync-data.sh` |
 | `scripts/` | `check.sh`, `deploy.sh`, `sync-data.sh` |

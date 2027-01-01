@@ -166,6 +166,7 @@ mod tests {
                 .parse()
                 .unwrap(),
             body: body.map(|body| body.as_bytes().to_vec()),
+            session: None,
         };
         let answered = recorder.send(request(Method::Post, Some(r#"{"query":{}}"#)), 1024);
         // The caller gets the answer as it came.

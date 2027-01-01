@@ -4,13 +4,14 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Mutex;
 
-use og_core::trade::transport::{Request, Response, TransportError};
+use og_core::trade::transport::{Request, Response, Session, TransportError};
 use serde_json::{Value, json};
 
 use super::schedule::{READ_AFTER_CLOSE, READ_EVERY, READ_ON_KEY};
 use super::*;
 use crate::config::Threshold;
 use crate::dirs::Dirs;
+use crate::session::SessionFile;
 use crate::test_support::{self, TempDirs, config, dirs, price_file};
 
 /// A trade site with one account's listings, whose every other search finds the recorded helmets.
@@ -21,6 +22,10 @@ struct Site {
     /// The most ids a search returns.
     page: usize,
     blocked: Mutex<bool>,
+    /// The site takes the session for expired.
+    expired: Mutex<bool>,
+    /// A search whose query has this text gets an id that cannot be used.
+    bad_search: Option<&'static str>,
     /// `own asc`, `own desc`, `fetch 3`, `search`, `page`.
     sent: Mutex<Vec<String>>,
     searches: Mutex<Vec<Value>>,
@@ -57,8 +62,22 @@ impl Site {
         }
         let body: Value = serde_json::from_slice(request.body.as_ref().unwrap()).unwrap();
         if !body.to_string().contains("unpriced") {
+            let mut found = recorded("search-rare-helmet-filters");
+            let bad = self
+                .bad_search
+                .is_some_and(|t| body.to_string().contains(t));
             self.searches.lock().unwrap().push(body);
-            return ("search".into(), recorded("search-rare-helmet-filters"));
+            if bad {
+                found["id"] = json!("bad id");
+                return ("bad search".into(), found);
+            }
+            return ("search".into(), found);
+        }
+        if *self.expired.lock().unwrap() {
+            return (
+                "own refused".into(),
+                json!({ "error": { "code": 2, "message": "Query is too complex." } }),
+            );
         }
         let order = body["sort"]["indexed"].as_str().unwrap().to_owned();
         let category =
@@ -162,7 +181,12 @@ async fn stash(site: &Site) -> (TempDirs, Stash<&Site>) {
     (dirs, stash)
 }
 
+fn session() -> Session {
+    Session::parse(&"a1".repeat(16)).unwrap()
+}
+
 async fn reopened<'a>(site: &'a Site, dirs: &Dirs, settings: StashConfig) -> Stash<&'a Site> {
+    SessionFile::new(&dirs.state).save(&session()).unwrap();
     let pricer = Pricer::new(site, &config(true), Some(price_file()), dirs)
         .await
         .unwrap();
@@ -346,6 +370,91 @@ async fn waits_while_a_price_check_is_open() {
     };
     tokio::join!(read, resume);
     assert_eq!(site.sent(), ["leagues", "own desc", "fetch 1"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn waits_for_a_sign_in_without_a_request() {
+    let site = Site::new(vec![listing(1, "loot", orbs(20))]);
+    let (dirs, stash) = stash(&site).await;
+    let file = SessionFile::new(&dirs.state);
+    *site.expired.lock().unwrap() = true;
+    stash.ask();
+    let running = stash.run(|_| {});
+    let using = async {
+        let hour = Duration::from_secs(60 * 60);
+        tokio::time::sleep(hour).await;
+        // Refused once: the session is gone, and nothing more is sent.
+        assert_eq!(site.sent(), ["leagues", "own refused"]);
+        assert!(file.load().is_none());
+        let marks = stash.marks();
+        assert!(marks.sign_in);
+        assert_eq!(marks.status, SIGN_IN);
+        stash.ask();
+        tokio::time::sleep(hour).await;
+        assert!(site.sent().is_empty());
+
+        *site.expired.lock().unwrap() = false;
+        file.save(&session()).unwrap();
+        stash.signed_in();
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        assert_eq!(site.sent(), ["own desc", "fetch 1"]);
+        let marks = stash.marks();
+        assert!(!marks.sign_in);
+        assert_eq!(marks.status, "Priced 1 of 1");
+    };
+    tokio::select! {
+        () = running => unreachable!("the job runs on"),
+        () = using => {}
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_item_that_keeps_failing_is_skipped_until_a_restart() {
+    let site = Site {
+        bad_search: Some("Revered Resin"),
+        ..Site::new(vec![
+            listing(1, "loot", unique()),
+            listing(2, "loot", rare()),
+        ])
+    };
+    let dirs = dirs();
+    let stash = reopened(&site, &dirs, settings()).await;
+    stash.read(&|_| {}).await.unwrap();
+    site.sent();
+
+    stash.round(&|_| {}).await.unwrap_err();
+    assert_eq!(site.sent(), ["bad search"]);
+    // The other item goes first now.
+    stash.round(&|_| {}).await.unwrap_err();
+    assert_eq!(site.sent(), ["search", "page", "bad search"]);
+    assert_eq!(kinds(&stash.marks())[0], MarkKind::Waiting);
+    // The last try: skipped, and no error any more.
+    stash.round(&|_| {}).await.unwrap();
+    assert_eq!(site.sent(), ["bad search"]);
+    assert_eq!(kinds(&stash.marks())[0], MarkKind::NoPrice);
+    assert_eq!(stash.marks().status, "Priced 2 of 2");
+    stash.round(&|_| {}).await.unwrap();
+    assert!(site.sent().is_empty());
+
+    let stash = reopened(&site, &dirs, settings()).await;
+    assert_eq!(kinds(&stash.marks())[0], MarkKind::Waiting);
+    stash.round(&|_| {}).await.unwrap_err();
+    assert_eq!(site.sent(), ["leagues", "bad search"]);
+}
+
+#[test]
+fn errors_of_the_site_or_the_connection_are_not_the_items() {
+    let of_item = |error: TradeError| may_be_the_item(&error.into());
+    assert!(of_item(TradeError::BadId));
+    assert!(of_item(TradeError::UnexpectedStatus { status: 500 }));
+    assert!(of_item(TransportError::TooLarge { limit: 1 }.into()));
+    assert!(!of_item(TransportError::Failed("no route".into()).into()));
+    assert!(!of_item(TradeError::NotJson { status: 503 }));
+    assert!(!of_item(TradeError::LeagueNotListed("X".into())));
+    assert!(!of_item(TradeError::RateLimited {
+        until: SystemTime::now(),
+        by_site: true
+    }));
 }
 
 #[tokio::test(start_paused = true)]

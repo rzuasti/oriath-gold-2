@@ -217,6 +217,7 @@ pub async fn download<T: Transport>(
                 method: Method::Get,
                 url,
                 body: None,
+                session: None,
             },
             BODY_LIMIT,
         )
