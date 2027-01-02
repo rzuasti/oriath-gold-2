@@ -111,7 +111,8 @@ pub fn stat_summary(filter: &StatFilter) -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::{Recorded, config, dirs, game, price_file};
+    use crate::session::SessionFile;
+    use crate::test_support::{Recorded, config, dirs, game, price_file, session};
 
     fn site() -> Recorded {
         Recorded::new(&[
@@ -147,6 +148,7 @@ mod tests {
     #[tokio::test]
     async fn a_stackable_prints_the_exchange() {
         let (site, dirs) = (site(), dirs());
+        SessionFile::new(&dirs.state).save(&session()).unwrap();
         let output = check(&site, &config(true), &dirs, &game("currency"), None)
             .await
             .unwrap();

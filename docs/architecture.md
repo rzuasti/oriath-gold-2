@@ -140,18 +140,18 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
   - A `Retry-After` that names no policy (a block at the site's edge: 600 s seen on 2026-12-28) holds back every
     request. Each 429 is logged with its rate-limit headers.
 - The User-Agent names the tool, its version and the repository URL as contact.
-- Requests are anonymous, but for one: the search of the user's own listings, which the site refuses to visitors since
-  2026-12-30 ([decision 48](decisions.md)).
+- Requests are anonymous, but for two that the site refuses to visitors: the search of the user's own listings, since
+  2026-12-30 ([decision 48](decisions.md)), and the exchange, seen on 2027-01-01 ([decision 50](decisions.md)).
 
 ### Sign-in
 
-- `oriath-gold login`, or the stash key when the marks ask for it, opens `oriath-gold-login`: the site's own login page.
+- `oriath-gold login`, the stash key when the marks ask for it, or the button on a price check opens `oriath-gold-login`: the site's own login page.
   It lies over the game as a layer surface, so nothing is tiled or resized.
   The window ends by itself on the account page, or with its button.
 - The window keeps nothing and prints the `POESESSID` cookie into a pipe to the process that started it.
 - `oriath-gold` saves it to `~/.local/state/oriath-gold/session`, plain text that only the user can read, and sends it
-  only with the search of the user's own listings. It is never logged nor recorded.
-- A session that the site refuses is deleted, and the stash job sends nothing until the next sign-in.
+  only with the search of the user's own listings and with the exchange. It is never logged nor recorded.
+- A session that the site refuses is deleted, and neither of the two is sent until the next sign-in.
   `oriath-gold logout` deletes it too; it does not end the session on the site.
 
 ## Data
@@ -222,15 +222,17 @@ trash_below = "1 c" # div, ex or c
   meant to sell within a day: the cheapest instant buyout, without one or two sellers far below the rest,
   and 25% less when it has been up for a day ([decision 42](decisions.md)). Fewer than three sellers give a mark
   without a price, never a trash can. A price stays as long as the item does.
-- **Errors:** an error stops the job for 10 minutes, longer after a block. An item whose own search failed goes behind
-  the others, and is skipped after 3 failures until a restart ([decision 47](decisions.md)).
+- **Errors:** an error stops the job for 10 minutes, longer after a block; the bar says why and counts down the
+  minutes. An item whose own search failed goes behind the others, and is skipped after 3 failures until a restart
+  ([decision 47](decisions.md)).
 - **Modifiers** (`og-core::stash`): the smart defaults, plus every modifier of tier 1 or 2 that is no filler
   ([decision 44](decisions.md)); uniques by every roll that varies.
 - **Sign-in:** the search of the account's listings needs one ([sign-in](#sign-in)). Without it the marks say so, and the
   key pressed again opens the login.
 - **Limits:** the background client shares the limiter and fills 70% of every rule and of our budget
   ([decision 41](decisions.md)), and waits while 18 requests went out in the last 10 minutes
-  ([decision 43](decisions.md)).
+  ([decision 43](decisions.md)). It leaves 33 s for each request it sent before the next
+  ([decision 49](decisions.md)).
 - **Marks:** `oriath-gold stash` shows or hides them on a second layer surface that takes no key and no click. Yellow: a
   price; red with a trash can: worth less than `trash_below`; blue: not priced yet; dashed: no price, or skipped.
 - **Files**, in `~/.local/state/oriath-gold/`: `stash.json` (the items and their prices) and `stash.jsonl` (every search,
@@ -499,7 +501,7 @@ Stash prices (M7, from Kalandra `app/renderer/src/web/stash-prices/`):
 - The marks go where the config says the grid is; Kalandra finds the open tab in a screenshot, and hides the marks when
   the tab changes.
 - Uniques, tablets and waystones are searched, uniques by every roll that varies; Kalandra takes the price file's price.
-- Requests are paced by our limiter at 70% of every limit; only the account search is signed in.
+- Requests are paced by our limiter at 70% of every limit; of their searches, only the account search is signed in.
 - Prices are kept on disk for as long as the item stays in the tab.
 - Modifiers of tier 1 or 2 are searched besides the value filters, unless they are filler.
 - An item's price is the cheapest credible instant buyout; Kalandra shows its estimate.

@@ -13,7 +13,7 @@ use super::api::{
     ErrorBody, ExchangeRequest, ExchangeResponse, FetchResponse, League, LeaguesResponse, Listing,
     Offer, SearchRequest, SearchResponse,
 };
-use super::limiter::{Endpoint, Headers, Limiter, RateLimited, Share};
+use super::limiter::{Endpoint, Headers, Limiter, RateLimited, Share, seconds_left};
 use super::own::{self, OwnListing};
 use super::transport::{Method, Request, Session, Transport, TransportError};
 
@@ -32,7 +32,7 @@ const TOO_COMPLEX: u32 = 2;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TradeError {
-    #[error("rate limited until {until:?}")]
+    #[error("rate limited for {} s", seconds_left(.until))]
     RateLimited {
         until: SystemTime,
         /// The site refused a request, rather than our limiter holding it back.
@@ -52,7 +52,7 @@ pub enum TradeError {
     BadId,
     #[error("unexpected trade site response: {0}")]
     BadResponse(#[from] serde_json::Error),
-    #[error("the trade site lists a stash only for a signed-in user")]
+    #[error("the trade site answers this only for a signed-in user")]
     SignInNeeded,
     #[error("league {0:?} is not on the trade site")]
     LeagueNotListed(String),
@@ -220,16 +220,21 @@ impl<T: Transport> Client<T> {
         own::read(&body).map_err(Into::into)
     }
 
-    /// Bulk exchange offers, as listed; refused like a search.
+    /// Bulk exchange offers, as listed; refused like a search. The site answers it only for a signed-in user.
     pub async fn exchange(
         &self,
+        session: &Session,
         league: &str,
         request: &ExchangeRequest,
     ) -> Result<ExchangeOutcome, TradeError> {
         let url = api_url(&["exchange", league]);
         let body = self
-            .send(Endpoint::Exchange, url, Some(json(request)), None)
-            .await?;
+            .send(Endpoint::Exchange, url, Some(json(request)), Some(session))
+            .await
+            .map_err(|error| match error {
+                TradeError::Site { status: 401, .. } => TradeError::SignInNeeded,
+                error => error,
+            })?;
         let response: ExchangeResponse = serde_json::from_slice(&body)?;
         if !valid_id(&response.id) {
             return Err(TradeError::BadId);
@@ -408,6 +413,10 @@ mod tests {
         }
     }
 
+    fn session() -> Session {
+        Session::parse(&"a1".repeat(16)).unwrap()
+    }
+
     #[tokio::test(start_paused = true)]
     async fn search_encodes_the_league_and_keeps_plain_ids() {
         let replay = Replay::default().answer(
@@ -501,6 +510,11 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(error, TradeError::RateLimited { .. }), "{error}");
+        let text = error.to_string();
+        assert!(
+            text.starts_with("rate limited for ") && text.ends_with(" s"),
+            "{text}"
+        );
         // The next search is refused without a request.
         let error = client
             .search("Standard", &search_request())
@@ -511,7 +525,24 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn only_the_account_search_is_signed_in() {
+    async fn a_refused_exchange_asks_for_a_sign_in() {
+        let refused = r#"{"error":{"code":8,"message":"Unauthorized"}}"#;
+        let client = client(Replay::default().answer(401, &[], refused));
+        let request = ExchangeRequest::new(vec!["divine".into()], vec!["fox-idol".into()], None);
+        let error = client
+            .exchange(&session(), "Standard", &request)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, TradeError::SignInNeeded), "{error}");
+        assert!(
+            client.transport.requests.lock().unwrap()[0]
+                .session
+                .is_some()
+        );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_account_search_is_signed_in_but_no_other_search() {
         let refused = r#"{"error":{"code":2,"message":"Query is too complex."}}"#;
         let found = r#"{"id":"Q1","result":["a1"],"total":1}"#;
         let replay = Replay::default()
@@ -521,7 +552,7 @@ mod tests {
             .answer(400, &[], refused)
             .answer(400, &[], refused);
         let client = client(replay);
-        let session = Session::parse(&"a1".repeat(16)).unwrap();
+        let session = session();
         let own = |category| client.own_listings(&session, "Standard", "Name#1", category, false);
         own(None).await.unwrap();
         client.fetch_own("Q1", &["a1".to_owned()]).await.unwrap();
@@ -630,7 +661,7 @@ mod tests {
         assert_eq!(listings.len(), 20);
         assert!(listings.iter().all(|l| l.account.starts_with("Seller")));
         let request = ExchangeRequest::new(vec!["divine".into()], vec!["artificers".into()], None);
-        let exchange = client.exchange(league, &request).await.unwrap();
+        let exchange = client.exchange(&session(), league, &request).await.unwrap();
         assert_eq!((exchange.total, exchange.offers.len()), (85, 80));
         // The limiter learned the site's policies from the recorded headers.
         let state = client.limiter().state();
@@ -655,7 +686,10 @@ mod tests {
             r#"{"complexity":null,"id":"H4sI-x_y","result":[],"total":0}"#,
         );
         let request = ExchangeRequest::new(vec!["divine".into()], vec!["artificers".into()], None);
-        let outcome = client(replay).exchange("Standard", &request).await.unwrap();
+        let outcome = client(replay)
+            .exchange(&session(), "Standard", &request)
+            .await
+            .unwrap();
         assert_eq!((outcome.total, outcome.offers.len()), (0, 0));
     }
 
@@ -680,7 +714,10 @@ mod tests {
             vec!["divine".into()],
             None,
         );
-        let outcome = client.exchange("Standard", &request).await.unwrap();
+        let outcome = client
+            .exchange(&session(), "Standard", &request)
+            .await
+            .unwrap();
         assert_eq!(outcome.total, 3);
         assert_eq!(outcome.offers.len(), 1);
         assert_eq!(

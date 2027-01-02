@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use std::time::SystemTime;
 
 use og_core::trade::replay;
-use og_core::trade::transport::{Request, Response, Transport, TransportError};
+use og_core::trade::transport::{Request, Response, Session, Transport, TransportError};
 
 use crate::config::Config;
 use crate::dirs::Dirs;
@@ -25,6 +25,10 @@ pub fn config(smart_defaults: bool) -> Config {
         game_class: String::new(),
         stash: None,
     }
+}
+
+pub fn session() -> Session {
+    Session::parse(&"a1".repeat(16)).unwrap()
 }
 
 /// Folders removed when dropped.

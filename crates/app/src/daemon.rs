@@ -100,6 +100,7 @@ pub fn run() -> Result<(), DaemonError> {
         marks_panel,
         marks: StashMarks::default(),
         session,
+        events: tx,
         signing_in: false,
         in_folder,
         platform: &platform,
@@ -126,7 +127,7 @@ pub fn run() -> Result<(), DaemonError> {
                 Err(_) => break,
             },
         };
-        daemon.handle(event, &tx)?;
+        daemon.handle(event)?;
     }
     Ok(())
 }
@@ -139,6 +140,8 @@ struct Daemon<'a> {
     marks_panel: PanelId,
     marks: StashMarks,
     session: SessionFile,
+    /// For the threads that copy an item or wait for the login.
+    events: mpsc::Sender<Event>,
     /// The login window is open.
     signing_in: bool,
     /// The stash tab is in a folder.
@@ -157,7 +160,7 @@ struct Daemon<'a> {
 
 impl Daemon<'_> {
     /// An error ends the daemon: the compositor is gone.
-    fn handle(&mut self, event: Event, tx: &mpsc::Sender<Event>) -> Result<(), DaemonError> {
+    fn handle(&mut self, event: Event) -> Result<(), DaemonError> {
         match event {
             Event::Request(Request::Check, received) => {
                 if self.overlay.is_visible(self.panel) {
@@ -166,7 +169,7 @@ impl Daemon<'_> {
                     self.copying = true;
                     self.requested = Some(received);
                     let platform = Arc::clone(self.platform);
-                    let tx = tx.clone();
+                    let tx = self.events.clone();
                     std::thread::spawn(move || {
                         let _ = tx.send(Event::Copied(copy(&*platform)));
                     });
@@ -176,7 +179,7 @@ impl Daemon<'_> {
                 self.hide();
                 self.overlay.hide(self.marks_panel);
             }
-            Event::Request(Request::Stash, _) => self.toggle_marks(tx),
+            Event::Request(Request::Stash, _) => self.toggle_marks(),
             Event::Copied(result) => {
                 self.copying = false;
                 match result {
@@ -292,12 +295,12 @@ impl Daemon<'_> {
 
     /// Shows or hides the marks over the stash. Nothing is sent to the game or read from it but its window's place.
     /// Hiding them opens the login when they ask for one.
-    fn toggle_marks(&mut self, tx: &mpsc::Sender<Event>) {
+    fn toggle_marks(&mut self) {
         let id = self.marks_panel;
         if self.overlay.is_visible(id) {
             self.overlay.hide(id);
             if self.marks.sign_in {
-                self.sign_in(tx);
+                self.sign_in();
             }
             return;
         }
@@ -323,12 +326,12 @@ impl Daemon<'_> {
     }
 
     /// Opens the login window, unless it is open.
-    fn sign_in(&mut self, tx: &mpsc::Sender<Event>) {
+    fn sign_in(&mut self) {
         if self.signing_in {
             return;
         }
         self.signing_in = true;
-        let (session, tx) = (self.session.clone(), tx.clone());
+        let (session, tx) = (self.session.clone(), self.events.clone());
         std::thread::spawn(move || {
             let _ = tx.send(Event::SignedIn(session.sign_in()));
         });
@@ -353,6 +356,11 @@ impl Daemon<'_> {
                         tracing::warn!(%error, "cannot open the trade site");
                     }
                     self.hide();
+                }
+                Action::SignIn => {
+                    // The panel holds the keyboard, which the login needs.
+                    self.hide();
+                    self.sign_in();
                 }
                 Action::Close => self.hide(),
             }
@@ -449,6 +457,7 @@ fn status(found: Result<Box<Found>, CheckError>) -> Status {
         Err(CheckError::Trade(TradeError::RateLimited { until, .. })) => {
             Status::RateLimited { until }
         }
+        Err(CheckError::Trade(TradeError::SignInNeeded)) => Status::SignIn,
         Err(error) => Status::Failed(error.to_string()),
     }
 }

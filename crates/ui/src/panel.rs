@@ -54,6 +54,8 @@ pub enum Status {
     RateLimited {
         until: SystemTime,
     },
+    /// The trade site answers this search only for a signed-in user.
+    SignIn,
     Failed(String),
 }
 
@@ -63,7 +65,7 @@ impl Status {
         match self {
             Self::Ready | Self::Failed(_) => true,
             Self::RateLimited { until } => seconds_left(*until, now) == 0,
-            Self::Searching | Self::Done(_) => false,
+            Self::Searching | Self::Done(_) | Self::SignIn => false,
         }
     }
 }
@@ -79,6 +81,8 @@ pub enum Action {
         more: bool,
     },
     Open(String),
+    /// Open the trade site's login.
+    SignIn,
     Close,
 }
 
@@ -327,6 +331,7 @@ pub(crate) mod tests {
         assert!(limited(now).can_search(now));
         assert!(!limited(now + Duration::from_millis(1)).can_search(now));
         assert!(!Status::Searching.can_search(now));
+        assert!(!Status::SignIn.can_search(now));
         assert!(!done().can_search(now));
     }
 

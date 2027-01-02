@@ -380,9 +380,15 @@ impl Headers {
 
 /// A request would wait past what the caller accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("rate limited until {until:?}")]
+#[error("rate limited for {} s", seconds_left(.until))]
 pub struct RateLimited {
     pub until: SystemTime,
+}
+
+/// Seconds from now, rounded up, for the error texts.
+pub(super) fn seconds_left(until: &SystemTime) -> u64 {
+    let left = until.duration_since(SystemTime::now()).unwrap_or_default();
+    left.as_secs() + u64::from(left.subsec_nanos() > 0)
 }
 
 /// The rate limiter shared by every request to the trade site.

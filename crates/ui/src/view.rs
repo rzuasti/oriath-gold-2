@@ -481,6 +481,12 @@ fn status(ui: &mut Ui, panel: &mut Panel, now: SystemTime, actions: &mut Vec<Act
             }
         }
         Status::Done(Results::Offers(offers)) => exchange(ui, offers),
+        Status::SignIn => {
+            ui.label("Sign-in needed for stackable items. Check the item again after it.");
+            if ui.button("Sign in").clicked() {
+                actions.push(Action::SignIn);
+            }
+        }
         status => {
             if pending(ui, status, "Search", now) {
                 actions.push(panel.search());
@@ -510,7 +516,7 @@ fn pending(ui: &mut Ui, status: &Status, button: &str, now: SystemTime) -> bool 
         Status::Failed(error) => {
             ui.colored_label(ERROR, error);
         }
-        Status::Ready | Status::Done(_) => {}
+        Status::Ready | Status::Done(_) | Status::SignIn => {}
     }
     ui.button(button).clicked()
 }
@@ -1008,6 +1014,14 @@ mod tests {
         );
         let actions = click(&mut panel, "Search");
         assert!(matches!(actions[..], [Action::Search { more: false, .. }]));
+    }
+
+    #[test]
+    fn a_search_that_needs_a_sign_in_offers_it() {
+        let mut panel = panel();
+        panel.status = Status::SignIn;
+        assert!(!drawn(&mut panel).iter().any(|text| text == "Search"));
+        assert_eq!(click(&mut panel, "Sign in"), [Action::SignIn]);
     }
 
     #[test]

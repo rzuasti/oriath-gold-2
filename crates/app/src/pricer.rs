@@ -273,12 +273,17 @@ impl<T: Transport> Pricer<T> {
             .own_listings(&session, &self.league, account, category, oldest_first)
             .await;
         self.save_limits();
-        if let Err(TradeError::SignInNeeded) = &found
+        self.forget_if_refused(&found);
+        Ok(found?)
+    }
+
+    /// Deletes a session that the site no longer takes.
+    fn forget_if_refused<R>(&self, answer: &Result<R, TradeError>) {
+        if let Err(TradeError::SignInNeeded) = answer
             && let Err(error) = self.session.forget()
         {
             tracing::warn!(%error, "cannot delete the refused session");
         }
-        Ok(found?)
     }
 
     /// Up to 10 of them, with their place in the stash.
@@ -313,7 +318,6 @@ impl<T: Transport> Pricer<T> {
         more: bool,
     ) -> Result<Found, CheckError> {
         let item = self.parse(text)?;
-        self.check_league(client).await?;
         let league = &self.league;
         let found = if query::uses_exchange(&item, stats)
             && let Some(request) = query::build_exchange(&item, filters)
@@ -322,7 +326,12 @@ impl<T: Transport> Pricer<T> {
             let outcome = match self.recent_exchanges.get(&key, Instant::now()) {
                 Some(outcome) => outcome,
                 None => {
-                    let outcome = og_core::trade::check::exchange(client, league, &request).await?;
+                    let session = self.session.load().ok_or(TradeError::SignInNeeded)?;
+                    self.check_league(client).await?;
+                    let outcome =
+                        og_core::trade::check::exchange(client, &session, league, &request).await;
+                    self.forget_if_refused(&outcome);
+                    let outcome = outcome?;
                     self.recent_exchanges
                         .keep(key, outcome.clone(), Instant::now());
                     outcome
@@ -330,6 +339,7 @@ impl<T: Transport> Pricer<T> {
             };
             Found::Exchange { request, outcome }
         } else {
+            self.check_league(client).await?;
             let request = query::build_search(filters, stats, &self.trade, &self.refs)?;
             let key = request_key(&request);
             let mut outcome = match self.recent_searches.get(&key, Instant::now()) {
@@ -550,7 +560,7 @@ mod tests {
 
     use super::*;
     use crate::history::History;
-    use crate::test_support::{Recorded, config, dirs, game, price_file, recorded};
+    use crate::test_support::{Recorded, config, dirs, game, price_file, recorded, session};
 
     #[tokio::test]
     async fn searches_the_active_preset_as_recorded() {
@@ -683,6 +693,16 @@ mod tests {
             .unwrap();
         let text = game("currency");
         let preset = pricer.check(&text).unwrap().presets.active().clone();
+        let signed_out = pricer
+            .search(&text, &preset.item, &preset.stats, Mode::Now)
+            .await;
+        assert!(matches!(
+            signed_out,
+            Err(CheckError::Trade(TradeError::SignInNeeded))
+        ));
+        assert!(transport.sent.lock().unwrap().is_empty());
+
+        SessionFile::new(&dirs.state).save(&session()).unwrap();
         let found = pricer
             .search(&text, &preset.item, &preset.stats, Mode::Now)
             .await
@@ -693,6 +713,29 @@ mod tests {
         History::new(dir.clone()).searched(&preset.item, &preset.stats, Ok(&found));
         let log = std::fs::read_to_string(dir.join("checks.jsonl")).unwrap();
         assert!(log.contains("seller 1") && !log.contains("Seller01"));
+    }
+
+    #[tokio::test]
+    async fn a_session_the_exchange_refuses_is_forgotten() {
+        let leagues = r#"{"result":[{"id":"Conquerors of Wraeclast","realm":"poe2"}]}"#;
+        let refused = r#"{"error":{"code":8,"message":"Unauthorized"}}"#;
+        let site = Replay::default()
+            .answer(200, &[], leagues)
+            .answer(401, &[], refused);
+        let dirs = dirs();
+        let file = SessionFile::new(&dirs.state);
+        file.save(&session()).unwrap();
+        let pricer = Pricer::new(site, &config(true), None, &dirs).await.unwrap();
+        let text = game("currency");
+        let preset = pricer.check(&text).unwrap().presets.active().clone();
+        let found = pricer
+            .search(&text, &preset.item, &preset.stats, Mode::Now)
+            .await;
+        assert!(matches!(
+            found,
+            Err(CheckError::Trade(TradeError::SignInNeeded))
+        ));
+        assert!(file.load().is_none());
     }
 
     #[tokio::test]

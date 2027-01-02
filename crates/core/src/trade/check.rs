@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use super::api::{ExchangeRequest, Listing, Offer, SearchRequest};
 use super::client::{Client, ExchangeOutcome, FETCH_PAGE, TradeError};
-use super::transport::Transport;
+use super::transport::{Session, Transport};
 
 /// Offers kept per currency.
 const SHOW_OFFERS: usize = 8;
@@ -93,10 +93,11 @@ pub struct CurrencyOffers {
 /// Asks the exchange and splits its offers by the currency they ask, in the order of the request's `have`.
 pub async fn exchange<T: Transport>(
     client: &Client<T>,
+    session: &Session,
     league: &str,
     request: &ExchangeRequest,
 ) -> Result<ExchangeResult, TradeError> {
-    let outcome = client.exchange(league, request).await?;
+    let outcome = client.exchange(session, league, request).await?;
     Ok(split(&request.query.have, outcome))
 }
 
@@ -184,13 +185,17 @@ mod tests {
         }
     }
 
+    fn session() -> Session {
+        Session::parse(&"a1".repeat(16)).unwrap()
+    }
+
     #[tokio::test(start_paused = true)]
     async fn exchange_offers_split_by_currency_cheapest_first() {
         let replay = recorded(Replay::default(), &fixture("exchange-artificers-orb"));
         let client = Client::new(replay, Limiter::new());
         let have = ["divine", "exalted", "chaos"].map(String::from).to_vec();
         let request = ExchangeRequest::new(have, vec!["artificers".into()], None);
-        let result = exchange(&client, "Conquerors of Wraeclast", &request)
+        let result = exchange(&client, &session(), "Conquerors of Wraeclast", &request)
             .await
             .unwrap();
         assert_eq!(result.total, 85);
@@ -226,7 +231,9 @@ mod tests {
         let replay = recorded(Replay::default(), &fixture("exchange-none"));
         let client = Client::new(replay, Limiter::new());
         let request = ExchangeRequest::new(vec!["divine".into()], vec!["artificers".into()], None);
-        let result = exchange(&client, "Standard", &request).await.unwrap();
+        let result = exchange(&client, &session(), "Standard", &request)
+            .await
+            .unwrap();
         assert_eq!(result.currencies.len(), 1);
         assert!(result.currencies[0].offers.is_empty());
     }

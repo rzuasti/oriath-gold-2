@@ -35,7 +35,10 @@ const PACE_WINDOW: Duration = Duration::from_secs(10 * 60);
 // The limiter forgets older requests.
 const _: () = assert!(PACE_WINDOW.as_secs() <= og_core::trade::limiter::REMEMBERED.as_secs());
 const PACE_CHECK: Duration = Duration::from_secs(5);
+/// The job waits this long for each request it sent, so they are spread over the window (decision 49).
+const SPACING: Duration = Duration::from_secs(PACE_WINDOW.as_secs() / PACE as u64);
 const SIGN_IN: &str = "Sign-in needed: press the key again to open the login";
+const RATE_LIMITED: &str = "Rate limited by the trade site";
 /// The wait after an error that is not a block.
 const RETRY: Duration = Duration::from_secs(10 * 60);
 /// An item is skipped after this many errors of its own.
@@ -57,9 +60,13 @@ pub struct Stash<T> {
     sign_in_needed: Cell<bool>,
     /// What the job is doing, when it is not pricing.
     note: RefCell<Option<String>>,
+    /// When the job tries again after an error.
+    retry_at: Cell<Option<Instant>>,
     schedule: Schedule,
     /// A price check is open.
     paused: Cell<bool>,
+    /// When our spacing allows the next request.
+    next_at: Cell<Instant>,
     /// Blocks by the site in a row, and when the last one was.
     blocks: Cell<Option<(u32, Instant)>>,
     changed: Notify,
@@ -99,7 +106,9 @@ impl<T: Transport> Stash<T> {
             failures: RefCell::new(BTreeMap::new()),
             sign_in_needed: Cell::new(false),
             note: RefCell::new(None),
+            retry_at: Cell::new(None),
             paused: Cell::new(false),
+            next_at: Cell::new(Instant::now()),
             blocks: Cell::new(None),
             changed: Notify::new(),
         }
@@ -137,10 +146,14 @@ impl<T: Transport> Stash<T> {
     pub async fn run(&self, publish: impl Fn(StashMarks)) {
         publish(self.marks());
         loop {
-            let wait = match self.round(&publish).await {
+            let result = self.round(&publish).await;
+            match result {
                 Ok(()) => {
-                    self.note.replace(None);
-                    None
+                    publish(self.marks());
+                    let changed = self.changed.notified();
+                    if !self.schedule.due() {
+                        let _ = tokio::time::timeout(self.schedule.until_due(), changed).await;
+                    }
                 }
                 Err(CheckError::Trade(TradeError::SignInNeeded)) => {
                     tracing::info!("stash pricing waits for a sign-in");
@@ -149,26 +162,26 @@ impl<T: Transport> Stash<T> {
                     publish(self.marks());
                     // Trying again costs no request without a session.
                     self.changed.notified().await;
-                    continue;
+                    self.note.take();
                 }
                 Err(error) => {
                     tracing::warn!(%error, "stash pricing stopped for a while");
-                    let wait = self.wait_after(&error);
-                    self.note.replace(Some(format!(
-                        "{error}. Trying again in {} min",
-                        wait.as_secs().div_ceil(60)
-                    )));
-                    Some(wait)
-                }
-            };
-            publish(self.marks());
-            match wait {
-                Some(wait) => tokio::time::sleep(wait).await,
-                None => {
-                    let changed = self.changed.notified();
-                    if !self.schedule.due() {
-                        let _ = tokio::time::timeout(self.schedule.until_due(), changed).await;
+                    let retry_at = Instant::now() + self.wait_after(&error);
+                    self.note.replace(Some(match error {
+                        CheckError::Trade(TradeError::RateLimited { .. }) => {
+                            RATE_LIMITED.to_owned()
+                        }
+                        error => error.to_string(),
+                    }));
+                    self.retry_at.set(Some(retry_at));
+                    while Instant::now() < retry_at {
+                        publish(self.marks());
+                        let minute = Instant::now() + Duration::from_secs(60);
+                        tokio::time::sleep_until(retry_at.min(minute)).await;
                     }
+                    self.retry_at.set(None);
+                    self.note.take();
+                    publish(self.marks());
                 }
             }
         }
@@ -336,13 +349,22 @@ impl<T: Transport> Stash<T> {
                 let changed = self.changed.notified();
                 if self.paused.get() {
                     changed.await;
+                } else if Instant::now() < self.next_at.get() {
+                    tokio::time::sleep_until(self.next_at.get()).await;
                 } else if self.pricer.sent_within(PACE_WINDOW) >= PACE {
                     tokio::time::sleep(PACE_CHECK).await;
                 } else {
                     break;
                 }
             }
-            match request().await {
+            let started = Instant::now();
+            let answer = request().await;
+            // One call may send several: a search and its pages. The moment more includes one sent right at the start.
+            let sent = self
+                .pricer
+                .sent_within(started.elapsed() + Duration::from_millis(1));
+            self.next_at.set(Instant::now() + SPACING * sent as u32);
+            match answer {
                 Err(CheckError::Trade(TradeError::RateLimited {
                     until,
                     by_site: false,
@@ -476,7 +498,12 @@ impl<T: Transport> Stash<T> {
 
     fn status(&self, tab: &Tab, marks: &StashMarks, has_rates: bool) -> String {
         if let Some(note) = &*self.note.borrow() {
-            return note.clone();
+            let Some(retry_at) = self.retry_at.get() else {
+                return note.clone();
+            };
+            let left = retry_at.saturating_duration_since(Instant::now());
+            let minutes = left.as_secs_f64() / 60.0;
+            return format!("{note}. Trying again in {} min", minutes.ceil());
         }
         if !has_rates {
             return "No price file: set price_service in the config".to_owned();

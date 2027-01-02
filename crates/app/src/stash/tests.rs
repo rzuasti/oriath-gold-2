@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::Mutex;
 
-use og_core::trade::transport::{Request, Response, Session, TransportError};
+use og_core::trade::transport::{Request, Response, TransportError};
 use serde_json::{Value, json};
 
 use super::schedule::{READ_AFTER_CLOSE, READ_EVERY, READ_ON_KEY};
@@ -12,7 +12,7 @@ use super::*;
 use crate::config::Threshold;
 use crate::dirs::Dirs;
 use crate::session::SessionFile;
-use crate::test_support::{self, TempDirs, config, dirs, price_file};
+use crate::test_support::{self, TempDirs, config, dirs, price_file, session};
 
 /// A trade site with one account's listings, whose every other search finds the recorded helmets.
 #[derive(Default)]
@@ -179,10 +179,6 @@ async fn stash(site: &Site) -> (TempDirs, Stash<&Site>) {
     let dirs = dirs();
     let stash = reopened(site, &dirs, settings()).await;
     (dirs, stash)
-}
-
-fn session() -> Session {
-    Session::parse(&"a1".repeat(16)).unwrap()
 }
 
 async fn reopened<'a>(site: &'a Site, dirs: &Dirs, settings: StashConfig) -> Stash<&'a Site> {
@@ -475,6 +471,61 @@ async fn a_block_stops_it_for_longer_each_time() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn the_status_counts_down_to_the_next_try() {
+    let site = Site::new(vec![listing(1, "loot", orbs(5))]);
+    let (_dirs, stash) = stash(&site).await;
+    *site.blocked.lock().unwrap() = true;
+    stash.ask();
+    let status = RefCell::new(String::new());
+    let minutes = || -> u64 {
+        let status = status.borrow();
+        let left = status.strip_prefix("Rate limited by the trade site. Trying again in ");
+        let left = left.and_then(|left| left.strip_suffix(" min"));
+        left.unwrap_or_else(|| panic!("{status}")).parse().unwrap()
+    };
+    let running = stash.run(|marks| {
+        status.replace(marks.status);
+    });
+    let using = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let first = minutes();
+        assert!(first > 10);
+        tokio::time::sleep(Duration::from_secs(5 * 60)).await;
+        assert_eq!(minutes(), first - 5);
+    };
+    tokio::select! {
+        () = running => unreachable!("the job runs on"),
+        () = using => {}
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_progress_shows_again_once_the_job_goes_on() {
+    let site = Site::new(vec![
+        listing(1, "loot", unique()),
+        listing(2, "loot", rare()),
+    ]);
+    let (dirs, stash) = stash(&site).await;
+    *site.expired.lock().unwrap() = true;
+    stash.ask();
+    let seen = RefCell::new(Vec::new());
+    let running = stash.run(|marks| seen.borrow_mut().push(marks.status));
+    let using = async {
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(seen.take().last().unwrap(), SIGN_IN);
+        *site.expired.lock().unwrap() = false;
+        SessionFile::new(&dirs.state).save(&session()).unwrap();
+        stash.signed_in();
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        assert!(seen.take().contains(&"Priced 1 of 2".to_owned()));
+    };
+    tokio::select! {
+        () = running => unreachable!("the job runs on"),
+        () = using => {}
+    }
+}
+
+#[tokio::test(start_paused = true)]
 async fn reads_when_the_game_is_focused_or_the_key_is_pressed() {
     let site = Site::new(Vec::new());
     let (_dirs, stash) = stash(&site).await;
@@ -505,6 +556,29 @@ async fn a_steady_stream_of_requests_keeps_the_pace() {
     assert!(start.elapsed() < PACE_WINDOW);
     stash.read(&|_| {}).await.unwrap();
     assert!(start.elapsed() >= PACE_WINDOW);
+}
+
+#[tokio::test(start_paused = true)]
+async fn requests_are_spread_out() {
+    let site = Site::new(vec![
+        listing(1, "loot", unique()),
+        listing(2, "loot", rare()),
+    ]);
+    let (_dirs, stash) = stash(&site).await;
+    let start = Instant::now();
+    stash.read(&|_| {}).await.unwrap();
+    assert!(start.elapsed() >= SPACING, "the fetch waits for the search");
+    assert_eq!(site.sent(), ["leagues", "own desc", "fetch 2"]);
+    let mut before = 2;
+    for _ in 0..2 {
+        let (id, item) = stash.next().unwrap();
+        let price = stash.price(&item).await.unwrap();
+        stash.tab.borrow_mut().set_price(&id, price);
+        assert!(start.elapsed() >= SPACING * before);
+        let sent = site.sent();
+        assert!(sent.len() >= 2, "a search and its page: {sent:?}");
+        before += sent.len() as u32;
+    }
 }
 
 #[tokio::test(start_paused = true)]
