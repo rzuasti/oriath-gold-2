@@ -146,6 +146,7 @@ Rule from GGG's policy: one copy per key press, nothing read from game memory, n
 ### Sign-in
 
 - `oriath-gold login`, or the stash key when the marks ask for it, opens `oriath-gold-login`: the site's own login page.
+  It lies over the game as a layer surface, so nothing is tiled or resized.
   The window ends by itself on the account page, or with its button.
 - The window keeps nothing and prints the `POESESSID` cookie into a pipe to the process that started it.
 - `oriath-gold` saves it to `~/.local/state/oriath-gold/session`, plain text that only the user can read, and sends it

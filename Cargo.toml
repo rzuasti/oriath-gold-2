@@ -48,6 +48,8 @@ wl-clipboard-rs = "0.9"
 # webkit6 needs `v4_10`.
 gtk4 = { version = "0.11", features = ["v4_10"] }
 webkit6 = "0.6"
+# Puts the login over the game, so the compositor does not tile it.
+gtk4-layer-shell = "0.9"
 
 [workspace.lints.rust]
 unsafe_code = "deny"

@@ -35,6 +35,7 @@
     loginLibsFor = pkgs:
       with pkgs; [
         gtk4
+        gtk4-layer-shell
         webkitgtk_6_0
         glib-networking
       ];

@@ -8,7 +8,8 @@ use std::rc::Rc;
 
 use gtk4::glib::{self, clone};
 use gtk4::prelude::*;
-use gtk4::{Application, ApplicationWindow, Button, HeaderBar, Label};
+use gtk4::{Application, ApplicationWindow, Button, HeaderBar, Label, Orientation};
+use gtk4_layer_shell::{KeyboardMode, Layer, LayerShell as _};
 use webkit6::prelude::*;
 use webkit6::{LoadEvent, NetworkSession, WebView};
 
@@ -48,16 +49,25 @@ fn open(app: &Application, found: &Rc<RefCell<Option<String>>>) {
     // The site whose page asks for a password must be in sight.
     let host = Label::new(None);
     let done = Button::with_label("I'm signed in");
-    let header = HeaderBar::builder().title_widget(&host).build();
+    let header = HeaderBar::builder()
+        .title_widget(&host)
+        .decoration_layout(":close")
+        .build();
     header.pack_end(&done);
+    // Part of the content: a layer surface has no title bar.
+    let content = gtk4::Box::new(Orientation::Vertical, 0);
+    content.append(&header);
+    content.append(&view);
+    view.set_vexpand(true);
     let window = ApplicationWindow::builder()
         .application(app)
         .title("Sign in to the trade site")
         .default_width(1000)
         .default_height(800)
-        .titlebar(&header)
-        .child(&view)
+        .decorated(false)
+        .child(&content)
         .build();
+    float(&window);
 
     let take = Rc::new(clone!(
         #[strong]
@@ -81,6 +91,18 @@ fn open(app: &Application, found: &Rc<RefCell<Option<String>>>) {
     });
     view.load_uri(&format!("{SITE}/login"));
     window.present();
+}
+
+/// Puts the window over the others, in the middle of the screen; without layer-shell it stays a normal window.
+fn float(window: &ApplicationWindow) {
+    if !gtk4_layer_shell::is_supported() {
+        return;
+    }
+    window.init_layer_shell();
+    window.set_namespace(Some("oriath-gold-login"));
+    window.set_layer(Layer::Overlay);
+    // Not exclusive: a password manager in another window can still be used.
+    window.set_keyboard_mode(KeyboardMode::OnDemand);
 }
 
 /// Keeps the session cookie for `main` and closes the window.
